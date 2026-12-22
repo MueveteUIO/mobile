@@ -740,6 +740,7 @@ class ReportTypeStyle {
     'desvio',
     'inseguridad',
     'bus_paso',
+    'no_pasa',
     'trafico',
     'accidente',
     'via_cerrada',
@@ -781,6 +782,15 @@ class ReportTypeStyle {
           type: 'inseguridad',
           label: 'Inseguridad',
           icon: Icons.shield_outlined,
+          color: cs.error,
+          container: cs.errorContainer,
+          onContainer: cs.onErrorContainer,
+        );
+      case 'no_pasa':
+        return ReportTypeStyle(
+          type: 'no_pasa',
+          label: 'No pasa',
+          icon: Icons.departure_board,
           color: cs.error,
           container: cs.errorContainer,
           onContainer: cs.onErrorContainer,

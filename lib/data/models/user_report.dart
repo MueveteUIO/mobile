@@ -19,6 +19,9 @@ enum ReportType {
   /// "The bus just passed here".
   pasoBus('paso_bus', 'Pasó el bus'),
 
+  /// "I have been waiting and it does not come".
+  noPasa('no_pasa', 'No pasa'),
+
   /// Heavy traffic on the street (Waze-style road report).
   trafico('trafico', 'Tráfico pesado'),
 
@@ -59,6 +62,7 @@ class UserReport {
     required this.createdAt,
     this.lineId,
     this.stopId,
+    this.waitedMin,
     this.votes = 0,
     this.comment,
   });
@@ -74,6 +78,7 @@ class UserReport {
       type: ReportType.fromJson(json['type']),
       lineId: jsonString(json['lineId']),
       stopId: jsonString(json['stopId']),
+      waitedMin: jsonDouble(json['waitedMin'])?.round(),
       position: position,
       createdAt: createdAt,
       votes: jsonDouble(json['votes'])?.round() ?? 0,
@@ -97,6 +102,9 @@ class UserReport {
   /// Related stop id, if any.
   final String? stopId;
 
+  /// For [ReportType.noPasa]: minutes the rider had been waiting.
+  final int? waitedMin;
+
   /// Where the report was made.
   final LatLng position;
 
@@ -118,6 +126,7 @@ class UserReport {
     type: type,
     lineId: lineId,
     stopId: stopId,
+    waitedMin: waitedMin,
     position: position,
     createdAt: createdAt,
     votes: votes ?? this.votes,
@@ -130,6 +139,7 @@ class UserReport {
     'type': type.key,
     if (lineId != null) 'lineId': lineId,
     if (stopId != null) 'stopId': stopId,
+    'waitedMin': ?waitedMin,
     'position': {'lat': position.latitude, 'lng': position.longitude},
     'createdAt': createdAt.toUtc().toIso8601String(),
     'votes': votes,

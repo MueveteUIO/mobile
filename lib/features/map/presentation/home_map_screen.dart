@@ -15,6 +15,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../live/application/live.dart';
+import '../../live/presentation/line_status_view.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../reports/application/reports_controller.dart';
@@ -1166,11 +1168,13 @@ class _NearbyReports extends ConsumerWidget {
     final reports = ref.watch(focusReportsProvider);
     final network = ref.watch(transitNetworkProvider).value;
     final list = reports.value ?? const <UserReport>[];
-    if (list.isEmpty) return const SizedBox.shrink();
+    final alerts = ref.watch(alertsProvider).value ?? const <ServiceAlert>[];
+    if (list.isEmpty && alerts.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionHeader('Está pasando'),
+        for (final a in alerts.take(2)) AlertTile(a),
         for (final r in list.take(3))
           ReportTile(
             report: r,

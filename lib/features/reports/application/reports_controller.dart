@@ -84,6 +84,7 @@ class ReportsController extends Notifier<ReportsUiState> {
     required LatLng position,
     String? lineId,
     String? stopId,
+    int? waitedMin,
   }) {
     final now = _now();
     final id = 'u${now.microsecondsSinceEpoch}_${_counter++}';
@@ -94,6 +95,7 @@ class ReportsController extends Notifier<ReportsUiState> {
       createdAt: now,
       lineId: lineId,
       stopId: stopId,
+      waitedMin: waitedMin,
     );
     state = state.copyWith(
       pending: {...state.pending, id: report},

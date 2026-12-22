@@ -90,6 +90,7 @@ class RouteQuery {
     required this.destination,
     this.departAt,
     this.sort,
+    this.avoid = '',
   });
 
   final Place origin;
@@ -98,6 +99,9 @@ class RouteQuery {
 
   /// Null sorts by what this rider usually picks (`RiderChoice`).
   final RouteCriterion? sort;
+
+  /// Line the rider already knows is not coming.
+  final String avoid;
 
   static String _ll(LatLng p) =>
       '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
@@ -120,6 +124,7 @@ class RouteQuery {
     'toName': destination.name,
     if (departAt != null) 'at': '${departAt!.millisecondsSinceEpoch}',
     'sort': ?sort?.param,
+    if (avoid.isNotEmpty) 'avoid': avoid,
   };
 
   /// Parses query parameters; null when coordinates are missing / invalid.
@@ -141,6 +146,7 @@ class RouteQuery {
       ),
       departAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
       sort: RouteCriterionUi.fromParam(q['sort']),
+      avoid: q['avoid'] ?? '',
     );
   }
 
@@ -149,6 +155,7 @@ class RouteQuery {
     destination: destination,
     departAt: departAt,
     sort: sort,
+    avoid: avoid,
   );
 
   RouteQuery leavingAt(DateTime at) => RouteQuery(
@@ -156,6 +163,7 @@ class RouteQuery {
     destination: destination,
     departAt: at,
     sort: sort,
+    avoid: avoid,
   );
 
   /// Same trip, no sort (cache key for [routeOptionsProvider]).
@@ -178,6 +186,7 @@ class RouteQuery {
     destination: destination.position,
     departAt: departAt,
     reducedFare: reducedFare,
+    avoid: avoid,
   );
 
   @override
@@ -186,11 +195,12 @@ class RouteQuery {
       other.origin.position == origin.position &&
       other.destination.position == destination.position &&
       other.departAt == departAt &&
-      other.sort == sort;
+      other.sort == sort &&
+      other.avoid == avoid;
 
   @override
   int get hashCode =>
-      Object.hash(origin.position, destination.position, departAt, sort);
+      Object.hash(origin.position, destination.position, departAt, sort, avoid);
 }
 
 /// Itineraries for a query, honoring the reduced-fare preference. The list
@@ -202,6 +212,7 @@ final routeOptionsProvider = FutureProvider.autoDispose
         origin: query.origin,
         destination: query.destination,
         departAt: query.departAt,
+        avoid: query.avoid,
       );
       return ref.watch(
         itinerariesProvider(base.request(reducedFare: reduced)).future,

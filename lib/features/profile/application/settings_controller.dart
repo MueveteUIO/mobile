@@ -3,14 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/widgets/haptics.dart';
+import '../../../data/storage.dart';
 
-/// Local key-value storage. Overridden in `main()` (and tests) with an
-/// instance obtained from `SharedPreferences.getInstance()`.
-final sharedPreferencesProvider = Provider<SharedPreferences>(
-  (ref) => throw UnimplementedError(
-    'Override sharedPreferencesProvider in ProviderScope',
-  ),
-);
+export '../../../data/storage.dart';
 
 /// Whether map tiles are downloaded (disabled in widget tests).
 final mapTilesEnabledProvider = Provider<bool>((ref) => true);
@@ -23,6 +18,7 @@ class AppSettings {
     this.reducedFare = false,
     this.reduceMotion = false,
     this.vibration = true,
+    this.shareRides = false,
     this.onboardingDone = false,
   });
 
@@ -30,6 +26,9 @@ class AppSettings {
   final bool reducedFare;
   final bool reduceMotion;
   final bool vibration;
+
+  /// Whether finished rides help everybody's times. Off until asked for.
+  final bool shareRides;
   final bool onboardingDone;
 
   AppSettings copyWith({
@@ -37,12 +36,14 @@ class AppSettings {
     bool? reducedFare,
     bool? reduceMotion,
     bool? vibration,
+    bool? shareRides,
     bool? onboardingDone,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     reducedFare: reducedFare ?? this.reducedFare,
     reduceMotion: reduceMotion ?? this.reduceMotion,
     vibration: vibration ?? this.vibration,
+    shareRides: shareRides ?? this.shareRides,
     onboardingDone: onboardingDone ?? this.onboardingDone,
   );
 
@@ -53,6 +54,7 @@ class AppSettings {
       other.reducedFare == reducedFare &&
       other.reduceMotion == reduceMotion &&
       other.vibration == vibration &&
+      other.shareRides == shareRides &&
       other.onboardingDone == onboardingDone;
 
   @override
@@ -61,6 +63,7 @@ class AppSettings {
     reducedFare,
     reduceMotion,
     vibration,
+    shareRides,
     onboardingDone,
   );
 }
@@ -71,6 +74,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _kReduced = 'settings.reducedFare';
   static const _kMotion = 'settings.reduceMotion';
   static const _kVibration = 'settings.vibration';
+  static const _kShare = 'settings.shareRides';
   static const _kOnboarding = 'settings.onboardingDone';
 
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
@@ -87,6 +91,7 @@ class SettingsController extends Notifier<AppSettings> {
       reducedFare: p.getBool(_kReduced) ?? false,
       reduceMotion: p.getBool(_kMotion) ?? false,
       vibration: p.getBool(_kVibration) ?? true,
+      shareRides: p.getBool(_kShare) ?? false,
       onboardingDone: p.getBool(_kOnboarding) ?? false,
     );
   }
@@ -109,6 +114,11 @@ class SettingsController extends Notifier<AppSettings> {
   void setVibration(bool v) {
     state = state.copyWith(vibration: v);
     _prefs.setBool(_kVibration, v);
+  }
+
+  void setShareRides(bool v) {
+    state = state.copyWith(shareRides: v);
+    _prefs.setBool(_kShare, v);
   }
 
   void completeOnboarding() {

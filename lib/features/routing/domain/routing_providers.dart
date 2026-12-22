@@ -40,6 +40,7 @@ class PlanRequest {
     this.departAt,
     this.criterion = RouteCriterion.fastest,
     this.reducedFare = false,
+    this.avoid = '',
   });
 
   /// Origin.
@@ -57,6 +58,10 @@ class PlanRequest {
   /// Apply reduced fare (students, seniors, disability).
   final bool reducedFare;
 
+  /// Ids of the lines not to use, joined with commas (a value, so it can be
+  /// part of the key).
+  final String avoid;
+
   /// Copy with changes.
   PlanRequest copyWith({
     LatLng? origin,
@@ -70,6 +75,7 @@ class PlanRequest {
     departAt: departAt ?? this.departAt,
     criterion: criterion ?? this.criterion,
     reducedFare: reducedFare ?? this.reducedFare,
+    avoid: avoid,
   );
 
   @override
@@ -79,11 +85,12 @@ class PlanRequest {
       other.destination == destination &&
       other.departAt == departAt &&
       other.criterion == criterion &&
-      other.reducedFare == reducedFare;
+      other.reducedFare == reducedFare &&
+      other.avoid == avoid;
 
   @override
   int get hashCode =>
-      Object.hash(origin, destination, departAt, criterion, reducedFare);
+      Object.hash(origin, destination, departAt, criterion, reducedFare, avoid);
 }
 
 /// Itineraries for a [PlanRequest].
@@ -96,5 +103,9 @@ final itinerariesProvider = FutureProvider.autoDispose
         departAt: request.departAt,
         criterion: request.criterion,
         reducedFare: request.reducedFare,
+        avoid: {
+          for (final id in request.avoid.split(','))
+            if (id.isNotEmpty) id,
+        },
       );
     });

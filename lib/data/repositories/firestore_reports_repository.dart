@@ -75,6 +75,13 @@ class FirestoreReportsRepository implements ReportsRepository {
     );
   }
 
+  /// The published security rules do not know [ReportType.noPasa].
+  @override
+  bool accepts(ReportType type) => type != ReportType.noPasa;
+
+  @override
+  bool get canVote => true;
+
   @override
   Stream<List<UserReport>> watchNearby(LatLng center, double radiusM) {
     late StreamController<List<UserReport>> controller;

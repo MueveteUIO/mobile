@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movilidad_uio/data/providers.dart';
-import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
 import 'package:movilidad_uio/features/routing/domain/routing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
