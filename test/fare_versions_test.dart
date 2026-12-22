@@ -37,6 +37,7 @@ void main() {
 
   test('fares without an official source are flagged', () {
     expect(network.fareFor(TransitMode.metro)!.confirmed, isFalse);
+    expect(network.fareFor(TransitMode.interparroquial)!.confirmed, isFalse);
     expect(network.fareFor(TransitMode.busUrbano)!.confirmed, isTrue);
   });
 
