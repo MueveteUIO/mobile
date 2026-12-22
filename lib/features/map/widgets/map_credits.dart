@@ -48,13 +48,13 @@ class _MapCreditsState extends State<MapCredits> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final background = widget.background ?? cs.surfaceContainerLowest;
     return SafeArea(
+      minimum: const EdgeInsets.all(AppSpacing.xs),
       child: Align(
         alignment: Alignment.bottomLeft,
         child: Material(
-          color: _open
-              ? widget.background ?? cs.surfaceContainerLowest
-              : Colors.transparent,
+          color: _open ? background : Colors.transparent,
           borderRadius: AppRadii.field,
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -62,16 +62,27 @@ class _MapCreditsState extends State<MapCredits> {
               IconButton(
                 onPressed: _toggle,
                 tooltip: _open ? 'Ocultar créditos' : 'Créditos del mapa',
-                icon: Icon(
-                  _open ? Icons.close : Icons.info_outline,
-                  size: 20,
-                  color: cs.onSurfaceVariant,
+                // Small to the eye, 48 dp to the finger, and with a colour
+                // of its own: in dark mode the map below may be a light one.
+                style: IconButton.styleFrom(
+                  backgroundColor: background,
+                  foregroundColor: cs.onSurfaceVariant,
+                  fixedSize: const Size.square(32),
+                  minimumSize: Size.zero,
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
+                icon: Icon(_open ? Icons.close : Icons.info_outline, size: 20),
               ),
               if (_open)
                 Flexible(
                   child: Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.md),
+                    padding: const EdgeInsets.fromLTRB(
+                      0,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
