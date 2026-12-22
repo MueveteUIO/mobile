@@ -193,7 +193,7 @@ Future<ProviderContainer> pumpApp(
         streetsSourceProvider.overrideWithValue(() async => null),
         // Widget tests search landmarks and the mini network only.
         placesSourceProvider.overrideWithValue(
-          () async => ('{"places":[]}', null),
+          () async => ('{"places":[]}', null, null),
         ),
         locationServiceProvider.overrideWithValue(
           locationService ?? FakeLocationService(),

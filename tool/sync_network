@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Brings the network and the streets from the database repository (cloned next
-# to this one).
+# Brings the network, the streets and the known places from the database
+# repository (cloned next to this one).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cp ../database/data/transit_uio.json ../database/data/walk_uio.bin assets/data/
+cp ../database/data/{transit_uio.json,walk_uio.bin,known_uio.json} assets/data/
 git diff --stat -- assets/data

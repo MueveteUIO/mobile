@@ -68,7 +68,8 @@ secretos del entorno `prod`: `ANDROID_KEYSTORE_BASE64`,
 ## Licencia
 
 © 2026 MuéveteUIO (github.com/Squierdan), todos los derechos reservados
-([LICENSE](LICENSE)). La red, las calles y el mapa contienen datos de
-[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL 1.0), y los
-lugares, de [Overture Maps](https://docs.overturemaps.org/guides/places/).
+([LICENSE](LICENSE)). La red, las calles, los lugares conocidos y el
+mapa contienen datos de [OpenStreetMap](https://www.openstreetmap.org/copyright)
+(ODbL 1.0), y los negocios, de
+[Overture Maps](https://docs.overturemaps.org/guides/places/).
 Tipografías: SIL Open Font License 1.1.

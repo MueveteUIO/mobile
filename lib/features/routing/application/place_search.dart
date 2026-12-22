@@ -172,6 +172,7 @@ class PlaceIndex {
     this._docOff,
     this._docTok,
     this._nameCount,
+    this._otherNames,
   );
 
   /// Indexes [places]; [priors] (0-100) and [aliases] (extra names) are
@@ -183,6 +184,7 @@ class PlaceIndex {
   }) {
     final ids = <String, int>{};
     final perDoc = <List<int>>[];
+    final others = <int, List<List<int>>>{};
     final nameCount = Uint8List(places.length);
     for (var d = 0; d < places.length; d++) {
       final p = places[d];
@@ -199,9 +201,12 @@ class PlaceIndex {
       }
       nameCount[d] = math.min(toks.length, 255);
       for (final a in aliases?[d] ?? const <String>[]) {
-        for (final t in searchTokens(a)) {
-          add(t, 0);
+        final t = searchTokens(a);
+        if (t.isEmpty) continue;
+        for (final x in t) {
+          add(x, 0);
         }
+        (others[d] ??= []).add([for (final x in t) ids[x]!]);
       }
       for (final t in searchTokens(p.subtitle ?? '')) {
         add(t, 1);
@@ -262,6 +267,12 @@ class PlaceIndex {
       docOff,
       docTok,
       nameCount,
+      {
+        for (final MapEntry(:key, :value) in others.entries)
+          key: [
+            for (final n in value) [for (final t in n) remap[t]],
+          ],
+      },
     );
   }
 
@@ -276,7 +287,13 @@ class PlaceIndex {
   final Int32List _docTok;
   final Uint8List _nameCount;
 
+  /// Vocabulary ids of each other name of a place, by place.
+  final Map<int, List<List<int>>> _otherNames;
+
   int get length => places.length;
+
+  /// Whether the places everybody knows are here (see [buildPoiIndex]).
+  late final bool hasKnown = places.any((p) => p.kind == PlaceKind.landmark);
 
   int _lowerBound(String s) {
     var lo = 0;
@@ -330,24 +347,28 @@ class PlaceIndex {
     }
     var score = sum / words.length;
     if (addressOnly) return score;
-    // Name starts with the first word: "hor" -> "Hornero ..." first.
-    if (b > a &&
-        (_docTok[a] & 1) == 0 &&
-        words.first.weight(_docTok[a] >> 1, _vocab) > 0) {
-      score += 0.12;
+    var name = _nameFit([
+      for (var k = a; k < a + _nameCount[d]; k++) _docTok[k] >> 1,
+    ], words);
+    for (final other in _otherNames[d] ?? const <List<int>>[]) {
+      // The other names are what people call it ("ESPE"): that and nothing
+      // else means this place, even with a longer name nearer.
+      final exact =
+          other.every((t) => words.any((w) => w.weight(t, _vocab) > 0)) &&
+          words.every((w) => other.any((t) => w.weight(t, _vocab) > 0));
+      name = math.max(name, _nameFit(other, words) + (exact ? 0.1 : 0));
     }
-    // Share of the name the query covers: short exact names before long
-    // ones that merely contain the word.
-    final names = _nameCount[d];
-    if (names > 0) {
-      var covered = 0;
-      for (var k = a; k < a + names; k++) {
-        final tid = _docTok[k] >> 1;
-        if (words.any((w) => w.weight(tid, _vocab) > 0)) covered++;
-      }
-      score += 0.15 * covered / names;
-    }
-    return score;
+    return score + name;
+  }
+
+  /// How well a whole name answers the query: it starts with the first word
+  /// ("hor" -> "Hornero ...") and has little else, so short exact names come
+  /// before long ones that merely contain the word.
+  double _nameFit(List<int> name, List<_Word> words) {
+    if (name.isEmpty) return 0;
+    bool said(int t) => words.any((w) => w.weight(t, _vocab) > 0);
+    final starts = words.first.weight(name.first, _vocab) > 0;
+    return (starts ? 0.12 : 0) + 0.15 * name.where(said).length / name.length;
   }
 
   Iterable<int> _seeds(List<_Word> words) {
@@ -376,11 +397,13 @@ class PlaceIndex {
   }
 
   /// Best [limit] places for [tokens] (see [queryTokens]). [near] biases
-  /// towards the rider; [bias] is added to every hit (source priority).
+  /// towards the rider; [bias] is added to every hit (source priority), and
+  /// a place everybody knows gets [knownBias] too.
   List<PlaceHit> search(
     List<String> tokens, {
     LatLng? near,
     double bias = 0,
+    double knownBias = 0.25,
     int limit = 12,
   }) {
     if (tokens.isEmpty || places.isEmpty) return const [];
@@ -390,6 +413,7 @@ class PlaceIndex {
       final text = _text(d, words);
       if (text == null) continue;
       var score = text + bias + _prior[d] / 100 * 0.35;
+      if (places[d].kind == PlaceKind.landmark) score += knownBias;
       if (near != null) {
         final p = places[d].position;
         final m = _meters(
@@ -581,14 +605,50 @@ Place? findIntersection(String query, {RoadNetwork? roads, PlaceIndex? pois}) {
 // ---------------------------------------------------------------------------
 
 /// Input of [buildPoiIndex] (sent to a background isolate).
-typedef PoiSources = ({String pois, String? curated, DateTime now});
+typedef PoiSources = ({
+  String pois,
+  String? curated,
+  String? known,
+  DateTime now,
+});
 
-/// Parses places_uio.json (Overture) + places_curated_uio.json (2026
-/// openings checked by hand) into one index.
+/// Parses known_uio.json (what everybody knows by name, from OpenStreetMap),
+/// places_uio.json (businesses, from Overture) and places_curated_uio.json
+/// (2026 openings checked by hand) into one index. A business that is just a
+/// known place again, under any of its names, is left out.
 PlaceIndex buildPoiIndex(PoiSources src) {
   final places = <Place>[];
   final priors = <int>[];
   final aliases = <List<String>>[];
+  final knownAt = <String, List<LatLng>>{};
+  String key(String name) => searchTokens(name).join(' ');
+
+  if (src.known != null) {
+    final j = jsonDecode(src.known!) as Map<String, Object?>;
+    final kinds = (j['kinds'] as List).cast<List<Object?>>();
+    for (final raw in (j['places'] as List? ?? const [])) {
+      final r = raw as List;
+      final [what as String, group as String] = kinds[r[1] as int];
+      final name = r[0] as String;
+      final also = r.sublist(6).cast<String>();
+      final at = LatLng((r[2] as num) / 1e5, (r[3] as num) / 1e5);
+      places.add(
+        Place(
+          name: name,
+          // A parish says where it is on its own.
+          subtitle: what == 'Parroquia' ? what : '$what · ${r[5]}',
+          position: at,
+          kind: PlaceKind.landmark,
+          group: group,
+        ),
+      );
+      priors.add((r[4] as num).toInt());
+      aliases.add(also);
+      for (final n in {name, ...also}.map(key)) {
+        (knownAt[n] ??= []).add(at);
+      }
+    }
+  }
 
   if (src.curated != null) {
     final j = jsonDecode(src.curated!) as Map<String, Object?>;
@@ -636,11 +696,17 @@ PlaceIndex buildPoiIndex(PoiSources src) {
     final ci = (r[1] as num).toInt();
     final cat = ci < cats.length ? cats[ci] : null;
     final addr = r[4] as String;
+    final name = r[0] as String;
+    final at = LatLng((r[2] as num) / 1e5, (r[3] as num) / 1e5);
+    final again = knownAt[key(name)]?.any(
+      (p) => _meters(p.latitude, p.longitude, at.latitude, at.longitude) < 600,
+    );
+    if (again ?? false) continue;
     places.add(
       Place(
-        name: r[0] as String,
+        name: name,
         subtitle: [?cat, if (addr.isNotEmpty) addr].join(' · '),
-        position: LatLng((r[2] as num) / 1e5, (r[3] as num) / 1e5),
+        position: at,
         kind: PlaceKind.poi,
         group: ci < groups.length ? groups[ci] : null,
       ),
@@ -651,21 +717,25 @@ PlaceIndex buildPoiIndex(PoiSources src) {
   return PlaceIndex.build(places, priors: priors, aliases: aliases);
 }
 
-/// Raw assets of the POI index (override in tests).
-final placesSourceProvider = Provider<Future<(String, String?)> Function()>(
-  (ref) =>
-      () async => (
-        await rootBundle.loadString('assets/data/places_uio.json'),
-        await rootBundle.loadString('assets/data/places_curated_uio.json'),
-      ),
-);
+/// Raw assets of the POI index: businesses, 2026 openings and known places
+/// (override in tests).
+final placesSourceProvider =
+    Provider<Future<(String, String?, String?)> Function()>(
+      (ref) =>
+          () async => (
+            await rootBundle.loadString('assets/data/places_uio.json'),
+            await rootBundle.loadString('assets/data/places_curated_uio.json'),
+            await rootBundle.loadString('assets/data/known_uio.json'),
+          ),
+    );
 
 /// Points of interest of Quito, indexed off the UI thread on first use.
 final placeIndexProvider = FutureProvider<PlaceIndex>((ref) async {
-  final (pois, curated) = await ref.watch(placesSourceProvider)();
+  final (pois, curated, known) = await ref.watch(placesSourceProvider)();
   return compute(buildPoiIndex, (
     pois: pois,
     curated: curated,
+    known: known,
     now: DateTime.now(),
   ));
 });
