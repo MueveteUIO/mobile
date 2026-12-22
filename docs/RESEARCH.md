@@ -181,7 +181,7 @@ La alternativa con bus urbano es la 151 (Villaflora → Universidad Central, que
 - **Datos de lugares**: [Overture Maps Places](https://docs.overturemaps.org/guides/places/), versión 2026-11-18.
   - Licencia CDLA Permissive 2.0 / Apache 2.0, sin datos OSM, así que no hay *share-alike*. La atribución va en «Fuentes de datos».
   - Se leyeron solo los datos dentro del recuadro de Quito, directamente del Parquet público en AWS con DuckDB: 82.287 lugares, unos 12 min.
-  - `tools/dataset/build_places.py` filtra y genera el archivo de la app:
+  - `database/tools/build_places.py` filtra y genera el archivo de la app:
     - quita confianza < 0,6, cerrados, duplicados a < 55 m y los aeropuertos mal geolocalizados;
     - traduce 188 categorías al español, con subcategorías como Pizzería o Chifa;
     - genera `assets/data/places_uio.json`: 30.827 lugares, 2,4 MB, en columnas.

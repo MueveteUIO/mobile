@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Road class, as exported by tools/dataset/build_roads.py.
+/// Road class, as exported by database/tools/build_roads.py.
 enum RoadClass { trunk, primary, secondary, link }
 
 /// One OSM way of Quito's main road network.
