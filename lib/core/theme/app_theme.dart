@@ -278,8 +278,8 @@ abstract final class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: cs.secondary,
-        foregroundColor: cs.onSecondary,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
         elevation: AppElevation.level3,
         focusElevation: AppElevation.level3,
         hoverElevation: AppElevation.level4,
