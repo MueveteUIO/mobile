@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 
-/// Source of the transit network (offline asset today; GTFS/Firebase later).
+/// Source of the transit network.
 abstract class TransitRepository {
   /// Loads (and caches) the network.
   Future<TransitNetwork> load();
