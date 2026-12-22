@@ -1115,7 +1115,7 @@ class _NearbyStop extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final minutes = Fmt.walkMinutes(near.meters * 1.3);
+    final minutes = Fmt.minutes(near.walk.duration);
     final more = near.lines.length - _shown;
     return InkWell(
       onTap: () => showStopSheet(context, near.stop),
@@ -1207,9 +1207,7 @@ class _PointSheet extends ConsumerWidget {
     final place = Place.point(point);
     final inside = QuitoGeo.contains(point);
     final me = ref.watch(locationControllerProvider.select((s) => s.position));
-    final index = ref.watch(stopIndexProvider);
-    final nearest = index?.nearest(point, k: 1, maxRadiusMeters: 800);
-    final stop = nearest == null || nearest.isEmpty ? null : nearest.first;
+    final nearest = ref.watch(stopsOnFootProvider(point))?.firstOrNull;
     final coords =
         '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
     final facts = <(IconData, String)>[
@@ -1218,11 +1216,11 @@ class _PointSheet extends ConsumerWidget {
           Icons.near_me_outlined,
           'A ${Fmt.distance(GeoUtils.haversine(me, point))} de ti',
         ),
-      if (stop != null)
+      if (nearest != null)
         (
           Icons.signpost_outlined,
-          'Parada más cercana: ${stop.item.name} '
-              '(${Fmt.walkMinutes(stop.distance * 1.3)} min a pie)',
+          'Parada más cercana: ${nearest.stop.name} '
+              '(${Fmt.minutes(nearest.walk.duration)} min a pie)',
         ),
     ];
     return SafeArea(
@@ -1317,14 +1315,14 @@ class _PointSheet extends ConsumerWidget {
                     router.push('/search');
                   },
                 ),
-                if (stop != null)
+                if (nearest != null)
                   TextButton.icon(
                     icon: const Icon(Icons.signpost_outlined),
                     label: const Text('Ver parada'),
                     onPressed: () {
                       ref.read(hapticsProvider).tap();
                       Navigator.of(context).pop();
-                      showStopSheet(context, stop.item);
+                      showStopSheet(context, nearest.stop);
                     },
                   ),
               ],

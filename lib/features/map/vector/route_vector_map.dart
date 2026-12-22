@@ -155,19 +155,17 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       filter: solid,
       belowLayerId: firstLabelLayer,
     );
-    await map.addLineLayer(
-      'route',
-      'route-walk',
-      const ml.LineLayerProperties(
-        lineColor: ['get', 'color'],
-        lineOpacity: ['get', 'a'],
-        lineWidth: 5,
-        lineDasharray: [0.1, 1.8],
-        lineCap: 'round',
-      ),
-      filter: const ['get', 'walk'],
-      belowLayerId: firstLabelLayer,
-    );
+    if (widget.parts.where((p) => p.walk).firstOrNull case final walk?) {
+      await addWalkDots(
+        map,
+        'route',
+        'route-walk',
+        color: walk.color,
+        casing: dark ? const Color(0xFF14161C) : Colors.white,
+        opacity: const ['get', 'a'],
+        belowLayerId: firstLabelLayer,
+      );
+    }
     await map.addGeoJsonSource(
       'route-stops',
       Geo.collection([

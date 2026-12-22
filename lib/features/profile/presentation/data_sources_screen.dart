@@ -113,7 +113,9 @@ class DataSourcesScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.map_outlined),
               title: const Text('© colaboradores de OpenStreetMap'),
-              subtitle: const Text('Datos del mapa bajo licencia ODbL'),
+              subtitle: const Text(
+                'Mapa, recorridos y calles para caminar. Licencia ODbL',
+              ),
               onTap: () =>
                   _open(context, 'https://www.openstreetmap.org/copyright'),
             ),
@@ -126,7 +128,10 @@ class DataSourcesScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.terrain_outlined),
               title: const Text('Terrain Tiles de AWS Open Data'),
-              subtitle: const Text('Relieve, con datos de SRTM y otros'),
+              subtitle: const Text(
+                'Relieve y cuestas. SRTM data courtesy of the '
+                'U.S. Geological Survey',
+              ),
               onTap: () => _open(
                 context,
                 'https://registry.opendata.aws/terrain-tiles/',

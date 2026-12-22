@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -7,11 +9,48 @@ import 'fare_policy.dart';
 import 'itinerary.dart';
 import 'network_graph.dart';
 import 'route_planner.dart';
+import 'street_graph.dart';
 
-/// Routing graph, built once from the loaded network.
+/// Source of the streets riders walk (override in tests; null = none).
+final streetsSourceProvider = Provider<Future<Uint8List?> Function()>(
+  (ref) => () async {
+    final data = await rootBundle.load('assets/data/walk_uio.bin');
+    return Uint8List.sublistView(data);
+  },
+);
+
+typedef _Streets = (StreetGraph, List<List<WalkEdge>>);
+
+_Streets _readStreets((Uint8List, List<LatLng>, RoutingConfig) message) {
+  final (bytes, stops, config) = message;
+  final streets = StreetGraph.parse(bytes);
+  return (streets, walkingTransfers(stops, config.walksOn(streets), config));
+}
+
+/// Routing graph, built once from the loaded network. The streets are read
+/// off the UI thread; without them walks are estimated in a straight line.
 final networkGraphProvider = FutureProvider<NetworkGraph>((ref) async {
   final network = await ref.watch(transitNetworkProvider.future);
-  return NetworkGraph.build(network);
+  const config = RoutingConfig();
+  _Streets? streets;
+  try {
+    final bytes = await ref.watch(streetsSourceProvider)();
+    if (bytes != null) {
+      streets = await compute(_readStreets, (
+        bytes,
+        [for (final s in network.stops) s.position],
+        config,
+      ));
+    }
+  } on Object catch (error) {
+    debugPrint('Walks in a straight line, no streets: $error');
+  }
+  return NetworkGraph.build(
+    network,
+    config: config,
+    streets: streets?.$1,
+    transfers: streets?.$2,
+  );
 });
 
 /// Fare policy derived from the dataset fares (override to customize).

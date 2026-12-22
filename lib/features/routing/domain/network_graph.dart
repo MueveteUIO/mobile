@@ -2,6 +2,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/geo.dart';
 import '../../../data/models/models.dart';
+import 'street_graph.dart';
+import 'walking.dart';
 
 /// Tunable constants for graph building and routing.
 class RoutingConfig {
@@ -9,9 +11,11 @@ class RoutingConfig {
   const RoutingConfig({
     this.maxAccessMeters = 1000,
     this.fallbackAccessMeters = 2500,
+    this.fallbackAccessStops = 3,
     this.maxTransferMeters = 500,
     this.walkSpeedKmh = 5,
     this.walkDetourFactor = 1.3,
+    this.walkReachFactor = 1.6,
     this.maxTransfers = 3,
     this.maxResults = 6,
     this.walkOnlyMaxMeters = 2000,
@@ -22,9 +26,13 @@ class RoutingConfig {
   /// Max straight-line distance origin/destination → stop (meters).
   final double maxAccessMeters;
 
-  /// When no stop is within [maxAccessMeters], the 3 nearest stops up to
-  /// this distance are used instead (valleys / sparse areas).
+  /// When no stop can be walked to within [maxAccessMeters], the
+  /// [fallbackAccessStops] quickest ones up to this distance are used instead
+  /// (valleys / sparse areas).
   final double fallbackAccessMeters;
+
+  /// How many of those far stops are used.
+  final int fallbackAccessStops;
 
   /// Max straight-line distance of a walking transfer between stops.
   final double maxTransferMeters;
@@ -32,8 +40,14 @@ class RoutingConfig {
   /// Walking speed.
   final double walkSpeedKmh;
 
-  /// Multiplier from straight-line to street walking distance.
+  /// Multiplier from straight-line to street walking distance, where the
+  /// streets are not known.
   final double walkDetourFactor;
+
+  /// How much longer than the straight-line limit a walk along the streets
+  /// may be. Beyond it the stop counts as out of reach: it is on the other
+  /// side of a ravine or a highway.
+  final double walkReachFactor;
 
   /// Max transfers (rides − 1).
   final int maxTransfers;
@@ -52,15 +66,17 @@ class RoutingConfig {
   /// Trole). Set to 0 to return the strict Pareto set only.
   final double alternativeSlack;
 
-  /// Walking speed in m/s.
-  double get walkSpeedMs => walkSpeedKmh / 3.6;
+  /// How riders walk.
+  WalkPace get walkPace => WalkPace(flatKmh: walkSpeedKmh);
 
-  /// Street walking meters for a straight-line distance.
-  double walkMeters(double straight) => straight * walkDetourFactor;
+  /// Walks where the streets are not known.
+  StraightWalks get straightWalks =>
+      StraightWalks(pace: walkPace, detour: walkDetourFactor);
 
-  /// Walking seconds for a straight-line distance.
-  int walkSeconds(double straight) =>
-      (walkMeters(straight) / walkSpeedMs).round();
+  /// Walks along [streets], or in a straight line without them.
+  WalkRouter walksOn(StreetGraph? streets) => streets == null
+      ? straightWalks
+      : StreetWalks(streets, pace: walkPace, straight: straightWalks);
 }
 
 /// One direction of a line, with precomputed distances/times per stop.
@@ -138,6 +154,36 @@ class RoutePattern {
 /// A walking edge between two stops.
 typedef WalkEdge = ({int to, int seconds, double meters});
 
+/// The walking transfers between stops at [positions], along [walks]. Apart
+/// from [NetworkGraph.build] so that it can run off the UI thread.
+List<List<WalkEdge>> walkingTransfers(
+  List<LatLng> positions,
+  WalkRouter walks,
+  RoutingConfig config,
+) {
+  final near = SpatialIndex<int>(
+    List.generate(positions.length, (i) => i),
+    (i) => positions[i],
+    cellSizeMeters: 500,
+  );
+  return List.generate(positions.length, (i) {
+    final from = walks.from(
+      positions[i],
+      reach: config.maxTransferMeters * config.walkReachFactor,
+    );
+    return <WalkEdge>[
+      for (final hit in near.within(positions[i], config.maxTransferMeters))
+        if (hit.item != i)
+          if (from.walk(positions[hit.item]) case final walk?)
+            (
+              to: hit.item,
+              seconds: walk.seconds.round() + config.transferPenaltySeconds,
+              meters: walk.meters,
+            ),
+    ];
+  });
+}
+
 /// Precomputed routing graph, built once per [TransitNetwork].
 ///
 /// Nodes are stops; ride edges are implicit in [patterns]; walk edges are in
@@ -151,13 +197,19 @@ class NetworkGraph {
     required this.patterns,
     required this.patternsAtStop,
     required this.transfers,
+    required this.walks,
     required this.index,
   });
 
   /// Builds the graph. O(stops · neighbours + Σ shape points).
+  ///
+  /// With [streets], walks follow them; [transfers] are then the ones of
+  /// [walkingTransfers], worked out here when not given.
   factory NetworkGraph.build(
     TransitNetwork network, {
     RoutingConfig config = const RoutingConfig(),
+    StreetGraph? streets,
+    List<List<WalkEdge>>? transfers,
   }) {
     final stops = network.stops;
     final stopIndex = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
@@ -205,22 +257,7 @@ class NetworkGraph {
       (i) => stops[i].position,
       cellSizeMeters: 500,
     );
-    final transfers = List.generate(stops.length, (i) {
-      return <WalkEdge>[
-        for (final hit in spatial.within(
-          stops[i].position,
-          config.maxTransferMeters,
-        ))
-          if (hit.item != i)
-            (
-              to: hit.item,
-              seconds:
-                  config.walkSeconds(hit.distance) +
-                  config.transferPenaltySeconds,
-              meters: config.walkMeters(hit.distance),
-            ),
-      ];
-    });
+    final walks = config.walksOn(streets);
 
     return NetworkGraph._(
       network: network,
@@ -229,7 +266,10 @@ class NetworkGraph {
       stopIndex: stopIndex,
       patterns: patterns,
       patternsAtStop: patternsAtStop,
-      transfers: transfers,
+      transfers:
+          transfers ??
+          walkingTransfers([for (final s in stops) s.position], walks, config),
+      walks: walks,
       index: spatial,
     );
   }
@@ -316,6 +356,9 @@ class NetworkGraph {
 
   /// For each stop: walking transfers to nearby stops.
   final List<List<WalkEdge>> transfers;
+
+  /// Finds the walks to, from and between stops.
+  final WalkRouter walks;
 
   /// Spatial index of stop indices.
   final SpatialIndex<int> index;

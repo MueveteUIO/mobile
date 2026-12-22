@@ -69,6 +69,14 @@ class LegTimeline extends StatelessWidget {
                 '(${Fmt.minutes(leg.duration)} min) hasta $to'
                 '${transfer ? ' · transbordo' : ''}',
           ),
+          children: [
+            if (leg.isUphill)
+              NumText(
+                'Subes ${Fmt.distance(leg.climbMeters)}',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
+          ],
         );
       } else {
         final line = leg.line!;
