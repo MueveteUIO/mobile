@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
+import 'package:muevete_uio/data/models/models.dart';
 
 /// CC El Recreo (reference test case origin).
 const LatLng ccElRecreo = LatLng(-0.2526, -78.5222);

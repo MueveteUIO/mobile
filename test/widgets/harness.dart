@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/app.dart';
-import 'package:movilidad_uio/data/api/muevete_api.dart';
-import 'package:movilidad_uio/data/providers.dart';
-import 'package:movilidad_uio/features/map/application/compass.dart';
-import 'package:movilidad_uio/features/map/application/location_controller.dart';
-import 'package:movilidad_uio/features/map/traffic/road_network.dart';
-import 'package:movilidad_uio/features/planner/application/recurring_trips.dart';
-import 'package:movilidad_uio/features/profile/application/settings_controller.dart'
+import 'package:muevete_uio/app.dart';
+import 'package:muevete_uio/data/api/muevete_api.dart';
+import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/map/application/compass.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
+import 'package:muevete_uio/features/map/traffic/road_network.dart';
+import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
+import 'package:muevete_uio/features/profile/application/settings_controller.dart'
     show mapTilesEnabledProvider;
-import 'package:movilidad_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures/fixtures.dart';
@@ -153,7 +153,6 @@ Future<ProviderContainer> pumpApp(
         transitRepositoryProvider.overrideWithValue(
           repository ?? StaticTransitRepository(miniNetwork()),
         ),
-        simulateReportsProvider.overrideWithValue(false),
         mueveteApiProvider.overrideWithValue(api),
         if (clock != null) clockProvider.overrideWithValue(clock),
         mapTilesEnabledProvider.overrideWithValue(false),

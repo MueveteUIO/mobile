@@ -63,7 +63,6 @@ class UserReport {
     this.lineId,
     this.stopId,
     this.waitedMin,
-    this.votes = 0,
     this.comment,
   });
 
@@ -81,7 +80,6 @@ class UserReport {
       waitedMin: jsonDouble(json['waitedMin'])?.round(),
       position: position,
       createdAt: createdAt,
-      votes: jsonDouble(json['votes'])?.round() ?? 0,
       comment: jsonString(json['comment']),
     );
   }
@@ -111,27 +109,11 @@ class UserReport {
   /// When it was created.
   final DateTime createdAt;
 
-  /// Net community votes (confirmations minus denials).
-  final int votes;
-
   /// Optional short comment.
   final String? comment;
 
   /// Age of the report relative to [now].
   Duration ageAt(DateTime now) => now.difference(createdAt);
-
-  /// Copy with changes.
-  UserReport copyWith({int? votes, String? comment}) => UserReport(
-    id: id,
-    type: type,
-    lineId: lineId,
-    stopId: stopId,
-    waitedMin: waitedMin,
-    position: position,
-    createdAt: createdAt,
-    votes: votes ?? this.votes,
-    comment: comment ?? this.comment,
-  );
 
   /// Serializes to JSON.
   Map<String, Object?> toJson() => {
@@ -142,14 +124,12 @@ class UserReport {
     'waitedMin': ?waitedMin,
     'position': {'lat': position.latitude, 'lng': position.longitude},
     'createdAt': createdAt.toUtc().toIso8601String(),
-    'votes': votes,
     if (comment != null) 'comment': comment,
   };
 
   @override
-  bool operator ==(Object other) =>
-      other is UserReport && other.id == id && other.votes == votes;
+  bool operator ==(Object other) => other is UserReport && other.id == id;
 
   @override
-  int get hashCode => Object.hash(id, votes);
+  int get hashCode => id.hashCode;
 }

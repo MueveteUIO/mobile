@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/map/widgets/map_widgets.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/widgets/map_widgets.dart';
 
 import 'fixtures/fixtures.dart';
 
@@ -37,7 +37,6 @@ void main() {
               type: ReportType.demora,
               position: ccElRecreo,
               createdAt: DateTime.now(),
-              votes: 2,
             ),
           ],
           colorForType: (_) => Colors.orange,

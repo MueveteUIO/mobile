@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/service_hours.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/service_hours.dart';
 
 TransitLine _line(String id, String start, String end) => TransitLine(
   id: id,
@@ -48,6 +48,7 @@ void main() {
     expect(Stop.readableName('Parada s/n – Iñaquito'), 'Parada en Iñaquito');
     expect(Stop.readableName('Parada S/N'), 'Parada sin nombre');
     expect(Stop.readableName('El Ejido'), 'El Ejido');
+    expect(Stop.readableName('De Las Universidades'), 'Las Universidades');
     expect(Stop.readableName('NA', 'Pifo'), 'Parada en Pifo');
     expect(Stop.readableName('Veintimilla N-S'), 'Veintimilla hacia el sur');
   });

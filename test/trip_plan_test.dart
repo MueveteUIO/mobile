@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/application/trip_progress.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/application/trip_progress.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
 
 const _a = Stop(id: 'origin', name: 'Tu ubicación', position: LatLng(0, 0));
 const _b = Stop(id: 'b', name: 'Parada B', position: LatLng(0, 0.001));
@@ -46,5 +46,11 @@ void main() {
   test('a real last walk is still announced', () {
     final p = TripPlan(_trip(lastWalk: 400));
     expect(p.nextLegHeadline(rideStep(p)), startsWith('Camina'));
+  });
+
+  test('waiting for the bus, "next" says where to get off', () {
+    final p = TripPlan(_trip(lastWalk: 400));
+    final board = p.steps.indexWhere((s) => s.kind == TripStepKind.board);
+    expect(p.nextLegHeadline(board), 'Bájate en Parada C, la próxima parada');
   });
 }

@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/core/geo/geo.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/itinerary.dart';
-import 'package:movilidad_uio/features/tracking/domain/pace_estimator.dart';
-import 'package:movilidad_uio/features/tracking/domain/route_matcher.dart';
-import 'package:movilidad_uio/features/tracking/domain/trip_tracker.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/itinerary.dart';
+import 'package:muevete_uio/features/tracking/domain/pace_estimator.dart';
+import 'package:muevete_uio/features/tracking/domain/route_matcher.dart';
+import 'package:muevete_uio/features/tracking/domain/trip_tracker.dart';
 
 const _base = LatLng(-0.20, -78.49);
 final _t0 = DateTime(2027, 1, 4, 7);

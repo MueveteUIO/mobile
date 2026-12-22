@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/core/geo/geo.dart';
-import 'package:movilidad_uio/features/map/application/compass.dart';
-import 'package:movilidad_uio/features/map/application/location_controller.dart';
-import 'package:movilidad_uio/features/routing/application/route_query.dart';
-import 'package:movilidad_uio/features/routing/application/trip_progress.dart';
-import 'package:movilidad_uio/features/routing/presentation/trip_mode_screen.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
+import 'package:muevete_uio/features/map/application/compass.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/application/trip_progress.dart';
+import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
 
 import 'harness.dart';
 import 'screens_test.dart' show routesLocation;

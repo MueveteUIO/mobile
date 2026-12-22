@@ -461,7 +461,6 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
         'reports-all',
         'reports-heat',
         ml.HeatmapLayerProperties(
-          heatmapWeight: ['get', 'weight'],
           heatmapRadius: [
             'interpolate',
             ['linear'],
@@ -685,9 +684,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
       final live = ref.read(focusReportsProvider).value ?? const [];
       final pending = ref.read(reportsControllerProvider).pending;
       final all = [...pending.values, ...live];
-      final key = Object.hashAll([
-        for (final r in all) Object.hash(r.id, r.votes),
-      ]);
+      final key = Object.hashAll([for (final r in all) r.id]);
       if (key != _reportsKey) {
         _reportsKey = key;
         _reports = all;

@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/map/application/map_layers.dart';
-import 'package:movilidad_uio/features/map/vector/home_layers.dart';
-import 'package:movilidad_uio/features/map/vector/vector_map.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/application/map_layers.dart';
+import 'package:muevete_uio/features/map/vector/home_layers.dart';
+import 'package:muevete_uio/features/map/vector/vector_map.dart';
 
 const _a = LatLng(-0.2105, -78.4890);
 const _b = LatLng(-0.2005, -78.4890);
@@ -106,19 +106,17 @@ void main() {
     expect(f.map((e) => e['properties']['station']), [true, false]);
   });
 
-  test('reports get their marker image and a heat weight', () {
+  test('reports get their marker image', () {
     final fc = homeReports([
       UserReport(
         id: 'r1',
         type: ReportType.lleno,
         position: _a,
         createdAt: DateTime(2026, 11, 19, 8),
-        votes: 2,
       ),
     ]);
     final f = _features(fc).single;
     expect(f['id'], 'r1');
     expect(f['properties']['icon'], reportIcon(ReportType.lleno));
-    expect(f['properties']['weight'], 3);
   });
 }

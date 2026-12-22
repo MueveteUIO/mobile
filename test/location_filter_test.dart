@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/core/geo/geo.dart';
-import 'package:movilidad_uio/features/map/application/compass.dart';
-import 'package:movilidad_uio/features/map/application/location_filter.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
+import 'package:muevete_uio/features/map/application/compass.dart';
+import 'package:muevete_uio/features/map/application/location_filter.dart';
 
 const _plaza = LatLng(-0.2202, -78.5120); // Plaza Grande
 const _d = Distance();

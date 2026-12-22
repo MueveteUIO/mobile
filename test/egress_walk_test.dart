@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/itinerary.dart';
-import 'package:movilidad_uio/features/routing/domain/network_graph.dart';
-import 'package:movilidad_uio/features/routing/domain/route_planner.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/itinerary.dart';
+import 'package:muevete_uio/features/routing/domain/network_graph.dart';
+import 'package:muevete_uio/features/routing/domain/route_planner.dart';
 
 import 'fixtures/fixtures.dart';
 

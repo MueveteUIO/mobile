@@ -5,15 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/data/repositories/api_reports_repository.dart';
-import 'package:movilidad_uio/data/repositories/transit_repository.dart';
-import 'package:movilidad_uio/data/repositories/updating_transit_repository.dart';
-import 'package:movilidad_uio/features/live/application/live.dart';
-import 'package:movilidad_uio/features/live/domain/line_status.dart';
-import 'package:movilidad_uio/features/live/presentation/line_status_view.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
-import 'package:movilidad_uio/features/routing/domain/service_times.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/data/repositories/api_reports_repository.dart';
+import 'package:muevete_uio/data/repositories/transit_repository.dart';
+import 'package:muevete_uio/data/repositories/updating_transit_repository.dart';
+import 'package:muevete_uio/features/live/application/live.dart';
+import 'package:muevete_uio/features/live/domain/line_status.dart';
+import 'package:muevete_uio/features/live/presentation/line_status_view.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/domain/service_times.dart';
 
 import 'fixtures/fixtures.dart';
 

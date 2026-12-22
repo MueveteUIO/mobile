@@ -9,7 +9,7 @@ import 'itinerary.dart';
 import 'network_graph.dart';
 import 'service_times.dart';
 
-/// Multicriteria public-transport trip planner (see `docs/ARCHITECTURE.md`).
+/// Multicriteria public-transport trip planner (see `docs/CALCULO.md`).
 abstract class RoutePlanner {
   /// Plans trips from [origin] to [destination] leaving at [departAt]
   /// (default: now). Returns a deduplicated set of Pareto-optimal options

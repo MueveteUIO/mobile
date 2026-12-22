@@ -54,9 +54,9 @@ const ColorFilter _muted = ColorFilter.matrix(<double>[
 /// * [transport]: ÖPNVKarte (memomaps.de), an OSM render that highlights
 ///   public-transport lines and stops.
 ///
-/// CARTO basemaps now require a key, and the OSM tile policy allows
-/// moderate app use only; docs/RESEARCH.md lists production options
-/// (self-hosted Protomaps/OpenFreeMap vector tiles).
+/// The normal map is ours (see `map_style.dart`); these are the alternatives
+/// and what runs where the vector engine does not. The OSM tile policy allows
+/// moderate app use only.
 enum UioTileStyle {
   /// Standard OpenStreetMap tiles.
   osm,
@@ -157,7 +157,7 @@ class UioMap extends StatelessWidget {
   });
 
   /// Package name sent in the tile request User-Agent (OSM tile policy).
-  static const String userAgentPackageName = 'ec.edu.epn.movilidad_uio';
+  static const String userAgentPackageName = 'ec.mueveteuio.app';
 
   /// OSM copyright page.
   static final Uri osmCopyright = Uri.parse(

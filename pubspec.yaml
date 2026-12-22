@@ -1,4 +1,4 @@
-name: movilidad_uio
+name: muevete_uio
 description: "MuéveteUIO - navegación en bus para Quito (prototipo EPN)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -44,9 +44,6 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   intl: ^0.20.3
-  firebase_core: ^5.2.0
-  firebase_auth: ^7.1.0
-  cloud_firestore: ^7.2.0
   flutter_rotation_sensor: ^0.4.1
   maplibre_gl: 0.28.0
   http: ^1.6.0
@@ -62,8 +59,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  fake_cloud_firestore: ^4.5.0
-  firebase_auth_mocks: ^0.16.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -76,12 +71,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Offline transit dataset (owned by the research agent).
+  # The network travels with the app: it works without signal.
   assets:
     - assets/data/
-    # Brand art (docs/brand): onboarding series made with Gemini, icon
-    # made with ChatGPT, processed by tool/brand_assets.ps1 (docs/brand/README.md).
-    - assets/images/
 
   # Quito 2026 typography (SIL Open Font License 1.1, see assets/fonts/OFL-*.txt).
   fonts:

@@ -3,21 +3,22 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/core/theme/app_theme.dart';
-import 'package:movilidad_uio/core/widgets/widgets.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/data/repositories/transit_repository.dart';
-import 'package:movilidad_uio/features/map/application/location_controller.dart';
-import 'package:movilidad_uio/features/map/application/map_layers.dart';
-import 'package:movilidad_uio/features/map/traffic/traffic_layer.dart';
-import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
-import 'package:movilidad_uio/features/profile/presentation/data_sources_screen.dart';
-import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
-import 'package:movilidad_uio/features/reports/presentation/report_widgets.dart';
-import 'package:movilidad_uio/features/routing/application/places.dart';
-import 'package:movilidad_uio/features/routing/application/route_query.dart';
-import 'package:movilidad_uio/features/routing/presentation/widgets/leg_timeline.dart';
-import 'package:movilidad_uio/features/routing/presentation/widgets/route_card.dart';
+import 'package:muevete_uio/core/theme/app_theme.dart';
+import 'package:muevete_uio/core/widgets/widgets.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/data/repositories/transit_repository.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
+import 'package:muevete_uio/features/map/application/map_layers.dart';
+import 'package:muevete_uio/features/map/traffic/traffic_layer.dart';
+import 'package:muevete_uio/features/onboarding/presentation/network_poster.dart';
+import 'package:muevete_uio/features/profile/application/settings_controller.dart';
+import 'package:muevete_uio/features/profile/presentation/data_sources_screen.dart';
+import 'package:muevete_uio/features/reports/application/reports_controller.dart';
+import 'package:muevete_uio/features/reports/presentation/report_widgets.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
 
 import '../fixtures/fixtures.dart';
 import 'harness.dart';
@@ -58,32 +59,26 @@ void main() {
   });
 
   group('Onboarding (S0)', () {
-    testWidgets('first launch shows 3 skippable pages', (tester) async {
+    testWidgets('first launch asks one thing and opens the map', (
+      tester,
+    ) async {
       final c = await pumpApp(tester, onboarded: false);
-      expect(find.text('Llega a tu destino en bus'), findsOneWidget);
-      expect(find.bySemanticsLabel('Paso 1 de 3'), findsOneWidget);
-      await tester.tap(find.text('Siguiente'));
-      await settle(tester);
-      expect(find.text('Avisa y entérate'), findsOneWidget);
-      await tester.tap(find.text('Siguiente'));
-      await settle(tester);
-      expect(find.text('Tengo tarifa reducida'), findsOneWidget);
-      await tester.tap(find.text('Tengo tarifa reducida'));
+      expect(find.byType(NetworkPoster), findsOneWidget);
+      await tester.tap(find.text('Pago tarifa reducida'));
       await settle(tester, 5);
       expect(c.read(settingsProvider).reducedFare, isTrue);
       await tester.tap(find.text('Empezar'));
       await settle(tester);
       expect(c.read(settingsProvider).onboardingDone, isTrue);
       expect(find.text('¿A dónde vas?'), findsOneWidget);
+      expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });
 
-    testWidgets('Saltar goes straight to the map', (tester) async {
-      final c = await pumpApp(tester, onboarded: false);
-      await tester.tap(find.text('Saltar'));
-      await settle(tester);
-      expect(c.read(settingsProvider).onboardingDone, isTrue);
-      expect(find.text('Mapa'), findsOneWidget);
+    testWidgets('it still fits with text at 200 %', (tester) async {
+      await pumpApp(tester, onboarded: false, textScale: 2);
+      await tester.ensureVisible(find.text('Empezar'));
+      expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });
   });
@@ -194,6 +189,24 @@ void main() {
       await tester.enterText(fields.last, 'zzzxq');
       await settle(tester, 5);
       expect(find.textContaining('No encontramos'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('a place cannot be both ends of the trip', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, '/search');
+      final fields = find.byType(TextField);
+      for (final field in [fields.last, fields.first]) {
+        await tester.enterText(field, 'politec');
+        await settle(tester, 5);
+        await tester.tap(
+          find.textContaining('Escuela Politécnica Nacional').last,
+        );
+        await settle(tester, 5);
+      }
+      expect(find.byType(RouteCard), findsNothing);
+      expect(c.read(tripDraftProvider).origin?.name, contains('Politécnica'));
+      expect(c.read(tripDraftProvider).destination, isNull);
       await tearDownApp(tester);
     });
   });

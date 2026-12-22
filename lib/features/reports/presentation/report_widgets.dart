@@ -382,10 +382,9 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
-    final reports = ref.watch(reportsRepositoryProvider);
     final kinds = [
       for (final t in kSheetReports)
-        if (reports.accepts(t) && (t != ReportType.noPasa || ctx.stop != null))
+        if (t != ReportType.noPasa || ctx.stop != null)
           t
         else
           ReportType.demora,
@@ -559,21 +558,7 @@ class EmergencyCallRow extends StatelessWidget {
   );
 }
 
-/// Net vote at or below which a report is shown faded (likely outdated).
-const int kFadedReportVotes = -2;
-
-/// Copy for a report's net community votes: "2 confirmaciones",
-/// "Sin votos", or "Puntaje −2 · quizá ya no aplica" when negative.
-String reportVotesLabel(int votes) {
-  if (votes > 0) {
-    return '$votes ${votes == 1 ? 'confirmación' : 'confirmaciones'}';
-  }
-  if (votes == 0) return 'Sin votos';
-  final score = 'Puntaje −${-votes}';
-  return votes <= kFadedReportVotes ? '$score · quizá ya no aplica' : score;
-}
-
-/// A live report row with confirm / deny votes.
+/// A live report row. To confirm it, report it too: one more witness.
 class ReportTile extends ConsumerWidget {
   const ReportTile({super.key, required this.report, this.lineName});
 
@@ -583,22 +568,13 @@ class ReportTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = report.type.style(context);
-    final my = ref.watch(
-      reportsControllerProvider.select((st) => st.myVotes[report.id] ?? 0),
-    );
-    final controller = ref.read(reportsControllerProvider.notifier);
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final canVote = ref.watch(reportsRepositoryProvider).canVote;
     final subtitle = [
       ?lineName,
       if (report.waitedMin case final m?) 'esperó $m min',
       Fmt.ago(report.createdAt),
-      if (canVote) reportVotesLabel(report.votes),
     ].join(' · ');
-    // Faded = icon at reduced opacity and title in the secondary color, so
-    // text keeps AA contrast while reading as "probably outdated".
-    final faded = report.votes <= kFadedReportVotes;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.gutter,
@@ -606,29 +582,21 @@ class ReportTile extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Opacity(
-            opacity: faded ? 0.4 : 1,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: s.container,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(s.icon, color: s.onContainer, size: 22),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: s.container,
+              shape: BoxShape.circle,
             ),
+            child: Icon(s.icon, color: s.onContainer, size: 22),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  s.label,
-                  style: faded
-                      ? tt.titleSmall!.copyWith(color: cs.onSurfaceVariant)
-                      : tt.titleSmall,
-                ),
+                Text(s.label, style: tt.titleSmall),
                 NumText(
                   subtitle,
                   style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
@@ -636,22 +604,6 @@ class ReportTile extends ConsumerWidget {
               ],
             ),
           ),
-          if (canVote) ...[
-            IconButton(
-              tooltip: my == 1 ? 'Quitar confirmación' : 'Sigue pasando',
-              isSelected: my == 1,
-              icon: const Icon(Icons.thumb_up_outlined),
-              selectedIcon: const Icon(Icons.thumb_up),
-              onPressed: () => controller.vote(report.id, 1),
-            ),
-            IconButton(
-              tooltip: my == -1 ? 'Quitar voto' : 'Ya no aplica',
-              isSelected: my == -1,
-              icon: const Icon(Icons.thumb_down_outlined),
-              selectedIcon: const Icon(Icons.thumb_down),
-              onPressed: () => controller.vote(report.id, -1),
-            ),
-          ],
         ],
       ),
     );

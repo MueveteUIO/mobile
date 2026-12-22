@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/features/planner/application/planner_rules.dart';
-import 'package:movilidad_uio/features/planner/application/recurring_trips.dart';
-import 'package:movilidad_uio/features/planner/application/saved_places.dart';
-import 'package:movilidad_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/planner/application/planner_rules.dart';
+import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
+import 'package:muevete_uio/features/planner/application/saved_places.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
 
 import '../fixtures/fixtures.dart';
 import 'harness.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/data/providers.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/fixtures.dart';
@@ -16,7 +16,6 @@ void main() {
         transitRepositoryProvider.overrideWithValue(
           StaticTransitRepository(miniNetwork()),
         ),
-        simulateReportsProvider.overrideWithValue(false),
       ],
     );
     addTearDown(container.dispose);
@@ -39,6 +38,6 @@ void main() {
     expect(itineraries.first.cost, lessThanOrEqualTo(itineraries.last.cost));
 
     final reports = container.read(reportsRepositoryProvider);
-    expect(reports, isA<InMemoryReportsRepository>());
+    expect(reports, isA<LocalReportsRepository>());
   });
 }

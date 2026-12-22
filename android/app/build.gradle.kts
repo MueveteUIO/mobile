@@ -15,8 +15,12 @@ val keystoreProperties = Properties().apply {
 }
 val hasUploadKey = keystoreProperties.getProperty("storeFile") != null
 
+// The dev app installs next to the store one:
+//   flutter build apk -P muevete.env=dev
+val isDev = findProperty("muevete.env") == "dev"
+
 android {
-    namespace = "ec.edu.epn.movilidad_uio"
+    namespace = "ec.mueveteuio.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -26,8 +30,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "ec.edu.epn.movilidad_uio"
+        applicationId = "ec.mueveteuio.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Android 6.0+ (~99 % of active devices); required by geolocator.
@@ -39,6 +42,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("string", "app_name", "MuéveteUIO")
     }
 
     signingConfigs {
@@ -52,8 +56,18 @@ android {
         }
     }
 
+    buildFeatures { resValues = true }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            resValue("string", "app_name", "MuéveteUIO dev")
+        }
         release {
+            if (isDev) {
+                applicationIdSuffix = ".dev"
+                resValue("string", "app_name", "MuéveteUIO dev")
+            }
             // Without android/key.properties the release falls back to the
             // debug key so `flutter run --release` keeps working locally;
             // Google Play rejects that build, which is the point.

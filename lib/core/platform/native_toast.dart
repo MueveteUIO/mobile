@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('ec.edu.epn.movilidad_uio/native');
+const _channel = MethodChannel('ec.mueveteuio.app/native');
 
 /// Shows an Android system Toast through [_channel].
 ///

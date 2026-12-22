@@ -98,6 +98,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final origin = _active == _Field.origin;
     origin ? draft.setOrigin(p) : draft.setDestination(p);
     (origin ? _originCtrl : _destCtrl).text = p.name;
+    // From a place to itself is not a trip: the other end is asked again.
+    final now = ref.read(tripDraftProvider);
+    final other = origin ? now.destination : now.origin;
+    if (other != null && GeoUtils.haversine(other.position, p.position) < 30) {
+      origin ? draft.setDestination(null) : draft.setOrigin(null);
+      (origin ? _destCtrl : _originCtrl).clear();
+    }
     if (ref.read(tripDraftProvider).complete) {
       // On the nodes: unfocusing the route's scope would remember the field
       // and bring the keyboard back when the rider returns from the routes.

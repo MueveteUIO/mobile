@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,14 +6,12 @@ import '../core/clock.dart';
 import 'api/muevete_api.dart';
 import 'models/models.dart';
 import 'repositories/api_reports_repository.dart';
-import 'repositories/firestore_reports_repository.dart';
 import 'repositories/reports_repository.dart';
 import 'repositories/transit_repository.dart';
 import 'repositories/updating_transit_repository.dart';
 import 'storage.dart';
 
 export 'models/models.dart';
-export 'repositories/firestore_reports_repository.dart';
 export 'repositories/reports_repository.dart';
 export 'repositories/transit_repository.dart';
 export 'storage.dart';
@@ -55,38 +51,15 @@ final transitNetworkProvider = FutureProvider<TransitNetwork>(
   (ref) => ref.watch(transitRepositoryProvider).load(),
 );
 
-/// Whether Firebase was initialized at startup (set in `main.dart`). When
-/// `false` (web preview, tests, offline first launch) reports stay local.
-final firebaseReadyProvider = Provider<bool>((ref) => false);
-
-/// Whether the local reports repository should simulate community activity
-/// (only used when Firebase is not available). Override with `false` in tests.
-final simulateReportsProvider = Provider<bool>((ref) => true);
-
-/// Reports repository: the API when this build has one, else shared Cloud
-/// Firestore when Firebase is ready, otherwise in-memory with 30 min expiry (and optional demo simulation).
+/// Rider reports: shared through the API, or only on this phone without one.
 final reportsRepositoryProvider = Provider<ReportsRepository>((ref) {
+  final clock = ref.watch(clockProvider);
   if (ref.watch(mueveteApiProvider) case final api?) {
-    final repo = ApiReportsRepository(api, clock: ref.watch(clockProvider));
+    final repo = ApiReportsRepository(api, clock: clock);
     ref.onDispose(repo.dispose);
     return repo;
   }
-  if (ref.watch(firebaseReadyProvider)) {
-    return FirestoreReportsRepository(
-      firestore: FirebaseFirestore.instance,
-      auth: FirebaseAuth.instance,
-    );
-  }
-  final simulate = ref.watch(simulateReportsProvider);
-  final repo = InMemoryReportsRepository(simulate: simulate);
-  if (simulate) {
-    // Give the simulator real stops/lines once the network is available.
-    ref.listen(transitNetworkProvider, (_, next) {
-      final network = next.value;
-      if (network != null) repo.network = network;
-    }, fireImmediately: true);
-    repo.seedDemo();
-  }
+  final repo = LocalReportsRepository(clock: clock);
   ref.onDispose(repo.dispose);
   return repo;
 });

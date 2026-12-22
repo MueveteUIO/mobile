@@ -1,12 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/providers.dart';
-import 'package:movilidad_uio/features/planner/application/recurring_trips.dart';
-import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
-import 'package:movilidad_uio/features/reports/presentation/report_widgets.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
-import 'package:movilidad_uio/features/routing/presentation/trip_mode_screen.dart';
+import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
+import 'package:muevete_uio/features/reports/application/reports_controller.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
 
 import 'fixtures/fixtures.dart';
 
@@ -28,16 +27,6 @@ void main() {
         'Sal el viernes a las 07:10',
       );
       expect(departureLabel(DateTime(2026, 11, 17, 19), now), 'Sal ya');
-    });
-  });
-
-  group('reportVotesLabel', () {
-    test('no negative "confirmaciones"', () {
-      expect(reportVotesLabel(1), '1 confirmación');
-      expect(reportVotesLabel(3), '3 confirmaciones');
-      expect(reportVotesLabel(0), 'Sin votos');
-      expect(reportVotesLabel(-1), 'Puntaje −1');
-      expect(reportVotesLabel(-2), 'Puntaje −2 · quizá ya no aplica');
     });
   });
 
@@ -64,10 +53,7 @@ void main() {
   ) async {
     var now = DateTime(2026, 11, 16, 10);
     final c = ProviderContainer(
-      overrides: [
-        simulateReportsProvider.overrideWithValue(false),
-        clockProvider.overrideWithValue(() => now),
-      ],
+      overrides: [clockProvider.overrideWithValue(() => now)],
     );
     var notified = 0;
     c.listen(

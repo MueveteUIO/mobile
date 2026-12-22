@@ -1,0 +1,5 @@
+* text=auto eol=lf
+pubspec.lock linguist-generated
+assets/data/*.json linguist-generated
+*.webp binary
+*.png binary

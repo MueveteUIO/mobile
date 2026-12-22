@@ -27,13 +27,6 @@ class ApiReportsRepository implements ReportsRepository {
   final List<UserReport> _outbox = [];
   final _refresh = StreamController<void>.broadcast();
 
-  @override
-  bool accepts(ReportType type) => true;
-
-  /// Here the way to confirm is to report it too: one more witness.
-  @override
-  bool get canVote => false;
-
   bool _fresh(UserReport r) => _clock().difference(r.createdAt) < _ttl;
 
   @override
@@ -104,9 +97,6 @@ class ApiReportsRepository implements ReportsRepository {
     }
     _refresh.add(null);
   }
-
-  @override
-  Future<void> vote(String id, int delta) async {}
 
   void dispose() => _refresh.close();
 }

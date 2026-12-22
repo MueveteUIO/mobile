@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/features/map/traffic/road_network.dart';
-import 'package:movilidad_uio/features/routing/application/place_search.dart';
-import 'package:movilidad_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/map/traffic/road_network.dart';
+import 'package:muevete_uio/features/routing/application/place_search.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
 
 Place poi(String name, double lat, double lng, {String? sub}) => Place(
   name: name,
