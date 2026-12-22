@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/clock.dart';
 import 'api/muevete_api.dart';
 import 'models/models.dart';
 import 'repositories/api_reports_repository.dart';
@@ -66,7 +67,7 @@ final simulateReportsProvider = Provider<bool>((ref) => true);
 /// Firestore when Firebase is ready, otherwise in-memory with 30 min expiry (and optional demo simulation).
 final reportsRepositoryProvider = Provider<ReportsRepository>((ref) {
   if (ref.watch(mueveteApiProvider) case final api?) {
-    final repo = ApiReportsRepository(api);
+    final repo = ApiReportsRepository(api, clock: ref.watch(clockProvider));
     ref.onDispose(repo.dispose);
     return repo;
   }

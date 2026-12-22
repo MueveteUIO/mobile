@@ -19,20 +19,20 @@ const _pages = [
   _Page(
     'assets/images/onboarding_ruta.jpg',
     'Llega a tu destino en bus',
-    'Combina Metro, Trolebús, Ecovía y buses urbanos de Calderón a Guamaní. '
-        'Elige la ruta más rápida, la más barata o la de menos buses.',
+    'Metro, Trolebús, Ecovía y buses, de Calderón a Guamaní. '
+        'Tú eliges: la más rápida o la más barata.',
   ),
   _Page(
     'assets/images/onboarding_avisos.jpg',
     'Avisa y entérate',
-    'Con un toque reporta si el bus va lleno, hay demora o un desvío. '
-        'Los reportes son anónimos y duran 30 minutos.',
+    '¿Va lleno? ¿No llega? Un toque tuyo le ahorra la espera a alguien más. '
+        'Es anónimo.',
   ),
   _Page(
     'assets/images/onboarding_lugares.jpg',
     'Tu tarifa, tus lugares',
-    'Guarda tu casa, la U y el trabajo. Si tienes tarifa reducida, '
-        'actívala para ver el costo correcto.',
+    'Guarda tu casa, la U y el trabajo. Con tarifa reducida, '
+        'verás lo que de verdad pagas.',
   ),
 ];
 

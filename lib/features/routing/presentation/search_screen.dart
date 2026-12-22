@@ -492,7 +492,7 @@ class _PlaceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: place.kind == PlaceKind.stop && place.modes.isNotEmpty
-          ? ModeBadge(mode: place.modes.first)
+          ? ModeIconCircle(style: place.modes.first.style(context), size: 24)
           : Icon(icon ?? place.icon),
       title: Text(place.name),
       subtitle: (place.subtitle == null || place.subtitle!.isEmpty)

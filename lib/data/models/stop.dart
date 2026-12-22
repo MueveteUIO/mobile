@@ -20,12 +20,25 @@ class Stop {
     caseSensitive: false,
   );
 
+  static final RegExp _code = RegExp(r'^(NA|\d+)$');
+  static final RegExp _heading = RegExp(r'\s+[NSEO]-([NSEO])$');
+  static const _toward = {'N': 'norte', 'S': 'sur', 'E': 'este', 'O': 'oeste'};
+
   /// Turns OSM's "Parada s/n – Iñaquito" (sin nombre) into plain Spanish:
   /// "Parada en Iñaquito", or "Parada sin nombre" without a parish.
-  static String readableName(String raw) {
-    final m = _sn.firstMatch(raw.trim());
-    if (m == null) return raw;
-    final where = m.group(1);
+  ///
+  /// A name that is only a code ("NA", "6") counts as no name, and the
+  /// surveyor's "S-N" becomes where that bus goes: "hacia el norte".
+  static String readableName(String raw, [String? parish]) {
+    final name = raw.trim();
+    final m = _sn.firstMatch(name);
+    if (m == null && !_code.hasMatch(name)) {
+      return name.replaceFirstMapped(
+        _heading,
+        (h) => ' hacia el ${_toward[h.group(1)!.toUpperCase()]}',
+      );
+    }
+    final where = m?.group(1) ?? parish;
     return where == null || where.isEmpty
         ? 'Parada sin nombre'
         : 'Parada en $where';
@@ -37,7 +50,10 @@ class Stop {
     if (id == null || id.isEmpty || position == null) return null;
     return Stop(
       id: id,
-      name: readableName(jsonString(json['name']) ?? id),
+      name: readableName(
+        jsonString(json['name']) ?? id,
+        jsonString(json['parish']),
+      ),
       position: position,
       modes: [for (final m in jsonList(json['modes'])) TransitMode.fromJson(m)],
       parish: jsonString(json['parish']),

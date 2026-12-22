@@ -5,11 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:movilidad_uio/app.dart';
+import 'package:movilidad_uio/data/api/muevete_api.dart';
 import 'package:movilidad_uio/data/providers.dart';
 import 'package:movilidad_uio/features/map/application/compass.dart';
 import 'package:movilidad_uio/features/map/application/location_controller.dart';
 import 'package:movilidad_uio/features/map/traffic/road_network.dart';
-import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
+import 'package:movilidad_uio/features/planner/application/recurring_trips.dart';
+import 'package:movilidad_uio/features/profile/application/settings_controller.dart'
+    show mapTilesEnabledProvider;
 import 'package:movilidad_uio/features/routing/application/places.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -128,6 +131,8 @@ Future<ProviderContainer> pumpApp(
   LocationService? locationService,
   CompassService? compass,
   TransitRepository? repository,
+  MueveteApi? api,
+  DateTime Function()? clock,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -149,6 +154,8 @@ Future<ProviderContainer> pumpApp(
           repository ?? StaticTransitRepository(miniNetwork()),
         ),
         simulateReportsProvider.overrideWithValue(false),
+        mueveteApiProvider.overrideWithValue(api),
+        if (clock != null) clockProvider.overrideWithValue(clock),
         mapTilesEnabledProvider.overrideWithValue(false),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
         // Widget tests search landmarks and the mini network only.

@@ -17,13 +17,14 @@ String lineEnds(TransitLine line, TransitNetwork network) {
   return line.oneWay ? '$a → $b' : '$a – $b';
 }
 
-/// "05:30–23:00 · cada 4–8 min".
+/// "05:30–23:00 · cada 4–8 min", with "~" when nobody has checked it.
 String lineServiceSummary(TransitLine line) {
   final w = line.schedule.weekday;
   final hours = w == null
       ? 'Sin servicio entre semana'
       : '${w.startLabel}–${w.endLabel}';
-  return '$hours · ${Fmt.headway(line.headway.peakMin, line.headway.offPeakMin)}';
+  final every = Fmt.headway(line.headway.peakMin, line.headway.offPeakMin);
+  return '$hours · ${line.verified ? every : every.replaceFirst('cada ', 'cada ~')}';
 }
 
 /// S7 · Lines explorer.
@@ -170,7 +171,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
       if (favs.isNotEmpty) {
         children.add(const SectionHeader('Favoritas'));
         children.addAll([
-          for (final l in favs) _LineTile(line: l, network: network),
+          for (final l in favs) LineTile(line: l, network: network),
         ]);
       }
       for (final m in modes) {
@@ -181,7 +182,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
         if (group.isEmpty) continue;
         children.add(SectionHeader(m.label));
         children.addAll([
-          for (final l in group) _LineTile(line: l, network: network),
+          for (final l in group) LineTile(line: l, network: network),
         ]);
       }
     }
@@ -194,30 +195,45 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
   }
 }
 
-class _LineTile extends StatelessWidget {
-  const _LineTile({required this.line, required this.network});
+/// A line in a list. The systems go by their code (L1, C4); the street buses
+/// by the company painted on them, too long for a badge at the side.
+class LineTile extends StatelessWidget {
+  const LineTile({
+    super.key,
+    required this.line,
+    required this.network,
+    this.detail,
+    this.onTap,
+  });
 
   final TransitLine line;
   final TransitNetwork network;
 
+  /// Instead of hours and frequency.
+  final String? detail;
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
+    final route = line.sign ?? lineEnds(line, network);
+    final named = line.badge != null;
+    final info = detail ?? lineServiceSummary(line);
     return ListTile(
-      leading: BadgeSlot(child: ModeBadge.line(line)),
-      // The badge already says which line it is.
-      title: Text(line.sign ?? lineEnds(line, network)),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          NumText(lineServiceSummary(line)),
-          if (!line.verified) ...[
-            const SizedBox(height: 4),
-            const ApproxDataChip(),
-          ],
-        ],
+      leading: BadgeSlot(
+        child: named
+            ? ModeIconCircle(style: line.mode.style(context), size: 36)
+            : ModeBadge.line(line),
       ),
-      isThreeLine: !line.verified,
-      onTap: () => context.go('/lines/${Uri.encodeComponent(line.id)}'),
+      title: Text(named ? line.shortName : route),
+      subtitle: named
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(route), NumText(info)],
+            )
+          : NumText(info),
+      isThreeLine: named,
+      onTap:
+          onTap ?? () => context.go('/lines/${Uri.encodeComponent(line.id)}'),
     );
   }
 }

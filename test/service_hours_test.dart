@@ -48,5 +48,7 @@ void main() {
     expect(Stop.readableName('Parada s/n – Iñaquito'), 'Parada en Iñaquito');
     expect(Stop.readableName('Parada S/N'), 'Parada sin nombre');
     expect(Stop.readableName('El Ejido'), 'El Ejido');
+    expect(Stop.readableName('NA', 'Pifo'), 'Parada en Pifo');
+    expect(Stop.readableName('Veintimilla N-S'), 'Veintimilla hacia el sur');
   });
 }

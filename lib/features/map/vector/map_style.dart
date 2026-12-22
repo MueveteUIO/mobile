@@ -261,7 +261,18 @@ String mapStyle({required bool dark}) {
         filter: _is('class', ['wood', 'grass', 'farmland', 'wetland']),
         opacity: 0.7,
       ),
-      fill('parks', 'park', p.green),
+      // The World Heritage area of Quito is a "protected area" too, and the
+      // Centro Histórico is anything but a lawn. Real woods come from 'wild'.
+      fill(
+        'parks',
+        'park',
+        p.green,
+        filter: [
+          '!=',
+          ['get', 'class'],
+          'protected_area',
+        ],
+      ),
       fill(
         'campus',
         'landuse',

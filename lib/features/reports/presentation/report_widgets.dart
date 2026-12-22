@@ -23,32 +23,22 @@ const List<ReportType> kRidingReports = [
   ReportType.inseguridad,
 ];
 
-/// The report sheet: the bus first, then the street.
-const List<(String, List<ReportType>)> kReportGroups = [
-  (
-    'Tu bus',
-    [
-      ReportType.pasoBus,
-      ReportType.noPasa,
-      ReportType.lleno,
-      ReportType.demora,
-    ],
-  ),
-  (
-    'En la vía',
-    [
-      ReportType.trafico,
-      ReportType.accidente,
-      ReportType.viaCerrada,
-      ReportType.desvio,
-      ReportType.inseguridad,
-    ],
-  ),
+/// The report sheet: the bus first, then the street. "Demora" stands in for
+/// "No pasa" where the source does not take it.
+const List<ReportType> kSheetReports = [
+  ReportType.pasoBus,
+  ReportType.noPasa,
+  ReportType.lleno,
+  ReportType.desvio,
+  ReportType.trafico,
+  ReportType.accidente,
+  ReportType.viaCerrada,
+  ReportType.inseguridad,
 ];
 
 /// Asks how long the rider has been waiting and reports that [line] is not
-/// coming. The wait is what tells a late bus from one that does not run.
-Future<void> reportNoPasa(
+/// coming. Returns whether it was sent. The wait is what tells a late bus from one that does not run.
+Future<bool> reportNoPasa(
   BuildContext context,
   WidgetRef ref, {
   required TransitLine line,
@@ -61,7 +51,7 @@ Future<void> reportNoPasa(
     useSafeArea: true,
     builder: (_) => _WaitSheet(line: line),
   );
-  if (minutes == null || !context.mounted) return;
+  if (minutes == null || !context.mounted) return false;
   sendReportWithFeedback(
     context,
     ref,
@@ -71,6 +61,7 @@ Future<void> reportNoPasa(
     stopId: stop.id,
     waitedMin: minutes,
   );
+  return true;
 }
 
 class _WaitSheet extends StatelessWidget {
@@ -372,6 +363,9 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   String? _lineId;
   bool _touched = false;
 
+  /// "No pasa" was tapped without saying which line.
+  bool _askLine = false;
+
   @override
   Widget build(BuildContext context) {
     final network = ref.watch(transitNetworkProvider).value;
@@ -389,13 +383,16 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
     final cs = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     final reports = ref.watch(reportsRepositoryProvider);
-    // "No pasa" is about one line at one stop.
-    bool accepts(ReportType t) =>
-        reports.accepts(t) &&
-        (t != ReportType.noPasa || (_lineId != null && ctx.stop != null));
+    final kinds = [
+      for (final t in kSheetReports)
+        if (reports.accepts(t) && (t != ReportType.noPasa || ctx.stop != null))
+          t
+        else
+          ReportType.demora,
+    ];
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.9,
+      initialChildSize: 0.6,
       maxChildSize: 0.95,
       minChildSize: 0.4,
       builder: (context, scroll) => ListView(
@@ -412,15 +409,14 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
             child: Text('¿Qué está pasando?', style: tt.headlineSmall),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (ctx.lines.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text('¿En qué línea vas o esperas?', style: tt.titleSmall),
-            ),
           DropdownButtonFormField<String?>(
             initialValue: _lineId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Línea'),
+            decoration: InputDecoration(
+              labelText: 'Línea',
+              helperText: ctx.stop == null ? null : 'En ${ctx.stop!.name}',
+              errorText: _askLine ? '¿Cuál es la que no pasa?' : null,
+            ),
             items: [
               const DropdownMenuItem<String?>(
                 value: null,
@@ -442,71 +438,65 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
             ],
             onChanged: (v) => setState(() {
               _touched = true;
+              _askLine = false;
               _lineId = v;
             }),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            ctx.stop == null
-                ? 'No hay una parada cerca: se usará tu punto en el mapa.'
-                : 'Reportas desde ${ctx.stop!.name}',
-            style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
-          ),
           const SizedBox(height: AppSpacing.lg),
-          for (final (title, types) in kReportGroups) ...[
-            SectionHeader(title, inset: false),
-            LayoutBuilder(
-              builder: (context, c) {
-                // 4 per row on phones, 3 when text is large.
-                final cols = MediaQuery.textScalerOf(context).scale(1) > 1.4
-                    ? 3
-                    : 4;
-                final w = (c.maxWidth - AppSpacing.sm * (cols - 1)) / cols;
-                return Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.md,
-                  children: [
-                    for (final t in types.where(accepts))
-                      ReportGridButton(
-                        type: t,
-                        lineId: _lineId,
-                        width: w,
-                        onPressed: () async {
-                          final nav = Navigator.of(context);
-                          if (t == ReportType.noPasa) {
-                            await reportNoPasa(
-                              context,
-                              ref,
-                              line: network!.lineById[_lineId]!,
-                              stop: ctx.stop!,
-                            );
-                            if (nav.mounted) nav.pop();
+          LayoutBuilder(
+            builder: (context, c) {
+              // 4 per row on phones, 3 when text is large.
+              final cols = MediaQuery.textScalerOf(context).scale(1) > 1.4
+                  ? 3
+                  : 4;
+              final w = (c.maxWidth - AppSpacing.sm * (cols - 1)) / cols;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.md,
+                children: [
+                  for (final t in kinds)
+                    ReportGridButton(
+                      type: t,
+                      lineId: _lineId,
+                      width: w,
+                      onPressed: () async {
+                        final nav = Navigator.of(context);
+                        if (t == ReportType.noPasa) {
+                          if (_lineId == null) {
+                            setState(() => _askLine = true);
                             return;
                           }
-                          sendReportWithFeedback(
+                          final sent = await reportNoPasa(
                             context,
                             ref,
-                            type: t,
-                            position: ctx.stop?.position ?? widget.position,
-                            lineId: _lineId,
-                            stopId: ctx.stop?.id,
+                            line: network!.lineById[_lineId]!,
+                            stop: ctx.stop!,
                           );
-                          if (t == ReportType.inseguridad) {
-                            messenger.showMaterialBanner(
-                              _emergencyBanner(messenger),
-                            );
-                          }
-                          nav.pop();
-                        },
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          const EmergencyCallCard(),
-          const SizedBox(height: AppSpacing.md),
+                          if (sent && nav.mounted) nav.pop();
+                          return;
+                        }
+                        sendReportWithFeedback(
+                          context,
+                          ref,
+                          type: t,
+                          position: ctx.stop?.position ?? widget.position,
+                          lineId: _lineId,
+                          stopId: ctx.stop?.id,
+                        );
+                        if (t == ReportType.inseguridad) {
+                          messenger.showMaterialBanner(
+                            _emergencyBanner(messenger),
+                          );
+                        }
+                        nav.pop();
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const EmergencyCallRow(),
           Row(
             children: [
               Icon(Icons.lock_outline, size: 16, color: cs.onSurfaceVariant),
@@ -544,40 +534,29 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
       );
 }
 
-/// "Si estás en peligro, llama al 911." + [Llamar 911].
-class EmergencyCallCard extends StatelessWidget {
-  const EmergencyCallCard({super.key});
+/// The way to real help, always at hand and never shouting.
+class EmergencyCallRow extends StatelessWidget {
+  const EmergencyCallRow({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: cs.errorContainer,
-        borderRadius: AppRadii.field,
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      NumText(
+        '¿Estás en peligro?',
+        style: Theme.of(context).textTheme.bodyLarge,
       ),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          Icon(Icons.shield_outlined, color: cs.onErrorContainer),
-          Text(
-            'Si estás en peligro, llama al 911.',
-            style: Theme.of(context).textTheme.bodyMedium!
-                .copyWith(color: cs.onErrorContainer),
-          ),
-          TextButton.icon(
-            onPressed: () => launchUrl(Uri.parse('tel:911')),
-            icon: const Icon(Icons.call),
-            label: const Text('Llamar 911'),
-            style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
-          ),
-        ],
+      TextButton.icon(
+        onPressed: () => launchUrl(Uri.parse('tel:911')),
+        icon: const Icon(Icons.call),
+        label: const NumText('Llamar al 911'),
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.error,
+        ),
       ),
-    );
-  }
+    ],
+  );
 }
 
 /// Net vote at or below which a report is shown faded (likely outdated).
