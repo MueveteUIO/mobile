@@ -203,42 +203,46 @@ components:
     height: "72px"
 ---
 
-# Design System: MuéveteUIO
+# Sistema de diseño de MuéveteUIO
 
-<!-- impeccable:design-map -->
-Name: MuéveteUIO
-Colors: primary: primary #1C4396; secondary: secondary #B5141B; tertiary: tertiary #7A5800; neutral: surface #F7F8FB; neutral: surface-dark #12151C; neutral: on-surface #191C22 (+3 more in the sidecar)
-Fonts: BarlowCondensed (display, headline, title, numerals); AtkinsonHyperlegible (title-list, body, body-secondary, label)
-Spacing: xxs 2px, xs 4px, sm 8px, md 12px, lg 16px, xl 24px, xxl 32px, xxxl 48px, gutter 16px, gutter-wide 24px
-Radius: xs 4px, sm 8px, md 12px, lg 16px, xl 28px, full 999px
-North Star: "Quito 2026: bandera, sol equinoccial y andesita"
-Rules:
-- The Flag Roles Rule. Azul es acción y selección; rojo es comunidad y alerta.
-- The Never Alone Rule. El color nunca va solo.
-- The Contrast Floor Rule. Texto principal ≥ 6:1, texto ≥ 4,5:1, no-texto ≥ 3:1 en ambos temas.
-- The Numerals Rule. Atkinson dibuja el cero con barra, que en horas y precios se lee como "Ø".
-- The Twelve Floor Rule. Mínimo absoluto 12 sp; letterSpacing 0 en títulos; sin MAYÚSCULAS sostenidas (TalkBack las deletrea y cuestan bajo sol), salvo el letrero del bus, que imita uno real.
-- The Flat-By-Default Rule. Nada proyecta sombra si puede separarse con una superficie.
-Elevation:
-- Nivel 1 (1 dp): hoja inferior.
-- Nivel 2 (3 dp): barra de navegación, buscador flotante, app bar con scroll.
-- Nivel 3 (6 dp): botón Reportar, snackbar.
-- Nivel 4 (8 dp): botón flotante al pasar el puntero.
-- Halo de marcadores: sombra de 3 dp al 33 % de negro bajo los marcadores de parada, para separarlos de cualquier tesela.
-Don't:
-- Don't usar emoji como íconos; sólo Material Icons.
-- Don't poner sombras, blur o gradientes detrás de texto.
-- Don't subir el azulejo por encima de 0,10 ni ponerlo sin desvanecido.
-- Don't dejar que el color sea el único indicador de estado.
-- Don't usar `bodySmall` para información crítica (horas, precios, avisos).
-- Don't dibujar el tráfico "fluido" a ancho completo: va sólo en troncales, a media anchura y alfa 0,5.
-- Don't escribir hex en widgets; leer de `colorScheme`, `AppSemanticColors` o `TransitModeStyle`.
-Map: lib/core/theme/app_tokens.dart
-Map: lib/core/theme/app_theme.dart
-Map: assets/fonts/
-Map: lib/core/widgets/num_text.dart
-Map: docs/presentacion/mockups.html
-Map: docs/presentacion/mockups/
-Map: docs/FIGMA.md
-Map: .impeccable/shots/after/
-Full: .impeccable/design-full.md (read a section when you need its detail)
+**Norte: «Quito 2026: bandera, sol equinoccial y andesita».** La ciudad es blanca y gris, con el azul y rojo de su bandera y un sol que cae recto. La app se ve así: superficies claras y planas, azul para actuar, rojo para la gente, y el color fuerte reservado a las líneas de transporte.
+
+Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dart`. Los widgets leen el tema; ninguno escribe un color.
+
+## Reglas
+
+- **Roles de la bandera.** Azul es acción y selección; rojo es comunidad y alerta.
+- **El color nunca va solo.** Siempre lo acompaña un ícono, un texto o una forma.
+- **Contraste.** Texto principal ≥ 6:1, texto ≥ 4,5:1, lo demás ≥ 3:1, en los dos temas.
+- **Números.** Horas y precios usan `NumText` (Barlow Condensed): el cero con barra de Atkinson se lee como «Ø».
+- **Doce como mínimo.** Nada bajo 12 sp, y horas, precios y avisos nunca en `bodySmall`.
+- **Plano.** Si una superficie separa, no hace falta sombra. Solo flotan la hoja, el buscador y Reportar.
+
+## Pantallas
+
+- **Tres pestañas**: Mapa, Líneas y Mis viajes.
+- **Inicio**: el mapa, «¿A dónde vas?» y lo que pasa cerca. Una sola acción principal.
+- **Resultados**: la mejor ruta primero. Las líneas que quizá no pasan van al final, con el motivo.
+- **En viaje**: una instrucción a la vez. Si la espera se alarga, ofrece otra ruta.
+- **Reportar**: ocho opciones en dos filas y una pregunta. Se envía al tocar y se puede deshacer 5 segundos.
+- **Bienvenida**: la red real de Quito trazándose y una sola pregunta, la que cambia el precio.
+
+## Mapa
+
+- Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas.
+- La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Caminar es punteado.
+- Los recorridos estimados se dicen con texto en su página.
+- Lo urbano denso (85 líneas de barrio) no se pinta entero: aparece al elegir una línea.
+
+## Lenguaje
+
+- Los verbos dicen lo que pasa: «Empezar», «Ir por otra ruta», «Avisar que no pasa».
+- Un título basta. Si una frase explica el botón de al lado, sobra una de las dos.
+- Nombres como los dice la gente: el distintivo del bus antes que el código.
+
+## No
+
+- Emoji como íconos, texto sobre degradados o desenfoques, tarjetas dentro de tarjetas.
+- Ilustraciones de archivo o generadas. Lo que se muestra es Quito: su mapa y su red.
+- Etiquetas pequeñas encima de los títulos, barras de color a un lado, mayúsculas sostenidas (salvo el letrero del bus).
+- Mostrar como hecho algo que es una estimación.

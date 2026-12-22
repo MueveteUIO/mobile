@@ -1,0 +1,73 @@
+# git tag v1.2.0 && git push origin v1.2.0
+#
+# Builds the signed app after an approval in the `prod` environment and leaves it
+# in a GitHub release. Uploading to Google Play stays in human hands.
+name: Publicar
+
+on:
+  push: { tags: ["v*.*.*"] }
+
+permissions: {}
+
+concurrency: { group: release, cancel-in-progress: false }
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions: { contents: read, pull-requests: read }
+
+  build:
+    name: Firmar ${{ github.ref_name }}
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: prod
+    permissions:
+      contents: write # the release
+      id-token: write # the provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: La etiqueta sale de main y coincide con pubspec.yaml
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::$GITHUB_REF_NAME no está en main"; exit 1; }
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          [ "v$version" = "$GITHUB_REF_NAME" ] ||
+            { echo "::error::pubspec.yaml dice $version"; exit 1; }
+      - name: Llave de firma
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::Falta ANDROID_KEYSTORE_BASE64 en el entorno prod"; exit 1; }
+          umask 077
+          base64 -d <<<"$KEYSTORE" > "$RUNNER_TEMP/upload.jks"
+          printf '%s\n' "storeFile=$RUNNER_TEMP/upload.jks" "storePassword=$STORE_PASSWORD" \
+            "keyAlias=$KEY_ALIAS" "keyPassword=$KEY_PASSWORD" > android/key.properties
+      # No caches here: nothing another run could have written enters the build.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { flutter-version: 3.47.7, cache: false }
+      - run: flutter pub get --enforce-lockfile
+      - env: { API_URL: "${{ vars.API_URL }}" }
+        run: |
+          [ -n "$API_URL" ] || echo "::warning::Sin API_URL en prod: la app saldrá sin avisos ni estado de las líneas."
+          args=(--release --build-number "$GITHUB_RUN_NUMBER" --dart-define=MUEVETE_API_URL="$API_URL"
+                --obfuscate --split-debug-info=build/symbols)
+          flutter build appbundle "${args[@]}"
+          flutter build apk --split-per-abi "${args[@]}"
+          mkdir dist
+          cp build/app/outputs/bundle/release/app-release.aab "dist/muevete-$GITHUB_REF_NAME.aab"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/muevete-$GITHUB_REF_NAME.apk"
+          tar czf "dist/symbols-$GITHUB_REF_NAME.tar.gz" -C build symbols
+      - if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: dist/* }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag
