@@ -51,6 +51,13 @@ class LocationFix {
 
   /// When the receiver took the fix (null: now).
   final DateTime? time;
+
+  /// [heading] when it can be believed: a receiver standing still makes
+  /// one up.
+  double? get course => switch (heading) {
+    final h? when h >= 0 && (speed ?? 0) > 0.8 => h,
+    _ => null,
+  };
 }
 
 /// Thin wrapper over geolocator so widget tests can use a fake.
@@ -67,8 +74,9 @@ abstract class LocationService {
 
   /// Continuous fixes with accuracy and heading. The app opens it once,
   /// through [LocationController.startTracking]: home map and trip mode
-  /// share it instead of each keeping the GPS awake.
-  Stream<LocationFix> watchFix();
+  /// share it instead of each keeping the GPS awake. With [keepAlive] the
+  /// fixes go on with the screen off, and the system shows that they do.
+  Stream<LocationFix> watchFix({bool keepAlive = false});
   Future<void> openAppSettings();
   Future<void> openLocationSettings();
 }
@@ -106,17 +114,45 @@ class GeolocatorLocationService implements LocationService {
 
   // No minimum distance: a rider standing at the stop still needs fixes, for
   // the wait to count and for a wrong first position to be corrected.
-  LocationSettings _settings({Duration? timeLimit}) => _android
-      ? AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: timeLimit,
-          forceLocationManager: _legacy,
-          // The plugin's default is one fix every 5 s: a bus covers 70 m
-          // in that time and trip mode misses stops. Navigation apps ask
-          // for one per second.
-          intervalDuration: const Duration(seconds: 1),
-        )
-      : LocationSettings(accuracy: LocationAccuracy.high, timeLimit: timeLimit);
+  LocationSettings _settings({Duration? timeLimit, bool keepAlive = false}) {
+    if (_android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: timeLimit,
+        forceLocationManager: _legacy,
+        // The plugin's default is one fix every 5 s: a bus covers 70 m
+        // in that time and trip mode misses stops. Navigation apps ask
+        // for one per second.
+        intervalDuration: const Duration(seconds: 1),
+        foregroundNotificationConfig: keepAlive
+            ? const ForegroundNotificationConfig(
+                notificationTitle: 'Viaje en curso',
+                notificationText: 'Te avisamos cuándo bajarte',
+                notificationChannelName: 'Viaje en curso',
+                notificationIcon: AndroidResource(
+                  name: 'ic_stat_trip',
+                  defType: 'drawable',
+                ),
+                enableWakeLock: true,
+                setOngoing: true,
+              )
+            : null,
+      );
+    }
+    if (keepAlive && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: timeLimit,
+        // iOS pauses a phone that does not move: a bus at a red light.
+        pauseLocationUpdatesAutomatically: false,
+        showBackgroundLocationIndicator: true,
+      );
+    }
+    return LocationSettings(
+      accuracy: LocationAccuracy.high,
+      timeLimit: timeLimit,
+    );
+  }
 
   LocationStatus _map(LocationPermission p) => switch (p) {
     LocationPermission.always ||
@@ -176,9 +212,11 @@ class GeolocatorLocationService implements LocationService {
   }
 
   @override
-  Stream<LocationFix> watchFix() async* {
+  Stream<LocationFix> watchFix({bool keepAlive = false}) async* {
     Stream<LocationFix> fixes() =>
-        Geolocator.getPositionStream(locationSettings: _settings()).map(
+        Geolocator.getPositionStream(
+          locationSettings: _settings(keepAlive: keepAlive),
+        ).map(
           (p) => LocationFix(
             LatLng(p.latitude, p.longitude),
             accuracy: p.accuracy,
@@ -253,6 +291,27 @@ class LocationState {
 
   bool staleAt(DateTime now) =>
       fixAt != null && now.difference(fixAt!) > staleAfter;
+
+  /// This state after [f] arrives at [now] and goes through [filter]. The
+  /// replay of a recorded trip runs it too.
+  LocationState after(LocationFix f, LocationFilter filter, DateTime now) {
+    final p = filter.add(
+      f.position,
+      accuracy: f.accuracy,
+      speed: f.speed,
+      heading: f.course,
+      at: f.time ?? now,
+    );
+    // Rejected (a wild jump): keep the dot where it was, but alive.
+    if (p == null) return copyWith(busy: false, fixAt: now);
+    return LocationState(
+      status: status,
+      position: p,
+      accuracy: f.accuracy,
+      heading: f.course,
+      fixAt: now,
+    );
+  }
 
   LocationState copyWith({
     LocationStatus? status,
@@ -345,6 +404,17 @@ class LocationController extends Notifier<LocationState> {
 
   /// Screens currently using the live stream (home map, trip mode).
   final Set<Object> _holders = {};
+
+  /// Those of [_holders] that need it with the screen off (a trip).
+  final Set<Object> _keepers = {};
+
+  /// How the open stream was asked for, and whether it is being replaced.
+  bool _keptAlive = false;
+  bool _reopening = false;
+
+  /// Sees every raw fix before the filter (the QA recorder).
+  void Function(LocationFix fix, DateTime at)? onRawFix;
+
   static final Object _defaultHolder = Object();
 
   /// Whether continuous tracking is on.
@@ -358,54 +428,73 @@ class LocationController extends Notifier<LocationState> {
   /// Streams filtered GPS fixes into [state] while at least one [holder]
   /// (a screen) wants them. Needs the permission already granted; a no-op
   /// otherwise. [userInitiated] is a deliberate tap and clears a previous
-  /// failure.
-  void startTracking({Object? holder, bool userInitiated = false}) {
+  /// failure. [keepAlive] goes on with the screen off until this holder
+  /// stops.
+  void startTracking({
+    Object? holder,
+    bool userInitiated = false,
+    bool keepAlive = false,
+  }) {
     _holders.add(holder ?? _defaultHolder);
+    if (keepAlive) _keepers.add(holder ?? _defaultHolder);
     if (userInitiated) _stalled = false;
     _begin();
+    _matchKeepAlive();
   }
 
   void _begin() {
-    if (_tracking != null || !state.granted || _stalled || _locating) return;
-    _tracking = _service.watchFix().listen(
-      _onFix,
-      onError: (Object _) {
-        _stalled = true;
-        _cancel();
-      },
-    );
+    if (_tracking != null ||
+        !state.granted ||
+        _stalled ||
+        _locating ||
+        _reopening) {
+      return;
+    }
+    _keptAlive = _keepers.isNotEmpty;
+    _tracking = _service
+        .watchFix(keepAlive: _keptAlive)
+        .listen(
+          _onFix,
+          onError: (Object _) {
+            _stalled = true;
+            _cancel();
+          },
+        );
+  }
+
+  /// The platform takes the setting when the stream opens: to change it,
+  /// close and open again. The filter keeps what it knows.
+  Future<void> _matchKeepAlive() async {
+    final open = _tracking;
+    if (open == null || _keptAlive == _keepers.isNotEmpty) return;
+    _reopening = true;
+    _tracking = null;
+    try {
+      await open.cancel();
+    } catch (_) {
+      // Closed by the platform already.
+    } finally {
+      _reopening = false;
+    }
+    if (ref.mounted && _holders.isNotEmpty) _begin();
   }
 
   void _onFix(LocationFix f) {
     if (!ref.mounted) return;
-    final moving = (f.speed ?? 0) > 0.8;
-    final h = f.heading;
-    final course = moving && h != null && h >= 0 ? h : null;
-    final p = _filter.add(
-      f.position,
-      accuracy: f.accuracy,
-      speed: f.speed,
-      heading: course,
-      at: f.time ?? DateTime.now(),
-    );
-    // Rejected (a wild jump): keep the dot where it was, but alive.
-    if (p == null) {
-      state = state.copyWith(busy: false, fixAt: DateTime.now());
-      return;
-    }
-    state = LocationState(
-      status: state.status,
-      position: p,
-      accuracy: f.accuracy,
-      heading: course,
-      fixAt: DateTime.now(),
-    );
+    final now = DateTime.now();
+    onRawFix?.call(f, now);
+    state = state.after(f, _filter, now);
   }
 
   /// Releases [holder]'s claim; the GPS stops when nobody needs it.
   void stopTracking({Object? holder}) {
     _holders.remove(holder ?? _defaultHolder);
-    if (_holders.isEmpty) _cancel();
+    _keepers.remove(holder ?? _defaultHolder);
+    if (_holders.isEmpty) {
+      _cancel();
+    } else {
+      _matchKeepAlive();
+    }
   }
 
   void _cancel() {

@@ -14,6 +14,8 @@ import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart'
     show mapTilesEnabledProvider;
 import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/tracking/application/trip_alerts.dart';
+import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures/fixtures.dart';
@@ -25,10 +27,11 @@ class FakeLocationService implements LocationService {
     this.position,
     this.failTracking = false,
     this.failCurrent = false,
-    this.fixes,
-  });
+    Stream<LocationFix>? fixes,
+  }) : fixes = fixes?.asBroadcastStream();
 
   /// Live fixes to emit (trip-mode and follow tests); empty by default.
+  /// Trip mode closes the stream and opens it again to keep it alive.
   final Stream<LocationFix>? fixes;
 
   LocationStatus current_;
@@ -38,6 +41,9 @@ class FakeLocationService implements LocationService {
   /// The fix stream errors (Android "No thanks" on the accuracy dialog).
   bool failTracking;
   int trackingStarts = 0;
+
+  /// The last stream opened goes on with the screen off.
+  bool keptAlive = false;
 
   /// The one-shot fix throws (also Android's "No thanks").
   bool failCurrent;
@@ -72,8 +78,9 @@ class FakeLocationService implements LocationService {
       current_ == LocationStatus.granted ? position : null;
 
   @override
-  Stream<LocationFix> watchFix() {
+  Stream<LocationFix> watchFix({bool keepAlive = false}) {
     trackingStarts++;
+    keptAlive = keepAlive;
     if (_locating) overlapped = true;
     final source = failTracking
         ? Stream<LocationFix>.error(StateError('location services disabled'))
@@ -87,9 +94,11 @@ class FakeLocationService implements LocationService {
         _streaming = true;
         sub = source.listen(out.add, onError: out.addError);
       },
-      onCancel: () {
+      // async: the future has to belong to the test's fake clock, and the
+      // one from cancel() does not.
+      onCancel: () async {
         _streaming = false;
-        return sub?.cancel();
+        unawaited(sub?.cancel());
       },
     );
     return out.stream;
@@ -100,6 +109,28 @@ class FakeLocationService implements LocationService {
 
   @override
   Future<void> openLocationSettings() async {}
+}
+
+/// Keeps the notifications instead of showing them.
+class FakeTripAlerts implements TripAlerts {
+  final List<(TripCue, {bool vibrate})> shown = [];
+  bool prepared = false;
+
+  /// Holds the permission dialog open until it completes.
+  Completer<void>? dialog;
+
+  @override
+  Future<void> prepare() async {
+    prepared = true;
+    await dialog?.future;
+  }
+
+  @override
+  Future<void> show(TripAlert alert, {required bool vibrate}) async =>
+      shown.add((alert.cue, vibrate: vibrate));
+
+  @override
+  Future<void> clear() async => shown.clear();
 }
 
 /// Compass fake: no sensor unless a test feeds headings.
@@ -133,6 +164,7 @@ Future<ProviderContainer> pumpApp(
   TransitRepository? repository,
   MueveteApi? api,
   DateTime Function()? clock,
+  TripAlerts? alerts,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -164,6 +196,7 @@ Future<ProviderContainer> pumpApp(
         locationServiceProvider.overrideWithValue(
           locationService ?? FakeLocationService(),
         ),
+        tripAlertsProvider.overrideWithValue(alerts ?? FakeTripAlerts()),
         compassServiceProvider.overrideWithValue(
           compass ?? FakeCompassService(),
         ),

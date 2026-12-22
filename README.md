@@ -28,6 +28,23 @@ pasajeros, levanta [`database`](https://github.com/MueveteUIO/database) y
 flutter run --dart-define=MUEVETE_API_URL=http://10.0.2.2:8000
 ```
 
+## Probar en un bus de verdad
+
+Conecta tu teléfono por USB con la depuración activada:
+
+```bash
+tool/qa install   # la app dev, con grabación de viajes
+tool/qa report    # al volver: trae los viajes y dice cómo fue cada uno
+```
+
+Cada viaje iniciado se graba solo. Marca «Me subí» y «Me bajé» en el momento, y
+«Nota» si algo salió raro: el informe compara lo que marcaste con lo que la app
+creyó, y vuelve a pasar el GPS por el código de hoy para saber si ya está
+arreglado. También se ve en Ajustes › Viajes grabados.
+
+Un viaje grabado dice dónde vives y dónde trabajas. Se queda en el teléfono y en
+`qa/`, que git ignora. No lo adjuntes a una incidencia.
+
 ## Entornos
 
 | | Identificador | Cómo se construye |

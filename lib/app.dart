@@ -17,6 +17,8 @@ import 'features/planner/presentation/trip_editor_screen.dart';
 import 'features/profile/application/settings_controller.dart';
 import 'features/profile/presentation/data_sources_screen.dart';
 import 'features/profile/presentation/profile_screen.dart';
+import 'features/qa/application/qa_recorder.dart';
+import 'features/qa/presentation/qa_screen.dart';
 import 'features/routing/application/route_query.dart';
 import 'features/routing/presentation/itinerary_detail_screen.dart';
 import 'features/routing/presentation/results_screen.dart';
@@ -86,6 +88,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'sources',
                     builder: (_, _) => const DataSourcesScreen(),
                   ),
+                  if (kQa)
+                    GoRoute(path: 'qa', builder: (_, _) => const QaScreen()),
                 ],
               ),
             ],

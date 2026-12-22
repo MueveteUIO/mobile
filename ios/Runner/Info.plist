@@ -31,8 +31,12 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>MuéveteUIO usa tu ubicación mientras la app está abierta para mostrarte paradas cercanas, planear el viaje desde donde estás y avisarte cuándo bajarte.</string>
+	<string>MuéveteUIO usa tu ubicación para mostrarte paradas cercanas, planear el viaje desde donde estás y, durante un viaje, avisarte cuándo bajarte aunque la pantalla esté apagada.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

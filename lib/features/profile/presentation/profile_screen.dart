@@ -8,6 +8,7 @@ import '../../../data/providers.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../routing/application/learning.dart';
+import '../../qa/application/qa_recorder.dart';
 import '../application/settings_controller.dart';
 
 const String kAppVersion = '0.1.0';
@@ -173,6 +174,13 @@ class ProfileScreen extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/profile/sources'),
             ),
+            if (ref.watch(qaEnabledProvider))
+              ListTile(
+                leading: const Icon(Icons.fiber_manual_record_outlined),
+                title: const Text('Viajes grabados'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/profile/qa'),
+              ),
             const ListTile(
               leading: Icon(Icons.info_outline),
               title: Text('Versión'),

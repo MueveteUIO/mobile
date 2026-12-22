@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:muevete_uio/app.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/features/map/application/compass.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
 import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
+import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
 import 'harness.dart';
 import 'screens_test.dart' show routesLocation;
@@ -125,8 +127,11 @@ void main() {
     final c = await pumpApp(tester, locationService: service);
     await pushTo(tester, c, routesLocation('/0/trip'));
     expect(find.byType(TripModeScreen), findsOneWidget);
-    // Home map and trip mode, one GPS subscription.
-    expect(service.trackingStarts, 1);
+    // Home map and trip mode, one GPS subscription: opened again, to go on
+    // with the screen off.
+    expect(service.trackingStarts, 2);
+    expect(service.keptAlive, isTrue);
+    expect(service.overlapped, isFalse);
 
     final q = RouteQuery.fromParams(
       Uri.parse(routesLocation()).queryParameters,
@@ -280,6 +285,90 @@ void main() {
     expect(find.text('Prepárate para bajar'), findsNothing);
     expect(find.text('En la próxima parada'), findsOneWidget);
     expect(find.byIcon(Icons.notifications_active), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('the GPS goes on in the background from the answer about '
+      'notifications until the arrival', (tester) async {
+    final alerts = FakeTripAlerts()..dialog = Completer<void>();
+    final service = FakeLocationService(
+      current_: LocationStatus.granted,
+      position: _epn,
+    );
+    final c = await pumpApp(tester, locationService: service, alerts: alerts);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    expect(service.keptAlive, isFalse);
+    alerts.dialog!.complete();
+    await _frames(tester, 3);
+    expect(service.keptAlive, isTrue);
+
+    for (var i = 0; i < 40; i++) {
+      if (find.text('Terminar viaje').evaluate().isNotEmpty) break;
+      expect(service.keptAlive, isTrue);
+      await tester.tap(find.byType(FilledButton).last);
+      await _frames(tester, 3);
+    }
+    expect(find.text('Terminar viaje'), findsOneWidget);
+    expect(service.keptAlive, isFalse);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('with the screen off the cues are notifications', (tester) async {
+    final fixes = StreamController<LocationFix>();
+    addTearDown(fixes.close);
+    final alerts = FakeTripAlerts();
+    final service = FakeLocationService(
+      current_: LocationStatus.granted,
+      position: _epn,
+      fixes: fixes.stream,
+    );
+    final c = await pumpApp(tester, locationService: service, alerts: alerts);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    expect(alerts.prepared, isTrue);
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final ride = it.legs.firstWhere((l) => l.line != null);
+    final stops = [ride.from, ...ride.intermediate, ride.to];
+    var minute = 0;
+    // A bus stands at each stop: the filter needs more than one reading.
+    Future<void> at(LatLng p) async {
+      for (var i = 0; i < 4; i++) {
+        fixes.add(
+          LocationFix(p, accuracy: 5, time: DateTime(2026, 1, 1, 0, minute++)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await at(stops.first.position);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    for (final s in stops.skip(1).take(stops.length - 2)) {
+      await at(s.position);
+    }
+    expect(alerts.shown.last, (TripCue.getOff, vibrate: true));
+    // Looking at the phone again, the screen says it.
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _frames(tester, 3);
+    expect(alerts.shown, isEmpty);
+    expect(find.text('En la próxima parada'), findsOneWidget);
+    // Out of the trip, the home map does not need the GPS in the background.
+    c.read(routerProvider).pop();
+    await settle(tester);
+    expect(service.keptAlive, isFalse);
     await tearDownApp(tester);
   });
 
