@@ -9,6 +9,7 @@ import 'route_matcher.dart';
 class TripUpdate {
   const TripUpdate({
     required this.legIndex,
+    required this.alongLeg,
     required this.stopsLeft,
     required this.point,
     required this.onRoute,
@@ -18,6 +19,9 @@ class TripUpdate {
   });
 
   final int legIndex;
+
+  /// Metres from the start of the leg.
+  final double alongLeg;
 
   /// Stops until getting off (ride legs), including the last one.
   final int stopsLeft;
@@ -37,6 +41,7 @@ class RideObservation {
     required this.startedAt,
     required this.planned,
     required this.observed,
+    this.waited,
   });
 
   final int legIndex;
@@ -45,6 +50,10 @@ class RideObservation {
   /// Planned time for the stretch actually observed.
   final Duration planned;
   final Duration observed;
+
+  /// Time at the stop before the vehicle left. Null when the rider was not
+  /// followed from before the stop, so the wait was not seen whole.
+  final Duration? waited;
 }
 
 /// Turns GPS fixes into "where am I on this trip and when do I arrive".
@@ -74,6 +83,7 @@ class TripTracker {
   double _along = 0;
   double _legFrom = 0;
   DateTime? _legSince;
+  DateTime? _atStopSince;
   DateTime? _lastAt;
   int _offRouteFixes = 0;
 
@@ -103,6 +113,7 @@ class TripTracker {
     }
     return TripUpdate(
       legIndex: _leg,
+      alongLeg: _along,
       stopsLeft: leg.type == LegType.ride
           ? _stopsAt[_leg].where((s) => s > _along + 15).length
           : 0,
@@ -117,6 +128,7 @@ class TripTracker {
   void _progress(RouteMatch m, DateTime at) {
     if (m.legIndex != _leg) {
       _finishLeg();
+      _atStopSince = _leg >= 0 && m.alongLeg < 60 ? at : null;
       _leg = m.legIndex;
       final leg = itinerary.legs[_leg];
       final moving = (leg.duration - leg.wait).inMilliseconds / 1000;
@@ -160,6 +172,7 @@ class TripTracker {
         startedAt: since,
         planned: moving * (covered / _length[_leg]),
         observed: until.difference(since),
+        waited: _atStopSince == null ? null : since.difference(_atStopSince!),
       ),
     );
   }

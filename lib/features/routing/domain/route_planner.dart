@@ -7,6 +7,7 @@ import '../../../data/models/models.dart';
 import 'fare_policy.dart';
 import 'itinerary.dart';
 import 'network_graph.dart';
+import 'service_times.dart';
 
 /// Multicriteria public-transport trip planner (see `docs/ARCHITECTURE.md`).
 abstract class RoutePlanner {
@@ -132,7 +133,7 @@ bool _insert(List<_Label> bag, List<_Label>? best, _Label l) {
 }
 
 /// Round-based multicriteria (McRAPTOR-like) planner over a frequency-based
-/// network: waits are headway / 2 at boarding time, lines are only boarded
+/// network: waits and running times come from [times], lines are only boarded
 /// inside their schedule, fares follow a [FarePolicy].
 class RaptorRoutePlanner implements RoutePlanner {
   /// Creates a planner over a prebuilt [graph].
@@ -140,6 +141,7 @@ class RaptorRoutePlanner implements RoutePlanner {
     this.graph, {
     FarePolicy? farePolicy,
     RoutingConfig? config,
+    this.times = const TimetableTimes(),
   }) : farePolicy = farePolicy ?? FarePolicy.fromFares(graph.network.fares),
        config = config ?? graph.config;
 
@@ -157,6 +159,9 @@ class RaptorRoutePlanner implements RoutePlanner {
   /// Routing graph.
   final NetworkGraph graph;
 
+  /// Expected waits and running times.
+  final ServiceTimes times;
+
   /// Fare rules.
   final FarePolicy farePolicy;
 
@@ -165,7 +170,12 @@ class RaptorRoutePlanner implements RoutePlanner {
 
   /// Lines of the same mode as [ridden] that also take the rider from
   /// near [board] (within 400 m, the next corner's stop) to [alight].
-  List<TransitLine> _alternatives(RoutePattern ridden, int board, int alight) {
+  List<TransitLine> _alternatives(
+    RoutePattern ridden,
+    int board,
+    int alight, {
+    double within = 400,
+  }) {
     final stops = graph.network.stops;
     final from = stops[board].position;
     final seen = <String>{ridden.line.id};
@@ -174,7 +184,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       final p = graph.patterns[pi];
       if (p.line.mode != ridden.line.mode || seen.contains(p.line.id)) continue;
       for (var i = 0; i < pos; i++) {
-        if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= 400) {
+        if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= within) {
           seen.add(p.line.id);
           out.add(p.line);
           break;
@@ -281,6 +291,7 @@ class RaptorRoutePlanner implements RoutePlanner {
         final pattern = graph.patterns[pi];
         final line = pattern.line;
         final fare = graph.network.fareFor(line.mode, at: depart);
+        final pace = times.rideFactor(line, depart);
         final routeBag = <_Ride>[];
         for (var pos = start; pos < pattern.stops.length; pos++) {
           final s = pattern.stops[pos];
@@ -288,7 +299,7 @@ class RaptorRoutePlanner implements RoutePlanner {
           if (routeBag.isNotEmpty) {
             for (final r in routeBag) {
               if (r.boardPos >= pos) continue;
-              final arrival = (r.key + pattern.cumSeconds[pos]).round();
+              final arrival = (r.key + pattern.cumSeconds[pos] * pace).round();
               final l = _Label(
                 kind: _Kind.ride,
                 stop: s,
@@ -316,7 +327,7 @@ class RaptorRoutePlanner implements RoutePlanner {
             if (l.lineId == line.id) continue;
             final at = depart.add(Duration(seconds: l.time));
             if (!line.isOperating(at)) continue;
-            final wait = (line.headway.minutesAt(at) * 30).round();
+            final wait = times.waitSeconds(line, at).round();
             final f = farePolicy.board(
               mode: line.mode,
               fare: fare,
@@ -328,7 +339,7 @@ class RaptorRoutePlanner implements RoutePlanner {
               l,
               pos,
               wait,
-              l.time + wait - pattern.cumSeconds[pos],
+              l.time + wait - pattern.cumSeconds[pos] * pace,
               l.cost + f.cost,
               f.group,
               f.paidInGroup,
@@ -486,9 +497,10 @@ class RaptorRoutePlanner implements RoutePlanner {
     final originStop = _point('origin', 'Origen', origin);
     final stops = graph.stops;
     var walk = 0.0;
+    var saved = 0; // seconds of wait won by taking whichever bus comes first
     for (final l in labels) {
       final prevTime = l.parent?.time ?? 0;
-      final start = depart.add(Duration(seconds: prevTime));
+      final start = depart.add(Duration(seconds: prevTime - saved));
       switch (l.kind) {
         case _Kind.access:
           walk += l.walkMeters;
@@ -519,6 +531,20 @@ class RaptorRoutePlanner implements RoutePlanner {
           );
         case _Kind.ride:
           final p = graph.patterns[l.pattern];
+          final wait = combinedWait([
+            for (final line in [
+              p.line,
+              ..._alternatives(
+                p,
+                p.stops[l.boardPos],
+                p.stops[l.alightPos],
+                within: 60, // the same stop, so the rider sees them all come
+              ),
+            ])
+              times.waitSeconds(line, start),
+          ]).round();
+          final gain = math.max(0, l.wait - wait);
+          saved += gain;
           legs.add(
             Leg(
               type: LegType.ride,
@@ -530,8 +556,8 @@ class RaptorRoutePlanner implements RoutePlanner {
                   stops[p.stops[i]],
               ],
               path: p.pathBetween(l.boardPos, l.alightPos),
-              duration: Duration(seconds: l.time - prevTime),
-              wait: Duration(seconds: l.wait),
+              duration: Duration(seconds: l.time - prevTime - gain),
+              wait: Duration(seconds: l.wait - gain),
               startTime: start,
               distanceMeters: p.rideMeters(l.boardPos, l.alightPos),
               cost: l.legCost,
@@ -567,13 +593,14 @@ class RaptorRoutePlanner implements RoutePlanner {
             Duration(seconds: egressSecs) +
             (prevWalk?.duration ?? Duration.zero),
         startTime:
-            prevWalk?.startTime ?? depart.add(Duration(seconds: last.time)),
+            prevWalk?.startTime ??
+            depart.add(Duration(seconds: last.time - saved)),
         distanceMeters: egressMeters + (prevWalk?.distanceMeters ?? 0),
       ),
     );
     return Itinerary(
       legs: legs,
-      duration: Duration(seconds: last.time + egressSecs),
+      duration: Duration(seconds: last.time - saved + egressSecs),
       cost: double.parse(last.cost.toStringAsFixed(2)),
       transfers: math.max(0, last.rides - 1),
       walkMeters: walk,

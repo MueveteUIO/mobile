@@ -123,6 +123,49 @@ void main() {
     expect(far, lessThan(near));
   });
 
+  test('measures the wait only when it saw the rider reach the stop', () {
+    // Walk 300 m to the first stop, wait 3 min, ride.
+    final trip = _trip();
+    final start = _stop('origin', _at(-300, 0));
+    final access = Leg(
+      type: LegType.walk,
+      from: start,
+      to: trip.legs.first.from,
+      path: [start.position, _at(0, 0)],
+      duration: const Duration(seconds: 215),
+      startTime: _t0,
+      distanceMeters: 300,
+    );
+    final tracker = TripTracker(
+      Itinerary(
+        legs: [access, ...trip.legs],
+        duration: trip.duration + access.duration,
+        cost: 0.4,
+        transfers: 0,
+        walkMeters: 500,
+        departAt: _t0,
+      ),
+    );
+    var t = 0;
+    void feed(LatLng p, int seconds) {
+      tracker.add(p, accuracy: 8, at: _t0.add(Duration(seconds: t)));
+      t += seconds;
+    }
+
+    for (var x = -300.0; x < 0; x += 7) {
+      feed(_at(x, 0), 5);
+    }
+    for (var i = 0; i < 36; i++) {
+      feed(_at(0, 0), 5);
+    }
+    for (var m = 0.0; m <= 3000; m += 15) {
+      feed(_at(0, m), 3);
+    }
+    tracker.finish();
+    final ride = tracker.takeObservations().single;
+    expect(ride.waited!.inSeconds, closeTo(180, 45));
+  });
+
   test('reports what a ride took, once, without the wait', () {
     final tracker = TripTracker(_trip());
     var t = 0;
@@ -136,6 +179,7 @@ void main() {
     final ride = tracker.takeObservations().single;
     final ratio = ride.observed.inSeconds / ride.planned.inSeconds;
     expect(ratio, closeTo(2, 0.15)); // 2.5 m/s instead of 5
+    expect(ride.waited, isNull);
     expect(tracker.takeObservations(), isEmpty);
   });
 }

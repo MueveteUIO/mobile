@@ -202,6 +202,10 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, 'Más barata'));
       await settle(tester, 5);
       expect(find.text('Ordenado por más barata'), findsOneWidget);
+      // Tapping it again goes back to the rider's own order.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Más barata'));
+      await settle(tester, 5);
+      expect(find.text('Ordenado para ti'), findsOneWidget);
       await tester.tap(find.byType(RouteCard).first);
       await settle(tester);
       expect(find.text('Iniciar viaje'), findsOneWidget);
@@ -213,10 +217,10 @@ void main() {
     testWidgets('trip mode advances manually', (tester) async {
       final c = await pumpApp(tester);
       await pushTo(tester, c, routesLocation('/0/trip'));
-      expect(find.textContaining('Paso 1 de'), findsOneWidget);
+      expect(tripStep(tester), startsWith('Paso 1 de '));
       await tester.tap(find.byType(FilledButton).last);
       await settle(tester, 5);
-      expect(find.textContaining('Paso 2 de'), findsOneWidget);
+      expect(tripStep(tester), startsWith('Paso 2 de '));
       expect(find.byTooltip('Terminar viaje'), findsOneWidget);
       await tearDownApp(tester);
     });

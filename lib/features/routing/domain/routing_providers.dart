@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../data/providers.dart';
+import '../application/learning.dart';
 import 'fare_policy.dart';
 import 'itinerary.dart';
 import 'network_graph.dart';
@@ -23,7 +24,11 @@ final farePolicyProvider = FutureProvider<FarePolicy>((ref) async {
 final routePlannerProvider = FutureProvider<RoutePlanner>((ref) async {
   final graph = await ref.watch(networkGraphProvider.future);
   final policy = await ref.watch(farePolicyProvider.future);
-  return RaptorRoutePlanner(graph, farePolicy: policy);
+  return RaptorRoutePlanner(
+    graph,
+    farePolicy: policy,
+    times: ref.watch(learningProvider).times,
+  );
 });
 
 /// Immutable trip request, usable as a provider family key.
