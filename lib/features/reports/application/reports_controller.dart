@@ -16,14 +16,7 @@ const Duration kReportCooldown = Duration(minutes: 2);
 /// Local, anonymous UI state for reports (nothing identifies the user).
 @immutable
 class ReportsUiState {
-  const ReportsUiState({
-    this.myVotes = const {},
-    this.lastReported = const {},
-    this.pending = const {},
-  });
-
-  /// Vote I cast per report id (+1 / −1).
-  final Map<String, int> myVotes;
+  const ReportsUiState({this.lastReported = const {}, this.pending = const {}});
 
   /// When I last reported a "type|line" key.
   final Map<String, DateTime> lastReported;
@@ -32,11 +25,9 @@ class ReportsUiState {
   final Map<String, UserReport> pending;
 
   ReportsUiState copyWith({
-    Map<String, int>? myVotes,
     Map<String, DateTime>? lastReported,
     Map<String, UserReport>? pending,
   }) => ReportsUiState(
-    myVotes: myVotes ?? this.myVotes,
     lastReported: lastReported ?? this.lastReported,
     pending: pending ?? this.pending,
   );
@@ -44,7 +35,7 @@ class ReportsUiState {
 
 String _key(ReportType t, String? lineId) => '${t.key}|${lineId ?? '-'}';
 
-/// Submits reports with a 5 s undo window, votes, and rate-limits locally.
+/// Submits reports with a 5 s undo window and rate-limits locally.
 class ReportsController extends Notifier<ReportsUiState> {
   final Map<String, Timer> _timers = {};
 
@@ -140,18 +131,6 @@ class ReportsController extends Notifier<ReportsUiState> {
       pending: {...state.pending}..remove(id),
       lastReported: {...state.lastReported}..remove(_key(r.type, r.lineId)),
     );
-  }
-
-  /// Votes +1 (still happening) or −1 (no longer applies). Tapping the same
-  /// vote again retracts it.
-  Future<void> vote(String reportId, int delta) async {
-    final current = state.myVotes[reportId] ?? 0;
-    final next = current == delta ? 0 : delta;
-    final send = next - current;
-    state = state.copyWith(myVotes: {...state.myVotes, reportId: next});
-    if (send != 0) {
-      await ref.read(reportsRepositoryProvider).vote(reportId, send);
-    }
   }
 }
 

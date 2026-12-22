@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/map/traffic/road_network.dart';
-import 'package:movilidad_uio/features/map/traffic/traffic_model.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/traffic/road_network.dart';
+import 'package:muevete_uio/features/map/traffic/traffic_model.dart';
 
 void main() {
   late RoadNetwork net;

@@ -352,7 +352,6 @@ class _TripState extends ConsumerState<_Trip> {
     final waited = _waitingSince == null
         ? 0
         : ref.read(clockProvider)().difference(_waitingSince!).inMinutes;
-    final reports = ref.watch(reportsRepositoryProvider);
     return PopScope(
       onPopInvokedWithResult: (_, _) =>
           ref.read(reportsControllerProvider.notifier).flush(),
@@ -531,17 +530,15 @@ class _TripState extends ConsumerState<_Trip> {
               _LongWait(
                 line: line,
                 minutes: waited,
-                onReport: reports.accepts(ReportType.noPasa)
-                    ? () => sendReportWithFeedback(
-                        context,
-                        ref,
-                        type: ReportType.noPasa,
-                        position: step.target.position,
-                        lineId: line.id,
-                        stopId: step.target.id,
-                        waitedMin: waited,
-                      )
-                    : null,
+                onReport: () => sendReportWithFeedback(
+                  context,
+                  ref,
+                  type: ReportType.noPasa,
+                  position: step.target.position,
+                  lineId: line.id,
+                  stopId: step.target.id,
+                  waitedMin: waited,
+                ),
                 onReplan: () => _replan(avoid: line),
               ),
             if (lineId != null) ...[
@@ -558,8 +555,7 @@ class _TripState extends ConsumerState<_Trip> {
                             ? kWaitingReports
                             : kRidingReports)
                       // The wait is known only once it has lasted.
-                      if (reports.accepts(t) &&
-                          (t != ReportType.noPasa || waited > 0))
+                      if (t != ReportType.noPasa || waited > 0)
                         Padding(
                           padding: const EdgeInsets.only(right: AppSpacing.sm),
                           child: ReportChip(

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/core/geo/geo.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
 
 import 'fixtures/fixtures.dart';
 

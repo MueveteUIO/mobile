@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/features/map/vector/map_style.dart';
+import 'package:muevete_uio/features/map/vector/map_style.dart';
 
 double _contrast(Color a, Color b) {
   final x = a.computeLuminance() + 0.05, y = b.computeLuminance() + 0.05;

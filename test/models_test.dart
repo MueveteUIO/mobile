@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/fare_policy.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/fare_policy.dart';
 
 import 'fixtures/fixtures.dart';
 
@@ -132,7 +132,6 @@ void main() {
         lineId: 'trole_c1',
         position: const LatLng(-0.22, -78.51),
         createdAt: DateTime.utc(2026, 11, 16, 12),
-        votes: 3,
       );
       final back = UserReport.fromJson(r.toJson());
       expect(back.id, 'r1');
@@ -142,7 +141,6 @@ void main() {
       expect(back.stopId, isNull);
       expect(back.position, r.position);
       expect(back.createdAt, r.createdAt);
-      expect(back.votes, 3);
       expect(ReportType.fromJson('desconocido'), ReportType.otro);
       expect(UserReport.tryFromJson(const {'id': 'x'}), isNull);
     });

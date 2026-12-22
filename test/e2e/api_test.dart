@@ -3,9 +3,9 @@
 //   flutter test test/e2e --dart-define=MUEVETE_API_URL=http://127.0.0.1:8000
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/api/muevete_api.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/service_times.dart';
+import 'package:muevete_uio/data/api/muevete_api.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/service_times.dart';
 
 void main() {
   const url = MueveteApi.configuredUrl;

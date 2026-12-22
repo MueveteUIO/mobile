@@ -2,12 +2,12 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/core/geo/geo.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/map/vector/route_vector_map.dart';
-import 'package:movilidad_uio/features/map/vector/vector_map.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
-import 'package:movilidad_uio/features/routing/presentation/widgets/trip_vector_map.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/vector/route_vector_map.dart';
+import 'package:muevete_uio/features/map/vector/vector_map.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/trip_vector_map.dart';
 
 const _d = Distance();
 const _a = LatLng(-0.2105, -78.4890);

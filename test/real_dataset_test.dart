@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/providers.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
 
 /// Integration test: the real Quito dataset must parse and solve the
 /// reference trip CC El Recreo -> EPN (docs/ARCHITECTURE.md).

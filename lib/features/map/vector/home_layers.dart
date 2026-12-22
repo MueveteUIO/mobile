@@ -175,10 +175,7 @@ Map<String, Object> homeStops(
 /// Community reports: one marker image per type, weight for the heat.
 Map<String, Object> homeReports(List<UserReport> reports) => Geo.collection([
   for (final r in reports)
-    Geo.point(r.position, {
-      'icon': reportIcon(r.type),
-      'weight': 1 + math.max(0, r.votes),
-    }, r.id),
+    Geo.point(r.position, {'icon': reportIcon(r.type)}, r.id),
 ]);
 
 /// Style image name of a report type's marker.

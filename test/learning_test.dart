@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/features/routing/domain/routing.dart';
-import 'package:movilidad_uio/features/routing/domain/rider_choice.dart';
-import 'package:movilidad_uio/features/routing/domain/service_times.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/domain/rider_choice.dart';
+import 'package:muevete_uio/features/routing/domain/service_times.dart';
 
 import 'fixtures/fixtures.dart';
 

@@ -1078,6 +1078,9 @@ class _NearbyStops extends ConsumerWidget {
     }
     final stops = ref.watch(nearbyStopsProvider);
     if (stops == null) return const SizedBox.shrink();
+    final located = ref.watch(
+      locationControllerProvider.select((s) => s.position != null),
+    );
     if (stops.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(
@@ -1090,17 +1093,20 @@ class _NearbyStops extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('Cerca de ti'),
-        for (final s in stops) _NearbyStop(s),
+        SectionHeader(located ? 'Cerca de ti' : 'En esta zona'),
+        for (final s in stops) _NearbyStop(s, walk: located),
       ],
     );
   }
 }
 
 class _NearbyStop extends StatelessWidget {
-  const _NearbyStop(this.near);
+  const _NearbyStop(this.near, {required this.walk});
 
   final NearbyStop near;
+
+  /// Whether the distance is from the rider and not from the map's center.
+  final bool walk;
 
   /// Badges before "+N": two rows on a small phone.
   static const _shown = 4;
@@ -1125,14 +1131,16 @@ class _NearbyStop extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: Text(near.stop.name, style: tt.titleMedium)),
-                const SizedBox(width: AppSpacing.md),
-                Icon(
-                  Icons.directions_walk,
-                  size: 20,
-                  color: cs.onSurfaceVariant,
-                  semanticLabel: 'A pie',
-                ),
-                NumText('$minutes min', style: tt.titleMedium),
+                if (walk) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  Icon(
+                    Icons.directions_walk,
+                    size: 20,
+                    color: cs.onSurfaceVariant,
+                    semanticLabel: 'A pie',
+                  ),
+                  NumText('$minutes min', style: tt.titleMedium),
+                ],
               ],
             ),
             if (near.lines.isNotEmpty) ...[

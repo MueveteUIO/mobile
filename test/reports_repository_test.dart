@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:movilidad_uio/data/models/models.dart';
-import 'package:movilidad_uio/data/repositories/reports_repository.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/data/repositories/reports_repository.dart';
 
 import 'fixtures/fixtures.dart';
 
 void main() {
   late DateTime now;
-  late InMemoryReportsRepository repo;
+  late LocalReportsRepository repo;
 
   setUp(() {
     now = DateTime(2026, 11, 16, 12);
-    repo = InMemoryReportsRepository(clock: () => now, seed: 1);
+    repo = LocalReportsRepository(clock: () => now);
   });
   tearDown(() => repo.dispose());
 
@@ -23,7 +23,7 @@ void main() {
         createdAt: now.subtract(age),
       );
 
-  test('watchNearby filters by radius and emits on submit / vote', () async {
+  test('watchNearby filters by radius and emits on submit', () async {
     final emissions = <List<UserReport>>[];
     final sub = repo.watchNearby(epn, 1000).listen(emissions.add);
     await pumpEventQueue();
@@ -33,10 +33,6 @@ void main() {
     await repo.submit(report('far', ccElRecreo));
     await pumpEventQueue();
     expect(emissions.last.map((r) => r.id), ['near']);
-
-    await repo.vote('near', 1);
-    await pumpEventQueue();
-    expect(emissions.last.single.votes, 1);
     await sub.cancel();
   });
 
@@ -49,14 +45,7 @@ void main() {
     expect(first, isEmpty);
   });
 
-  test('seedDemo produces plausible reports near the center', () {
-    repo.network = miniNetwork();
-    repo.seedDemo(center: epn, count: 5);
-    final all = repo.all;
-    expect(all, hasLength(5));
-    for (final r in all) {
-      expect(r.ageAt(now), lessThan(const Duration(minutes: 30)));
-      expect(r.stopId, isNotNull);
-    }
+  test('without the API nobody else is invented', () async {
+    expect(await repo.watchNearby(epn, 50000).first, isEmpty);
   });
 }

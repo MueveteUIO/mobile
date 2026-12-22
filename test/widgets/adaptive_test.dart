@@ -4,7 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/core/widgets/adaptive.dart';
+import 'package:muevete_uio/core/widgets/adaptive.dart';
 
 import 'harness.dart';
 import 'screens_test.dart' show routesLocation;

@@ -152,10 +152,17 @@ class TripPlan {
     }
   }
 
-  /// Headline of the leg after the current step's leg, if any.
+  /// What comes after the current step: where to get off while waiting,
+  /// otherwise the next leg.
   String? nextLegHeadline(int index) {
     if (index >= steps.length) return null;
     final li = steps[index].legIndex;
+    if (steps[index].kind == TripStepKind.board) {
+      final leg = itinerary.legs[li];
+      final n = leg.stopCount;
+      return 'Bájate en ${leg.to.name}, '
+          '${n == 1 ? 'la próxima parada' : 'a $n paradas'}';
+    }
     final legs = itinerary.legs;
     // The last few metres on foot are not a step worth announcing
     // ("Camina menos de 10 m" while still on the bus).

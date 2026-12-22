@@ -55,6 +55,11 @@ class LineStatusView extends ConsumerWidget {
         LineStatus(line.id, ServiceState.unknown);
     final now = ref.watch(clockProvider)();
     final text = lineStatusText(status, line, now);
+    // Without the API nobody else can tell, so silence means nothing.
+    final silent =
+        status.state == ServiceState.unknown &&
+        text.detail == null &&
+        ref.watch(mueveteApiProvider) == null;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final sem = AppSemanticColors.of(context);
@@ -76,36 +81,34 @@ class LineStatusView extends ConsumerWidget {
         if (d < best) (best, stop) = (d, s);
       }
     }
-    final noPasa = ref
-        .watch(reportsRepositoryProvider)
-        .accepts(ReportType.noPasa);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MergeSemantics(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 24),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(text.title, style: tt.titleMedium),
-                    if (text.detail case final d?)
-                      NumText(
-                        d,
-                        style: tt.bodyMedium!.copyWith(
-                          color: cs.onSurfaceVariant,
+        if (!silent)
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: color, size: 24),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(text.title, style: tt.titleMedium),
+                      if (text.detail case final d?)
+                        NumText(
+                          d,
+                          style: tt.bodyMedium!.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         if (stop case final stop?) ...[
           const SizedBox(height: AppSpacing.sm),
           Wrap(
@@ -123,12 +126,11 @@ class LineStatusView extends ConsumerWidget {
                 ),
                 child: const Text('Ya pasó'),
               ),
-              if (noPasa)
-                OutlinedButton(
-                  onPressed: () =>
-                      reportNoPasa(context, ref, line: line, stop: stop),
-                  child: const Text('No pasa'),
-                ),
+              OutlinedButton(
+                onPressed: () =>
+                    reportNoPasa(context, ref, line: line, stop: stop),
+                child: const Text('No pasa'),
+              ),
             ],
           ),
         ],

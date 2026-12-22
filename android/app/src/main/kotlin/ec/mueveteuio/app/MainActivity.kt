@@ -1,4 +1,4 @@
-package ec.edu.epn.movilidad_uio
+package ec.mueveteuio.app
 
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
@@ -24,6 +24,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
-        const val CHANNEL = "ec.edu.epn.movilidad_uio/native"
+        const val CHANNEL = "ec.mueveteuio.app/native"
     }
 }

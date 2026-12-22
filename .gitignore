@@ -51,9 +51,6 @@ app.*.map.json
 .agents/
 .claude/skills/design-taste-frontend
 
-# Firebase project config (API key) - generate locally with `flutterfire configure`
-lib/firebase_options.dart
-android/app/google-services.json
 
 # Local design-tool artifacts and duplicate archives (not app code)
 .impeccable/

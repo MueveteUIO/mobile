@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:movilidad_uio/data/models/models.dart';
+import 'package:muevete_uio/data/models/models.dart';
 
 void main() {
   final network = TransitNetwork.parse(
