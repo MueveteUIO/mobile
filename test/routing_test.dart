@@ -1,0 +1,322 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:movilidad_uio/data/models/models.dart';
+import 'package:movilidad_uio/features/routing/domain/fare_policy.dart';
+import 'package:movilidad_uio/features/routing/domain/itinerary.dart';
+import 'package:movilidad_uio/features/routing/domain/network_graph.dart';
+import 'package:movilidad_uio/features/routing/domain/route_planner.dart';
+
+import 'fixtures/fixtures.dart';
+
+void main() {
+  final network = miniNetwork();
+  final graph = NetworkGraph.build(network);
+  final planner = RaptorRoutePlanner(graph);
+
+  List<Itinerary> plan({
+    DateTime? at,
+    RouteCriterion criterion = RouteCriterion.fastest,
+    bool reduced = false,
+    LatLng from = ccElRecreo,
+    LatLng to = epn,
+  }) => planner.planSync(
+    origin: from,
+    destination: to,
+    departAt: at ?? monday(10),
+    criterion: criterion,
+    reducedFare: reduced,
+  );
+
+  group('NetworkGraph', () {
+    test('two patterns per bidirectional line, transfers within 500 m', () {
+      expect(graph.patterns, hasLength(8));
+      final marin = graph.stopIndex['ecovia_la_marin']!;
+      final plaza = graph.stopIndex['trole_plaza_grande']!;
+      expect(graph.transfers[plaza].map((e) => e.to), contains(marin));
+      for (final edges in graph.transfers) {
+        for (final e in edges) {
+          expect(e.meters, lessThanOrEqualTo(500 * 1.3 + 1e-6));
+        }
+      }
+    });
+
+    test('stop positions along the shape increase monotonically', () {
+      for (final p in graph.patterns) {
+        for (var i = 1; i < p.stopCum.length; i++) {
+          expect(p.stopCum[i], greaterThan(p.stopCum[i - 1]));
+        }
+        final path = p.pathBetween(0, p.stops.length - 1);
+        expect(
+          path.first.latitude,
+          closeTo(graph.stops[p.stops.first].position.latitude, 0.002),
+        );
+        expect(
+          path.last.latitude,
+          closeTo(graph.stops[p.stops.last].position.latitude, 0.002),
+        );
+      }
+    });
+  });
+
+  group('Reference case: CC El Recreo → EPN', () {
+    final results = plan();
+
+    test('returns a Metro route and a Trole/Ecovía/bus alternative', () {
+      expect(results, isNotEmpty);
+      expect(results.length, lessThanOrEqualTo(6));
+      expect(results.any((i) => i.modes.contains(TransitMode.metro)), isTrue);
+      expect(
+        results.any(
+          (i) =>
+              !i.modes.contains(TransitMode.metro) &&
+              i.modes.any(
+                (m) => {
+                  TransitMode.trolebus,
+                  TransitMode.ecovia,
+                  TransitMode.busUrbano,
+                }.contains(m),
+              ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('itineraries are consistent', () {
+      for (final it in results) {
+        final sum = it.legs.fold(Duration.zero, (a, l) => a + l.duration);
+        expect(sum, it.duration);
+        expect(it.legs.first.from.id, 'origin');
+        expect(it.legs.last.to.id, 'destination');
+        expect(it.transfers, lessThanOrEqualTo(3));
+        expect(it.transfers, math.max(0, it.rideCount - 1));
+        final legCost = it.legs.fold(0.0, (a, l) => a + l.cost);
+        expect(legCost, closeTo(it.cost, 0.011));
+        for (var i = 1; i < it.legs.length; i++) {
+          expect(it.legs[i].from.id, it.legs[i - 1].to.id);
+          expect(it.legs[i].startTime, it.legs[i - 1].endTime);
+        }
+        for (final r in it.rides) {
+          expect(r.path.length, greaterThanOrEqualTo(2));
+          expect(r.wait, greaterThan(Duration.zero));
+        }
+      }
+    });
+
+    test('no duplicated line sequences', () {
+      final sigs = results.map((i) => i.signature).toList();
+      expect(sigs.toSet().length, sigs.length);
+    });
+
+    test('trole → ecovía transfer is integrated (no second fare)', () {
+      final te = results.where(
+        (i) =>
+            i.modes.length == 2 &&
+            i.modes[0] == TransitMode.trolebus &&
+            i.modes[1] == TransitMode.ecovia,
+      );
+      for (final it in te) {
+        expect(it.cost, closeTo(0.35, 1e-9));
+      }
+    });
+  });
+
+  group('Sorting by criterion', () {
+    for (final c in RouteCriterion.values) {
+      test(c.name, () {
+        final r = plan(criterion: c);
+        expect(r, isNotEmpty);
+        for (var i = 1; i < r.length; i++) {
+          final a = r[i - 1], b = r[i];
+          switch (c) {
+            case RouteCriterion.fastest:
+              expect(a.duration, lessThanOrEqualTo(b.duration));
+            case RouteCriterion.cheapest:
+              expect(a.cost, lessThanOrEqualTo(b.cost + 1e-9));
+            case RouteCriterion.fewestTransfers:
+              expect(a.transfers, lessThanOrEqualTo(b.transfers));
+          }
+        }
+      });
+    }
+
+    test('first result is optimal for its criterion', () {
+      final fastest = plan(criterion: RouteCriterion.fastest);
+      final cheapest = plan(criterion: RouteCriterion.cheapest);
+      final fewest = plan(criterion: RouteCriterion.fewestTransfers);
+      expect(
+        fastest.first.duration,
+        fastest.map((e) => e.duration).reduce((a, b) => a < b ? a : b),
+      );
+      expect(cheapest.first.cost, cheapest.map((e) => e.cost).reduce(math.min));
+      expect(
+        fewest.first.transfers,
+        fewest.map((e) => e.transfers).reduce(math.min),
+      );
+    });
+  });
+
+  test('reduced fare lowers cost', () {
+    final full = plan(criterion: RouteCriterion.cheapest);
+    final reduced = plan(criterion: RouteCriterion.cheapest, reduced: true);
+    expect(reduced.first.cost, lessThan(full.first.cost));
+    final metroFull = full.firstWhere(
+      (i) => i.modes.contains(TransitMode.metro),
+    );
+    final metroRed = reduced.firstWhere(
+      (i) => i.signature == metroFull.signature,
+    );
+    expect(metroRed.cost, lessThan(metroFull.cost));
+  });
+
+  group('Operating hours', () {
+    test('bus excluded on Sunday (no service) and after 20:00', () {
+      for (final at in [sunday(10), monday(21)]) {
+        final r = plan(at: at);
+        expect(r, isNotEmpty);
+        expect(
+          r.expand((i) => i.lines).map((l) => l.id),
+          isNot(contains('bus_recreo_floresta')),
+        );
+      }
+      // …but used on a weekday morning.
+      expect(
+        plan(at: monday(10)).expand((i) => i.lines).map((l) => l.id),
+        contains('bus_recreo_floresta'),
+      );
+    });
+
+    test('nothing runs at 03:00 → no transit itineraries', () {
+      final r = plan(at: monday(3));
+      expect(r.where((i) => !i.isWalkOnly), isEmpty);
+    });
+
+    test('peak hours use the peak headway for the wait', () {
+      final peak = plan(at: monday(7, 30));
+      final metro = peak.firstWhere((i) => i.modes.first == TransitMode.metro);
+      expect(metro.rides.first.wait, const Duration(minutes: 2)); // 4 min / 2
+      final off = plan(at: monday(11));
+      final metroOff = off.firstWhere(
+        (i) => i.modes.first == TransitMode.metro,
+      );
+      expect(metroOff.rides.first.wait, const Duration(minutes: 4)); // 8 / 2
+    });
+  });
+
+  test('walk-only option offered for short trips (< 2 km)', () {
+    final r = plan(
+      from: const LatLng(-0.2200, -78.5125), // Plaza Grande
+      to: const LatLng(-0.2140, -78.5030), // La Alameda
+    );
+    expect(r.any((i) => i.isWalkOnly), isTrue);
+    expect(plan().any((i) => i.isWalkOnly), isFalse); // 6 km
+  });
+
+  test('no integration policy makes trole → ecovía cost two fares', () {
+    final p = RaptorRoutePlanner(graph, farePolicy: FarePolicy.none);
+    final r = p.planSync(
+      origin: ccElRecreo,
+      destination: epn,
+      departAt: sunday(10),
+      criterion: RouteCriterion.cheapest,
+    );
+    for (final it in r.where(
+      (i) =>
+          i.modes.length == 2 && i.modes.every((m) => m != TransitMode.metro),
+    )) {
+      expect(it.cost, closeTo(0.70, 1e-9));
+    }
+  });
+
+  test('plan() async API works', () async {
+    final r = await planner.plan(
+      origin: ccElRecreo,
+      destination: epn,
+      departAt: monday(9),
+    );
+    expect(r, isNotEmpty);
+  });
+
+  test('performance: ~1500 stops / 60 lines plans in < 300 ms', () {
+    final big = _syntheticNetwork(stops: 1500, lines: 60, seed: 3);
+    final sw = Stopwatch()..start();
+    final g = NetworkGraph.build(big);
+    final buildMs = sw.elapsedMilliseconds;
+    final p = RaptorRoutePlanner(g);
+    final rnd = math.Random(11);
+    var worst = 0;
+    var found = 0;
+    for (var i = 0; i < 10; i++) {
+      LatLng rp() => LatLng(
+        -0.33 + rnd.nextDouble() * 0.22,
+        -78.56 + rnd.nextDouble() * 0.10,
+      );
+      sw.reset();
+      final r = p.planSync(
+        origin: rp(),
+        destination: rp(),
+        departAt: monday(8),
+      );
+      worst = math.max(worst, sw.elapsedMilliseconds);
+      if (r.any((i) => !i.isWalkOnly)) found++;
+    }
+    // ignore: avoid_print
+    print('graph build: $buildMs ms, worst plan: $worst ms, found: $found/10');
+    expect(found, greaterThan(5));
+    expect(worst, lessThan(300));
+  });
+}
+
+/// Grid-like synthetic city: N–S and E–W lines over a Quito-sized area.
+TransitNetwork _syntheticNetwork({
+  required int stops,
+  required int lines,
+  required int seed,
+}) {
+  final rnd = math.Random(seed);
+  final perLine = stops ~/ lines;
+  final allStops = <Stop>[];
+  final allLines = <TransitLine>[];
+  for (var l = 0; l < lines; l++) {
+    final vertical = l.isEven;
+    final offset = rnd.nextDouble();
+    final ids = <String>[];
+    for (var i = 0; i < perLine; i++) {
+      final t = i / (perLine - 1);
+      final lat = vertical ? -0.35 + 0.26 * t : -0.35 + 0.26 * offset;
+      final lng = vertical ? -78.57 + 0.12 * offset : -78.57 + 0.12 * t;
+      final id = 's${l}_$i';
+      allStops.add(
+        Stop(
+          id: id,
+          name: id,
+          position: LatLng(
+            lat + (rnd.nextDouble() - .5) * 0.002,
+            lng + (rnd.nextDouble() - .5) * 0.002,
+          ),
+        ),
+      );
+      ids.add(id);
+    }
+    allLines.add(
+      TransitLine(
+        id: 'l$l',
+        code: 'L$l',
+        name: 'Línea $l',
+        mode: l % 3 == 0 ? TransitMode.trolebus : TransitMode.busUrbano,
+        stopIds: ids,
+        shape: const [],
+        hasExplicitShape: false,
+      ),
+    );
+  }
+  return TransitNetwork(
+    stops: allStops,
+    lines: allLines,
+    fares: const [
+      Fare(mode: TransitMode.busUrbano, full: 0.35, reduced: 0.17),
+      Fare(mode: TransitMode.trolebus, full: 0.35, reduced: 0.17),
+    ],
+  );
+}

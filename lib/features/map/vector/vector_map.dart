@@ -1,0 +1,277 @@
+import 'dart:io' show Platform;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' as ml;
+
+import '../../../core/geo/geo.dart';
+import '../../profile/application/settings_controller.dart';
+
+/// Shared pieces of the GPU vector map (MapLibre Native + OpenFreeMap).
+///
+/// The map engine itself is a platform view, so it only exists on Android
+/// and iOS; everything that decides *what* to draw lives here as plain
+/// functions over the app's own types, so it is unit-tested on the host.
+
+/// Whether screens use the vector map. Off on the web/desktop and under
+/// `flutter test` (no platform views there), and when map tiles are off
+/// (offline builds keep the raster map with its offline handling).
+final vectorMapsProvider = Provider<bool>((ref) {
+  if (!ref.watch(mapTilesEnabledProvider)) return false;
+  if (kIsWeb) return false;
+  if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
+  return Platform.isAndroid || Platform.isIOS;
+});
+
+/// Free OpenStreetMap vector styles (openfreemap.org, no API key). Quiet
+/// basemaps so the transit layers lead.
+abstract final class VectorStyle {
+  static const light = 'https://tiles.openfreemap.org/styles/positron';
+  static const dark = 'https://tiles.openfreemap.org/styles/dark';
+  static String of({required bool dark}) => dark ? VectorStyle.dark : light;
+
+  /// Fonts served by the style's glyph endpoint.
+  static const fontBold = ['Noto Sans Bold'];
+
+  /// Brand blue of the rider dot (matches the raster map's).
+  static const rider = '#1A3E96';
+}
+
+/// `#RRGGBB` for an ARGB int (MapLibre ignores alpha in colors here).
+String cssHex(int argb) =>
+    '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+/// GeoJSON helpers. Coordinates are `[lng, lat]`.
+abstract final class Geo {
+  static List<double> coord(LatLng p) => [p.longitude, p.latitude];
+
+  static Map<String, Object> collection(List<Map<String, Object>> f) => {
+    'type': 'FeatureCollection',
+    'features': f,
+  };
+
+  /// A point; [id] (when given) comes back in feature taps.
+  static Map<String, Object> point(
+    LatLng p, [
+    Map<String, Object> props = const {},
+    String? id,
+  ]) => {
+    'type': 'Feature',
+    'id': ?id,
+    'properties': props,
+    'geometry': {'type': 'Point', 'coordinates': coord(p)},
+  };
+
+  static Map<String, Object>? line(
+    List<LatLng> path, [
+    Map<String, Object> props = const {},
+  ]) => path.length < 2
+      ? null
+      : {
+          'type': 'Feature',
+          'properties': props,
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [for (final p in path) coord(p)],
+          },
+        };
+}
+
+/// [path] cut at [along] metres: what is behind the rider and what is
+/// ahead. Both halves share the cut point, so the line has no gap.
+({List<LatLng> done, List<LatLng> ahead}) splitAlong(
+  List<LatLng> path,
+  double along,
+) {
+  if (path.length < 2) return (done: const [], ahead: List.of(path));
+  final cum = GeoUtils.cumulativeDistances(path);
+  if (along <= 0) return (done: const [], ahead: List.of(path));
+  if (along >= cum.last) return (done: List.of(path), ahead: const []);
+  var i = 1;
+  while (cum[i] < along) {
+    i++;
+  }
+  final seg = cum[i] - cum[i - 1];
+  final cut = GeoUtils.lerp(
+    path[i - 1],
+    path[i],
+    seg <= 0 ? 1 : (along - cum[i - 1]) / seg,
+  );
+  return (done: [...path.sublist(0, i), cut], ahead: [cut, ...path.sublist(i)]);
+}
+
+/// Direction of travel (degrees from north) of [path] around [along]:
+/// the bearing to a point [lookAhead] metres further on, so the camera
+/// turns before the bus does and does not twitch on short segments.
+double? bearingAlong(List<LatLng> path, double along, {double lookAhead = 60}) {
+  if (path.length < 2) return null;
+  final cum = GeoUtils.cumulativeDistances(path);
+  if (cum.last <= 0) return null;
+  LatLng at(double d) {
+    final f = (d / cum.last).clamp(0.0, 1.0);
+    return GeoUtils.polylinePrefix(path, f, cumulative: cum).last;
+  }
+
+  var from = along.clamp(0.0, cum.last);
+  var to = from + lookAhead;
+  if (to > cum.last) {
+    to = cum.last;
+    from = (to - lookAhead).clamp(0.0, cum.last);
+  }
+  final a = at(from), b = at(to);
+  if (GeoUtils.haversine(a, b) < 1) return null;
+  return GeoUtils.bearing(a, b);
+}
+
+/// Extruded OpenMapTiles buildings that rise as the map tilts, fading in
+/// from zoom 15 so the whole-city view stays calm.
+Future<void> addBuildings(
+  ml.MapLibreMapController map, {
+  required bool dark,
+  String? belowLayerId,
+}) => map.addFillExtrusionLayer(
+  'openmaptiles',
+  'buildings-3d',
+  ml.FillExtrusionLayerProperties(
+    fillExtrusionColor: dark ? '#2A2D36' : '#E4E2DD',
+    fillExtrusionHeight: [
+      'coalesce',
+      ['get', 'render_height'],
+      6,
+    ],
+    fillExtrusionBase: [
+      'coalesce',
+      ['get', 'render_min_height'],
+      0,
+    ],
+    fillExtrusionOpacity: [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      15,
+      0,
+      16,
+      0.85,
+    ],
+  ),
+  sourceLayer: 'building',
+  minzoom: 15,
+  belowLayerId: belowLayerId,
+);
+
+/// The rider: a soft halo and a white-ringed dot over everything.
+Future<void> addRider(ml.MapLibreMapController map, {LatLng? at}) async {
+  await map.addGeoJsonSource(
+    'me',
+    Geo.collection([if (at != null) Geo.point(at)]),
+  );
+  await map.addCircleLayer(
+    'me',
+    'me-halo',
+    const ml.CircleLayerProperties(
+      circleRadius: 16,
+      circleColor: VectorStyle.rider,
+      circleOpacity: 0.18,
+      circlePitchAlignment: 'map',
+    ),
+  );
+  await map.addCircleLayer(
+    'me',
+    'me-dot',
+    const ml.CircleLayerProperties(
+      circleRadius: 8,
+      circleColor: VectorStyle.rider,
+      circleStrokeColor: '#FFFFFF',
+      circleStrokeWidth: 3,
+      circlePitchAlignment: 'map',
+    ),
+  );
+}
+
+Future<void> moveRider(ml.MapLibreMapController map, LatLng? at) =>
+    map.setGeoJsonSource('me', Geo.collection([if (at != null) Geo.point(at)]));
+
+/// Pixels per logical pixel of the images handed to MapLibre (passed as
+/// `addImage(pixelRatio:)`), so markers stay sharp on any screen.
+const imageScale = 3.0;
+
+/// A map marker as PNG: [icon] in [color], optionally on a round [fill]
+/// with a [ring], [size] logical pixels wide (times [imageScale]).
+Future<Uint8List> markerPng({
+  required IconData icon,
+  required Color color,
+  Color? fill,
+  Color? ring,
+  double size = 32,
+  double iconSize = 18,
+  bool shadow = false,
+}) async {
+  final px = size * imageScale;
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(imageScale);
+  final r = size / 2;
+  if (fill != null) {
+    if (shadow) {
+      c.drawCircle(
+        Offset(r, r + 1),
+        r - 2,
+        Paint()
+          ..color = const Color(0x40000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      );
+    }
+    c.drawCircle(Offset(r, r), r - 2, Paint()..color = fill);
+    if (ring != null) {
+      c.drawCircle(
+        Offset(r, r),
+        r - 3,
+        Paint()
+          ..color = ring
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+  final tp = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: String.fromCharCode(icon.codePoint),
+      style: TextStyle(
+        fontSize: iconSize,
+        fontFamily: icon.fontFamily,
+        package: icon.fontPackage,
+        color: color,
+        shadows: shadow && fill == null
+            ? const [Shadow(color: Color(0x66000000), blurRadius: 3)]
+            : null,
+      ),
+    ),
+  )..layout();
+  tp.paint(c, Offset(r - tp.width / 2, r - tp.height / 2));
+  final img = await rec.endRecording().toImage(px.ceil(), px.ceil());
+  final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+  img.dispose();
+  return bytes!.buffer.asUint8List();
+}
+
+ml.LatLng toMl(LatLng p) => ml.LatLng(p.latitude, p.longitude);
+
+/// Bounds of [pts] for `CameraUpdate.newLatLngBounds`.
+ml.LatLngBounds? boundsOf(List<LatLng> pts) {
+  if (pts.isEmpty) return null;
+  var s = pts.first.latitude, n = s;
+  var w = pts.first.longitude, e = w;
+  for (final p in pts) {
+    if (p.latitude < s) s = p.latitude;
+    if (p.latitude > n) n = p.latitude;
+    if (p.longitude < w) w = p.longitude;
+    if (p.longitude > e) e = p.longitude;
+  }
+  return ml.LatLngBounds(
+    southwest: ml.LatLng(s, w),
+    northeast: ml.LatLng(n, e),
+  );
+}

@@ -1,0 +1,583 @@
+import 'dart:math' as math;
+
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/geo/geo.dart';
+import '../../../data/models/models.dart';
+import 'fare_policy.dart';
+import 'itinerary.dart';
+import 'network_graph.dart';
+
+/// Multicriteria public-transport trip planner (see `docs/ARCHITECTURE.md`).
+abstract class RoutePlanner {
+  /// Plans trips from [origin] to [destination] leaving at [departAt]
+  /// (default: now). Returns a deduplicated set of Pareto-optimal options
+  /// (transfers, cost, duration) sorted by [criterion]; empty if none.
+  Future<List<Itinerary>> plan({
+    required LatLng origin,
+    required LatLng destination,
+    DateTime? departAt,
+    RouteCriterion criterion = RouteCriterion.fastest,
+    bool reducedFare = false,
+  });
+}
+
+/// Sorts [items] in place by [criterion] (ties: duration, transfers, cost).
+void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
+  int byDuration(Itinerary a, Itinerary b) => a.duration.compareTo(b.duration);
+  int byCost(Itinerary a, Itinerary b) =>
+      (a.cost * 100).round().compareTo((b.cost * 100).round());
+  int byTransfers(Itinerary a, Itinerary b) =>
+      a.transfers.compareTo(b.transfers);
+  final order = switch (criterion) {
+    RouteCriterion.fastest => [byDuration, byTransfers, byCost],
+    RouteCriterion.cheapest => [byCost, byDuration, byTransfers],
+    RouteCriterion.fewestTransfers => [byTransfers, byDuration, byCost],
+  };
+  items.sort((a, b) {
+    for (final cmp in order) {
+      final c = cmp(a, b);
+      if (c != 0) return c;
+    }
+    return a.walkMeters.compareTo(b.walkMeters);
+  });
+}
+
+enum _Kind { access, ride, walk }
+
+/// A label (partial journey) at a stop.
+class _Label {
+  _Label({
+    required this.kind,
+    required this.stop,
+    required this.time,
+    required this.cost,
+    required this.group,
+    required this.paid,
+    required this.rides,
+    required this.parent,
+    this.lineId,
+    this.pattern = -1,
+    this.boardPos = -1,
+    this.alightPos = -1,
+    this.wait = 0,
+    this.legCost = 0,
+    this.walkMeters = 0,
+  });
+
+  final _Kind kind;
+  final int stop;
+  final int time; // seconds since departure
+  final double cost;
+  final int group; // integration group (−1 none)
+  final double paid; // paid inside current group
+  final int rides;
+  final _Label? parent;
+  final String? lineId;
+  final int pattern;
+  final int boardPos;
+  final int alightPos;
+  final int wait;
+  final double legCost;
+  final double walkMeters;
+
+  bool dominates(_Label o) =>
+      time <= o.time &&
+      cost <= o.cost + 1e-9 &&
+      (o.group < 0 || (group == o.group && paid >= o.paid - 1e-9));
+}
+
+/// A passenger on board a pattern (route bag entry).
+class _Ride {
+  _Ride(
+    this.from,
+    this.boardPos,
+    this.wait,
+    this.key,
+    this.cost,
+    this.group,
+    this.paid,
+    this.legCost,
+  );
+
+  final _Label from;
+  final int boardPos;
+  final int wait;
+  final double key; // time at pattern position 0 (position-invariant)
+  final double cost;
+  final int group;
+  final double paid;
+  final double legCost;
+
+  bool dominates(_Ride o) =>
+      key <= o.key + 1e-6 &&
+      cost <= o.cost + 1e-9 &&
+      (o.group < 0 || (group == o.group && paid >= o.paid - 1e-9));
+}
+
+/// Inserts [l] into [bag] if not dominated by [bag] nor [best]; removes the
+/// labels it dominates from [bag]. Returns whether it was inserted.
+bool _insert(List<_Label> bag, List<_Label>? best, _Label l) {
+  if (best != null) {
+    for (final b in best) {
+      if (b.dominates(l)) return false;
+    }
+  }
+  for (final b in bag) {
+    if (b.dominates(l)) return false;
+  }
+  bag.removeWhere(l.dominates);
+  bag.add(l);
+  return true;
+}
+
+/// Round-based multicriteria (McRAPTOR-like) planner over a frequency-based
+/// network: waits are headway / 2 at boarding time, lines are only boarded
+/// inside their schedule, fares follow a [FarePolicy].
+class RaptorRoutePlanner implements RoutePlanner {
+  /// Creates a planner over a prebuilt [graph].
+  RaptorRoutePlanner(
+    this.graph, {
+    FarePolicy? farePolicy,
+    RoutingConfig? config,
+  }) : farePolicy = farePolicy ?? FarePolicy.fromFares(graph.network.fares),
+       config = config ?? graph.config;
+
+  /// Convenience: builds the graph from [network].
+  factory RaptorRoutePlanner.fromNetwork(
+    TransitNetwork network, {
+    FarePolicy? farePolicy,
+    RoutingConfig config = const RoutingConfig(),
+  }) => RaptorRoutePlanner(
+    NetworkGraph.build(network, config: config),
+    farePolicy: farePolicy,
+    config: config,
+  );
+
+  /// Routing graph.
+  final NetworkGraph graph;
+
+  /// Fare rules.
+  final FarePolicy farePolicy;
+
+  /// Routing parameters.
+  final RoutingConfig config;
+
+  /// Lines of the same mode as [ridden] that also take the rider from
+  /// near [board] (within 400 m, the next corner's stop) to [alight].
+  List<TransitLine> _alternatives(RoutePattern ridden, int board, int alight) {
+    final stops = graph.network.stops;
+    final from = stops[board].position;
+    final seen = <String>{ridden.line.id};
+    final out = <TransitLine>[];
+    for (final (pi, pos) in graph.patternsAtStop[alight]) {
+      final p = graph.patterns[pi];
+      if (p.line.mode != ridden.line.mode || seen.contains(p.line.id)) continue;
+      for (var i = 0; i < pos; i++) {
+        if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= 400) {
+          seen.add(p.line.id);
+          out.add(p.line);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<List<Itinerary>> plan({
+    required LatLng origin,
+    required LatLng destination,
+    DateTime? departAt,
+    RouteCriterion criterion = RouteCriterion.fastest,
+    bool reducedFare = false,
+  }) async => planSync(
+    origin: origin,
+    destination: destination,
+    departAt: departAt,
+    criterion: criterion,
+    reducedFare: reducedFare,
+  );
+
+  List<SpatialHit<int>> _accessStops(LatLng p) {
+    final hits = graph.index.within(p, config.maxAccessMeters);
+    if (hits.isNotEmpty) return hits;
+    return graph.index.nearest(
+      p,
+      k: 3,
+      maxRadiusMeters: config.fallbackAccessMeters,
+    );
+  }
+
+  /// Synchronous version of [plan] (used by tests and benchmarks).
+  List<Itinerary> planSync({
+    required LatLng origin,
+    required LatLng destination,
+    DateTime? departAt,
+    RouteCriterion criterion = RouteCriterion.fastest,
+    bool reducedFare = false,
+  }) {
+    final depart = departAt ?? DateTime.now();
+    final n = graph.stops.length;
+    final rounds = config.maxTransfers + 1;
+    final journeys = <_Label>[];
+    final egress = <int, SpatialHit<int>>{
+      for (final h in _accessStops(destination)) h.item: h,
+    };
+    final best = List<List<_Label>?>.filled(n, null);
+    var bag = <int, List<_Label>>{};
+    var marked = <int>{};
+    var bestArrival = double.infinity;
+    final direct = GeoUtils.haversine(origin, destination);
+
+    // Upper bound on useful arrival times (prunes hopeless labels).
+    bool tooLate(num t) => t > math.min(4 * 3600, bestArrival * 2 + 900);
+
+    // Round 0: walk to access stops.
+    for (final h in _accessStops(origin)) {
+      final l = _Label(
+        kind: _Kind.access,
+        stop: h.item,
+        time: config.walkSeconds(h.distance),
+        cost: 0,
+        group: -1,
+        paid: 0,
+        rides: 0,
+        parent: null,
+        walkMeters: config.walkMeters(h.distance),
+      );
+      final b = bag[h.item] ??= [];
+      if (_insert(b, best[h.item], l)) {
+        (best[h.item] ??= []).add(l);
+        marked.add(h.item);
+      }
+    }
+
+    for (var k = 1; k <= rounds && marked.isNotEmpty; k++) {
+      final prev = bag;
+      final current = <int, List<_Label>>{};
+      final improved = <int>{};
+
+      bool add(_Label l) {
+        if (tooLate(l.time)) return false;
+        final b = current[l.stop] ??= [];
+        if (!_insert(b, best[l.stop], l)) return false;
+        final bb = best[l.stop] ??= [];
+        bb.removeWhere(l.dominates);
+        bb.add(l);
+        return true;
+      }
+
+      // Patterns to scan, from the earliest marked position.
+      final queue = <int, int>{};
+      for (final s in marked) {
+        for (final (p, pos) in graph.patternsAtStop[s]) {
+          final cur = queue[p];
+          if (cur == null || pos < cur) queue[p] = pos;
+        }
+      }
+
+      for (final MapEntry(key: pi, value: start) in queue.entries) {
+        final pattern = graph.patterns[pi];
+        final line = pattern.line;
+        final fare = graph.network.fareFor(line.mode);
+        final routeBag = <_Ride>[];
+        for (var pos = start; pos < pattern.stops.length; pos++) {
+          final s = pattern.stops[pos];
+          // 1) Alight.
+          if (routeBag.isNotEmpty) {
+            for (final r in routeBag) {
+              if (r.boardPos >= pos) continue;
+              final arrival = (r.key + pattern.cumSeconds[pos]).round();
+              final l = _Label(
+                kind: _Kind.ride,
+                stop: s,
+                time: arrival,
+                cost: r.cost,
+                group: r.group,
+                paid: r.paid,
+                rides: k,
+                parent: r.from,
+                lineId: line.id,
+                pattern: pi,
+                boardPos: r.boardPos,
+                alightPos: pos,
+                wait: r.wait,
+                legCost: r.legCost,
+              );
+              if (add(l)) improved.add(s);
+            }
+          }
+          // 2) Board.
+          if (pos == pattern.stops.length - 1) continue;
+          final labels = prev[s];
+          if (labels == null) continue;
+          for (final l in labels) {
+            if (l.lineId == line.id) continue;
+            final at = depart.add(Duration(seconds: l.time));
+            if (!line.isOperating(at)) continue;
+            final wait = (line.headway.minutesAt(at) * 30).round();
+            final f = farePolicy.board(
+              mode: line.mode,
+              fare: fare,
+              reducedFare: reducedFare,
+              currentGroup: l.group,
+              paidInGroup: l.paid,
+            );
+            final ride = _Ride(
+              l,
+              pos,
+              wait,
+              l.time + wait - pattern.cumSeconds[pos],
+              l.cost + f.cost,
+              f.group,
+              f.paidInGroup,
+              f.cost,
+            );
+            var dominated = false;
+            for (final r in routeBag) {
+              if (r.dominates(ride)) {
+                dominated = true;
+                break;
+              }
+            }
+            if (dominated) continue;
+            routeBag
+              ..removeWhere(ride.dominates)
+              ..add(ride);
+          }
+        }
+      }
+
+      // Walking transfers from stops reached by a ride in this round.
+      final walked = <int>{};
+      for (final s in improved) {
+        final rideLabels = [
+          for (final l in current[s] ?? const <_Label>[])
+            if (l.kind == _Kind.ride) l,
+        ];
+        if (rideLabels.isEmpty) continue;
+        for (final e in graph.transfers[s]) {
+          for (final l in rideLabels) {
+            final keep = e.meters <= farePolicy.maxIntegrationWalkMeters;
+            final w = _Label(
+              kind: _Kind.walk,
+              stop: e.to,
+              time: l.time + e.seconds,
+              cost: l.cost,
+              group: keep ? l.group : -1,
+              paid: keep ? l.paid : 0,
+              rides: k,
+              parent: l,
+              lineId: l.lineId,
+              walkMeters: e.meters,
+            );
+            if (add(w)) walked.add(e.to);
+          }
+        }
+      }
+
+      // Egress. Walk labels count too: a ride may end at a stop outside the
+      // egress radius and reach the destination via a short walk to a stop
+      // inside it (or a walk label may have dominated the ride label there).
+      for (final s in {...improved, ...walked}) {
+        final h = egress[s];
+        if (h == null) continue;
+        for (final l in current[s] ?? const <_Label>[]) {
+          if (l.kind == _Kind.access) continue;
+          journeys.add(l);
+          final total = l.time + config.walkSeconds(h.distance);
+          if (total < bestArrival) bestArrival = total.toDouble();
+        }
+      }
+
+      bag = current;
+      marked = {...improved, ...walked};
+    }
+
+    final itineraries = <Itinerary>[
+      for (final j in journeys)
+        _build(j, origin, destination, egress[j.stop]!, depart),
+      if (direct <= config.walkOnlyMaxMeters)
+        _walkOnly(origin, destination, depart),
+    ];
+    return _select(itineraries, criterion);
+  }
+
+  List<Itinerary> _select(List<Itinerary> all, RouteCriterion criterion) {
+    if (all.isEmpty) return all;
+    bool dominates(Itinerary a, Itinerary b) {
+      final ac = (a.cost * 100).round(), bc = (b.cost * 100).round();
+      final ad = a.duration.inSeconds, bd = b.duration.inSeconds;
+      return a.transfers <= b.transfers &&
+          ac <= bc &&
+          ad <= bd &&
+          (a.transfers < b.transfers || ac < bc || ad < bd);
+    }
+
+    // Deduplicate by line sequence, keeping the best by criterion.
+    final sorted = List.of(all);
+    sortItineraries(sorted, criterion);
+    final unique = <String, Itinerary>{};
+    for (final it in sorted) {
+      unique.putIfAbsent(it.signature, () => it);
+    }
+    final candidates = unique.values.toList();
+    final pareto = [
+      for (final a in candidates)
+        if (!candidates.any((b) => !identical(a, b) && dominates(b, a))) a,
+    ];
+    final result = [...pareto];
+    // Fill with reasonable non-dominated-by-much alternatives for variety.
+    if (config.alternativeSlack > 0 && result.length < config.maxResults) {
+      final fastest = candidates
+          .map((e) => e.duration.inSeconds)
+          .reduce(math.min);
+      final limit = fastest * config.alternativeSlack + 600;
+      for (final it in candidates) {
+        if (result.length >= config.maxResults) break;
+        if (!result.contains(it) && it.duration.inSeconds <= limit) {
+          result.add(it);
+        }
+      }
+    }
+    sortItineraries(result, criterion);
+    return result.take(config.maxResults).toList();
+  }
+
+  Stop _point(String id, String name, LatLng p) =>
+      Stop(id: id, name: name, position: p);
+
+  Itinerary _walkOnly(LatLng origin, LatLng destination, DateTime depart) {
+    final d = GeoUtils.haversine(origin, destination);
+    final secs = config.walkSeconds(d);
+    final leg = Leg(
+      type: LegType.walk,
+      from: _point('origin', 'Origen', origin),
+      to: _point('destination', 'Destino', destination),
+      path: [origin, destination],
+      duration: Duration(seconds: secs),
+      startTime: depart,
+      distanceMeters: config.walkMeters(d),
+    );
+    return Itinerary(
+      legs: [leg],
+      duration: leg.duration,
+      cost: 0,
+      transfers: 0,
+      walkMeters: leg.distanceMeters,
+      departAt: depart,
+    );
+  }
+
+  Itinerary _build(
+    _Label last,
+    LatLng origin,
+    LatLng destination,
+    SpatialHit<int> egress,
+    DateTime depart,
+  ) {
+    final chain = <_Label>[];
+    for (_Label? l = last; l != null; l = l.parent) {
+      chain.add(l);
+    }
+    final labels = chain.reversed.toList();
+    final legs = <Leg>[];
+    final originStop = _point('origin', 'Origen', origin);
+    final stops = graph.stops;
+    var walk = 0.0;
+    for (final l in labels) {
+      final prevTime = l.parent?.time ?? 0;
+      final start = depart.add(Duration(seconds: prevTime));
+      switch (l.kind) {
+        case _Kind.access:
+          walk += l.walkMeters;
+          legs.add(
+            Leg(
+              type: LegType.walk,
+              from: originStop,
+              to: stops[l.stop],
+              path: [origin, stops[l.stop].position],
+              duration: Duration(seconds: l.time),
+              startTime: depart,
+              distanceMeters: l.walkMeters,
+            ),
+          );
+        case _Kind.walk:
+          walk += l.walkMeters;
+          final from = stops[l.parent!.stop];
+          legs.add(
+            Leg(
+              type: LegType.walk,
+              from: from,
+              to: stops[l.stop],
+              path: [from.position, stops[l.stop].position],
+              duration: Duration(seconds: l.time - prevTime),
+              startTime: start,
+              distanceMeters: l.walkMeters,
+            ),
+          );
+        case _Kind.ride:
+          final p = graph.patterns[l.pattern];
+          legs.add(
+            Leg(
+              type: LegType.ride,
+              line: p.line,
+              from: stops[p.stops[l.boardPos]],
+              to: stops[p.stops[l.alightPos]],
+              intermediate: [
+                for (var i = l.boardPos + 1; i < l.alightPos; i++)
+                  stops[p.stops[i]],
+              ],
+              path: p.pathBetween(l.boardPos, l.alightPos),
+              duration: Duration(seconds: l.time - prevTime),
+              wait: Duration(seconds: l.wait),
+              startTime: start,
+              distanceMeters: p.rideMeters(l.boardPos, l.alightPos),
+              cost: l.legCost,
+              alternatives: _alternatives(
+                p,
+                p.stops[l.boardPos],
+                p.stops[l.alightPos],
+              ),
+            ),
+          );
+      }
+    }
+    final egressSecs = config.walkSeconds(egress.distance);
+    final egressMeters = config.walkMeters(egress.distance);
+    walk += egressMeters;
+    final lastStop = stops[last.stop];
+    // A journey ending with a walking transfer is merged with the egress walk
+    // so the itinerary shows a single walk to the destination.
+    final prevWalk = legs.length > 1 && legs.last.type == LegType.walk
+        ? legs.removeLast()
+        : null;
+    legs.add(
+      Leg(
+        type: LegType.walk,
+        from: prevWalk?.from ?? lastStop,
+        to: _point('destination', 'Destino', destination),
+        path: [
+          ...?prevWalk?.path,
+          if (prevWalk == null) lastStop.position,
+          destination,
+        ],
+        duration:
+            Duration(seconds: egressSecs) +
+            (prevWalk?.duration ?? Duration.zero),
+        startTime:
+            prevWalk?.startTime ?? depart.add(Duration(seconds: last.time)),
+        distanceMeters: egressMeters + (prevWalk?.distanceMeters ?? 0),
+      ),
+    );
+    return Itinerary(
+      legs: legs,
+      duration: Duration(seconds: last.time + egressSecs),
+      cost: double.parse(last.cost.toStringAsFixed(2)),
+      transfers: math.max(0, last.rides - 1),
+      walkMeters: walk,
+      departAt: depart,
+    );
+  }
+}

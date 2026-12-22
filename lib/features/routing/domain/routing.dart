@@ -1,0 +1,9 @@
+/// Routing engine public API.
+library;
+
+export 'fare_policy.dart';
+export 'itinerary.dart';
+export 'network_graph.dart';
+export 'route_planner.dart';
+export 'routing_providers.dart';
+export 'service_hours.dart';

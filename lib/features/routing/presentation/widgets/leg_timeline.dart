@@ -1,0 +1,358 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/widgets.dart';
+import '../../../../data/models/models.dart';
+import '../../domain/routing.dart';
+import 'itinerary_map.dart';
+
+/// Terminal stop name in the direction of travel of [leg].
+String? directionOf(Leg leg, TransitNetwork? network) {
+  final line = leg.line;
+  if (line == null || network == null || line.stopIds.isEmpty) return null;
+  final a = line.stopIds.indexOf(leg.from.id);
+  final b = line.stopIds.indexOf(leg.to.id);
+  final id = (a >= 0 && b >= 0 && b < a)
+      ? line.stopIds.first
+      : line.stopIds.last;
+  return network.stopById[id]?.name;
+}
+
+String _placeName(Stop s, String originName, String destinationName) =>
+    switch (s.id) {
+      'origin' => originName,
+      'destination' => destinationName,
+      _ => s.name,
+    };
+
+/// Vertical list of steps (DESIGN.md › S4 · Detalle del itinerario).
+class LegTimeline extends StatelessWidget {
+  const LegTimeline({
+    super.key,
+    required this.itinerary,
+    required this.originName,
+    required this.destinationName,
+    this.network,
+    this.reportsByLine = const {},
+    this.onLegTap,
+    this.currentLeg,
+  });
+
+  final Itinerary itinerary;
+  final String originName;
+  final String destinationName;
+  final TransitNetwork? network;
+  final Map<String, List<UserReport>> reportsByLine;
+  final ValueChanged<int>? onLegTap;
+  final int? currentLeg;
+
+  @override
+  Widget build(BuildContext context) {
+    final it = itinerary;
+    final cs = Theme.of(context).colorScheme;
+    final walk = TransitModeStyle.resolve(context, 'walk');
+    final rows = <Widget>[
+      _Row(
+        icon: _Dot(color: cs.primary, hollow: true),
+        connector: it.legs.isEmpty ? null : legStyle(context, it.legs.first),
+        dotted: it.legs.isNotEmpty && it.legs.first.type == LegType.walk,
+        time: Fmt.time(it.departAt),
+        title: _rich(context, 'Sal', ' de $originName'),
+      ),
+    ];
+    for (var i = 0; i < it.legs.length; i++) {
+      final leg = it.legs[i];
+      final s = legStyle(context, leg);
+      final to = _placeName(leg.to, originName, destinationName);
+      final highlight = currentLeg == i;
+      Widget row;
+      if (leg.type == LegType.walk) {
+        final transfer = i > 0 && i < it.legs.length - 1;
+        // The stop is the destination (or the origin): a few metres of
+        // "walking" is noise, the next row already says where you are.
+        if (!transfer && leg.distanceMeters < 15) continue;
+        row = _Row(
+          icon: ModeIconCircle(style: walk, size: 24),
+          connector: walk,
+          dotted: true,
+          title: _rich(
+            context,
+            'Camina',
+            ' ${Fmt.distance(leg.distanceMeters)} '
+                '(${Fmt.minutes(leg.duration)} min) hasta $to'
+                '${transfer ? ' · transbordo' : ''}',
+          ),
+        );
+      } else {
+        final line = leg.line!;
+        final dir = directionOf(leg, network);
+        final headway = line.headway.minutesAt(leg.startTime).round();
+        final reports = reportsByLine[line.id] ?? const <UserReport>[];
+        row = _Row(
+          icon: ModeIconCircle(style: s),
+          connector: s,
+          time: Fmt.time(leg.startTime.add(leg.wait)),
+          title: _rich(
+            context,
+            'Toma',
+            ' ${line.displayName}${dir == null ? '' : ' → dirección $dir'}'
+                ' en ${leg.from.name}',
+          ),
+          children: [
+            NumText(
+              '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} · '
+              '${Fmt.minutes(leg.inMotion)} min · cada $headway min'
+              '${leg.wait > Duration.zero ? ' · espera ~${Fmt.minutes(leg.wait)} min' : ''}',
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(color: cs.onSurfaceVariant),
+            ),
+            if (leg.alternatives.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Semantics(
+                label:
+                    'También te sirve: '
+                    '${leg.alternatives.map((l) => l.badgeLabel).join(', ')}',
+                excludeSemantics: true,
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'También te sirve',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    for (final a in leg.alternatives.take(4)) ModeBadge.line(a),
+                  ],
+                ),
+              ),
+            ],
+            if (!line.verified) ...[
+              const SizedBox(height: 4),
+              const ApproxDataChip(),
+            ],
+            if (reports.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final t in {for (final r in reports) r.type})
+                    ReportTypeTag(
+                      type: t,
+                      trailing: Fmt.ago(
+                        reports.firstWhere((r) => r.type == t).createdAt,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (leg.intermediate.isNotEmpty)
+              _StopsExpander(stops: leg.intermediate),
+            const SizedBox(height: 4),
+            _rich(
+              context,
+              'Bájate',
+              ' en ${leg.to.name} · ${Fmt.time(leg.endTime)}',
+            ),
+          ],
+        );
+      }
+      rows.add(
+        Semantics(
+          button: onLegTap != null,
+          child: Material(
+            color: highlight ? cs.primaryContainer : Colors.transparent,
+            child: InkWell(
+              onTap: onLegTap == null ? null : () => onLegTap!(i),
+              child: row,
+            ),
+          ),
+        ),
+      );
+    }
+    rows.add(
+      _Row(
+        icon: Icon(Icons.location_on, color: cs.secondary, size: 28),
+        time: Fmt.time(it.arriveAt),
+        title: _rich(context, 'Llegas', ' a $destinationName'),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  Widget _rich(BuildContext context, String verb, String rest) {
+    final base = Theme.of(context).textTheme.bodyLarge!;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: verb,
+            style: base.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Numerals.span(rest, base),
+        ],
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.connector,
+    this.dotted = false,
+    this.time,
+    this.children = const [],
+  });
+
+  final Widget icon;
+  final Widget title;
+  final TransitModeStyle? connector;
+  final bool dotted;
+  final String? time;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 40,
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  SizedBox(height: 32, child: Center(child: icon)),
+                  if (connector != null)
+                    Expanded(
+                      child: CustomPaint(
+                        painter: _ConnectorPainter(
+                          color: connector!.color,
+                          dotted: dotted,
+                        ),
+                        child: const SizedBox(width: 4),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (time != null)
+                      NumText(
+                        time!,
+                        style: tt.titleMedium!.copyWith(
+                          fontFeatures: AppTypography.tabular,
+                        ),
+                      ),
+                    title,
+                    if (children.isNotEmpty) const SizedBox(height: 4),
+                    ...children,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectorPainter extends CustomPainter {
+  _ConnectorPainter({required this.color, required this.dotted});
+
+  final Color color;
+  final bool dotted;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    final x = size.width / 2;
+    if (!dotted) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      return;
+    }
+    for (double y = 4; y < size.height; y += 10) {
+      canvas.drawCircle(Offset(x, y), 2, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConnectorPainter old) =>
+      old.color != color || old.dotted != dotted;
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.color, this.hollow = false});
+
+  final Color color;
+  final bool hollow;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 16,
+    height: 16,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: hollow ? Theme.of(context).colorScheme.surface : color,
+      border: Border.all(color: color, width: 4),
+    ),
+  );
+}
+
+class _StopsExpander extends StatefulWidget {
+  const _StopsExpander({required this.stops});
+
+  final List<Stop> stops;
+
+  @override
+  State<_StopsExpander> createState() => _StopsExpanderState();
+}
+
+class _StopsExpanderState extends State<_StopsExpander> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return AnimatedSize(
+      duration: AppMotion.of(context, AppDurations.medium),
+      alignment: Alignment.topLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: () => setState(() => _open = !_open),
+            icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
+            label: Text(_open ? 'Ocultar paradas' : 'Ver paradas'),
+          ),
+          if (_open)
+            for (final s in widget.stops)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, bottom: 4),
+                child: Text('· ${s.name}', style: tt.bodyMedium),
+              ),
+        ],
+      ),
+    );
+  }
+}

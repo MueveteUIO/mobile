@@ -1,0 +1,171 @@
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/widgets/formatters.dart';
+import '../../../data/models/models.dart';
+import '../domain/routing.dart';
+
+/// Kind of [TripStep].
+enum TripStepKind { walk, board, ride }
+
+/// One actionable step of trip mode: reach [target].
+@immutable
+class TripStep {
+  const TripStep({
+    required this.kind,
+    required this.legIndex,
+    required this.target,
+    this.remainingInLeg = 0,
+  });
+
+  final TripStepKind kind;
+  final int legIndex;
+  final Stop target;
+
+  /// Ride steps: stops left until alighting, including this one.
+  final int remainingInLeg;
+}
+
+/// Human texts for the instruction card.
+@immutable
+class TripInstruction {
+  const TripInstruction({
+    required this.title,
+    required this.subtitle,
+    required this.actionLabel,
+    this.nextStop,
+    this.alightNext = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final String actionLabel;
+  final String? nextStop;
+
+  /// True when the user must get off at the next stop.
+  final bool alightNext;
+}
+
+String _place(Stop s) => switch (s.id) {
+  'destination' => 'tu destino',
+  'origin' => 'tu punto de partida',
+  _ => s.name,
+};
+
+/// Line label: "Metro L1".
+String lineLabel(TransitLine l) => l.displayName;
+
+/// Splits an itinerary into steps (walk to X, board at Y, each stop passed).
+/// Works without GPS: the user (or a simulator) advances manually.
+class TripPlan {
+  TripPlan(this.itinerary) : steps = _build(itinerary);
+
+  final Itinerary itinerary;
+  final List<TripStep> steps;
+
+  static List<TripStep> _build(Itinerary it) {
+    final out = <TripStep>[];
+    for (var i = 0; i < it.legs.length; i++) {
+      final leg = it.legs[i];
+      if (leg.type == LegType.walk) {
+        out.add(TripStep(kind: TripStepKind.walk, legIndex: i, target: leg.to));
+      } else {
+        out.add(
+          TripStep(kind: TripStepKind.board, legIndex: i, target: leg.from),
+        );
+        final stops = [...leg.intermediate, leg.to];
+        for (var k = 0; k < stops.length; k++) {
+          out.add(
+            TripStep(
+              kind: TripStepKind.ride,
+              legIndex: i,
+              target: stops[k],
+              remainingInLeg: stops.length - k,
+            ),
+          );
+        }
+      }
+    }
+    return out;
+  }
+
+  int get length => steps.length;
+
+  /// Where the traveller is before completing step [index].
+  LatLng positionBefore(int index) {
+    if (index <= 0) {
+      return itinerary.legs.isEmpty
+          ? const LatLng(0, 0)
+          : itinerary.legs.first.from.position;
+    }
+    return steps[(index - 1).clamp(0, steps.length - 1)].target.position;
+  }
+
+  /// Short description of a leg ("Toma Trolebús C4", "Camina 120 m").
+  String legHeadline(Leg leg) => leg.type == LegType.walk
+      ? 'Camina ${Fmt.distance(leg.distanceMeters)} hasta ${_place(leg.to)}'
+      : 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}';
+
+  /// Instruction for step [index]; `index >= length` means arrived.
+  TripInstruction instruction(int index) {
+    if (index >= steps.length) {
+      return TripInstruction(
+        title: '¡Llegaste!',
+        subtitle: 'Llegaste a ${_place(itinerary.legs.last.to)}.',
+        actionLabel: '',
+      );
+    }
+    final step = steps[index];
+    final leg = itinerary.legs[step.legIndex];
+    switch (step.kind) {
+      case TripStepKind.walk:
+        return TripInstruction(
+          title: 'Camina hasta ${_place(leg.to)}',
+          subtitle:
+              '${Fmt.distance(leg.distanceMeters)} · ~${Fmt.minutes(leg.duration)} min',
+          actionLabel: leg.to.id == 'destination'
+              ? 'Ya llegué'
+              : 'Llegué a ${leg.to.name}',
+        );
+      case TripStepKind.board:
+        final headway = leg.line!.headway.minutesAt(leg.startTime).round();
+        return TripInstruction(
+          title: 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}',
+          subtitle:
+              'Pasa cada ~$headway min · espera ~${Fmt.minutes(leg.wait)} min',
+          actionLabel: 'Ya me subí',
+        );
+      case TripStepKind.ride:
+        final n = step.remainingInLeg;
+        final perStop =
+            leg.inMotion.inSeconds / (leg.stopCount == 0 ? 1 : leg.stopCount);
+        final mins = (perStop * n / 60).round().clamp(1, 999);
+        return TripInstruction(
+          title: 'Bájate en ${leg.to.name}',
+          subtitle: n == 1
+              ? 'En la próxima parada'
+              : 'En $n paradas · ~$mins min',
+          actionLabel: n == 1 ? 'Ya me bajé' : 'Siguiente parada',
+          nextStop: step.target.name,
+          alightNext: n == 1,
+        );
+    }
+  }
+
+  /// Headline of the leg after the current step's leg, if any.
+  String? nextLegHeadline(int index) {
+    if (index >= steps.length) return null;
+    final li = steps[index].legIndex;
+    final legs = itinerary.legs;
+    // The last few metres on foot are not a step worth announcing
+    // ("Camina menos de 10 m" while still on the bus).
+    final lastHop =
+        li + 2 == legs.length &&
+        legs.last.type == LegType.walk &&
+        legs.last.distanceMeters < 50;
+    if (li + 1 >= legs.length || lastHop) {
+      return 'Llegas a ${_place(legs.last.to)}';
+    }
+    return legHeadline(legs[li + 1]);
+  }
+}

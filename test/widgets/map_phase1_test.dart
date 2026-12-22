@@ -1,0 +1,264 @@
+// Map phase 1: the Google-Maps-like location button cycle, one shared GPS
+// stream, and trip mode that follows the bus along its route.
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:movilidad_uio/core/geo/geo.dart';
+import 'package:movilidad_uio/features/map/application/compass.dart';
+import 'package:movilidad_uio/features/map/application/location_controller.dart';
+import 'package:movilidad_uio/features/routing/application/route_query.dart';
+import 'package:movilidad_uio/features/routing/application/trip_progress.dart';
+import 'package:movilidad_uio/features/routing/presentation/trip_mode_screen.dart';
+
+import 'harness.dart';
+import 'screens_test.dart' show routesLocation;
+
+const _epn = LatLng(-0.2105, -78.4890);
+
+MapCamera _camera(WidgetTester tester) => tester
+    .widget<FlutterMap>(find.byType(FlutterMap).first)
+    .mapController!
+    .camera;
+
+Future<void> _frames(WidgetTester tester, [int n = 15]) async {
+  for (var i = 0; i < n; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  testWidgets('location button cycles follow → heading-up → north-up', (
+    tester,
+  ) async {
+    final compass = StreamController<double>.broadcast();
+    addTearDown(compass.close);
+    final c = await pumpApp(
+      tester,
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: _epn,
+      ),
+      compass: FakeCompassService(compass.stream),
+    );
+    await _frames(tester);
+    expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+
+    compass.add(90); // facing east
+    await _frames(tester, 2);
+    expect(c.read(riderHeadingProvider), closeTo(90, 0.01));
+
+    await tester.tap(find.byTooltip('Siguiendo tu ubicación'));
+    await _frames(tester);
+    expect(find.byTooltip('Siguiendo tu ubicación y rumbo'), findsOneWidget);
+    // Heading-up: east points up, so the map turns -90°.
+    expect(angleDelta(_camera(tester).rotation, -90).abs(), lessThan(1));
+    expect(_camera(tester).zoom, greaterThanOrEqualTo(17));
+    expect(find.byTooltip('Orientar el mapa al norte'), findsOneWidget);
+
+    // The rider turns: the map turns with them, smoothly.
+    compass.add(120);
+    await _frames(tester);
+    final h = c.read(compassProvider)!;
+    expect(angleDelta(_camera(tester).rotation, -h).abs(), lessThan(1));
+
+    await tester.tap(find.byTooltip('Siguiendo tu ubicación y rumbo'));
+    await _frames(tester);
+    expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+    expect(angleDelta(_camera(tester).rotation, 0).abs(), lessThan(1));
+    // Back at north the compass hides (it used to stay up, one frame
+    // behind the rotation).
+    expect(find.byTooltip('Orientar el mapa al norte'), findsNothing);
+
+    // Taking the map releases it.
+    await tester.drag(find.byType(FlutterMap).first, const Offset(0, 200));
+    await _frames(tester, 3);
+    expect(find.byTooltip('Mostrar mi ubicación'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('one location request at a time: never two system dialogs', (
+    tester,
+  ) async {
+    final service = FakeLocationService(
+      current_: LocationStatus.granted,
+      position: _epn,
+    );
+    await pumpApp(tester, locationService: service);
+    await _frames(tester);
+    expect(service.trackingStarts, 1);
+    expect(service.overlapped, isFalse);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('"No thanks" on the accuracy dialog stops asking until a tap', (
+    tester,
+  ) async {
+    final service = FakeLocationService(
+      current_: LocationStatus.granted,
+      position: _epn,
+      failCurrent: true,
+    );
+    await pumpApp(tester, locationService: service);
+    await _frames(tester);
+    // The cached fix still shows the rider; the stream would re-ask.
+    expect(service.trackingStarts, 0);
+    await tester.tap(find.byTooltip('Siguiendo tu ubicación'));
+    await _frames(tester, 3);
+    expect(service.trackingStarts, 1);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('trip mode shares the GPS stream and follows the bus', (
+    tester,
+  ) async {
+    final fixes = StreamController<LocationFix>();
+    addTearDown(fixes.close);
+    final service = FakeLocationService(
+      current_: LocationStatus.granted,
+      position: _epn,
+      fixes: fixes.stream,
+    );
+    final c = await pumpApp(tester, locationService: service);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    expect(find.byType(TripModeScreen), findsOneWidget);
+    // Home map and trip mode, one GPS subscription.
+    expect(service.trackingStarts, 1);
+
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final plan = TripPlan(it);
+    // First ride step that is not the last stop of its leg.
+    final ride = plan.steps.indexWhere(
+      (s) => s.kind == TripStepKind.ride && s.remainingInLeg >= 2,
+    );
+    expect(ride, isNot(-1), reason: 'fixture needs a multi-stop ride');
+    for (var i = 0; i < ride; i++) {
+      await tester.tap(find.byType(FilledButton).last);
+      await _frames(tester, 3);
+    }
+    expect(find.textContaining('Paso ${ride + 1} de'), findsOneWidget);
+
+    // A fix on the route 80 m past the next stop, never within 60 m of it:
+    // the bus went by between two fixes, and the stop still counts.
+    final step = plan.steps[ride];
+    final path = it.legs[step.legIndex].path;
+    final cum = GeoUtils.cumulativeDistances(path);
+    final stopAlong = GeoUtils.snapToPolyline(
+      step.target.position,
+      path,
+    )!.along;
+    final ahead = (stopAlong + 80).clamp(0, cum.last).toDouble();
+    final p = GeoUtils.polylinePrefix(
+      path,
+      ahead / cum.last,
+      cumulative: cum,
+    ).last;
+    expect(GeoUtils.haversine(p, step.target.position), greaterThan(60));
+    fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
+    await _frames(tester, 3);
+    expect(find.textContaining('Paso ${ride + 2} de'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('one fix mid-ride catches up from the walk to the right stop', (
+    tester,
+  ) async {
+    // GPS sparse or the rider forgot to tap: still on "walk to the stop",
+    // the next fix is already on the bus, past a few stops.
+    final fixes = StreamController<LocationFix>();
+    addTearDown(fixes.close);
+    final c = await pumpApp(
+      tester,
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: _epn,
+        fixes: fixes.stream,
+      ),
+    );
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    expect(find.textContaining('Paso 1 de'), findsOneWidget);
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final plan = TripPlan(it);
+    expect(plan.steps.first.kind, TripStepKind.walk);
+    // A ride step whose stop is 200+ m after the previous one: the fix
+    // goes halfway between them.
+    double along(int i, List<LatLng> path) =>
+        GeoUtils.snapToPolyline(plan.steps[i].target.position, path)!.along;
+    late int r;
+    late LatLng p;
+    var found = false;
+    for (var i = 2; i < plan.steps.length && !found; i++) {
+      final s = plan.steps[i];
+      if (s.kind != TripStepKind.ride ||
+          plan.steps[i - 1].kind != TripStepKind.ride ||
+          plan.steps[i - 1].legIndex != s.legIndex) {
+        continue;
+      }
+      final path = it.legs[s.legIndex].path;
+      final a = along(i - 1, path), b = along(i, path);
+      if (b - a < 200) continue;
+      final cum = GeoUtils.cumulativeDistances(path);
+      p = GeoUtils.polylinePrefix(
+        path,
+        ((a + b) / 2) / cum.last,
+        cumulative: cum,
+      ).last;
+      r = i;
+      found = true;
+    }
+    expect(found, isTrue, reason: 'fixture needs stops 200 m apart');
+    fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
+    await _frames(tester, 3);
+    expect(find.textContaining('Paso ${r + 1} de'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('trip card warns two stops ahead, then says get off now', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final plan = TripPlan(it);
+    final two = plan.steps.indexWhere(
+      (s) => s.kind == TripStepKind.ride && s.remainingInLeg == 2,
+    );
+    expect(two, isNot(-1), reason: 'fixture needs a ride of 2+ stops');
+    for (var i = 0; i < two; i++) {
+      await tester.tap(find.byType(FilledButton).last);
+      await _frames(tester, 3);
+    }
+    expect(find.text('Prepárate para bajar'), findsOneWidget);
+    await tester.tap(find.byType(FilledButton).last);
+    await _frames(tester, 3);
+    expect(find.text('Prepárate para bajar'), findsNothing);
+    expect(find.text('En la próxima parada'), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_active), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  test('a live position goes stale after 30 s without fixes', () {
+    final at = DateTime(2026, 11, 19, 8);
+    final s = LocationState(
+      status: LocationStatus.granted,
+      position: _epn,
+      fixAt: at,
+    );
+    expect(s.staleAt(at.add(const Duration(seconds: 29))), isFalse);
+    expect(s.staleAt(at.add(const Duration(seconds: 31))), isTrue);
+    // A cached / one-shot position has no live clock to go stale on.
+    expect(const LocationState(position: _epn).staleAt(at), isFalse);
+  });
+}

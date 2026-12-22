@@ -1,0 +1,465 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/widgets.dart';
+import '../../../data/providers.dart';
+import '../../map/presentation/widgets/map_layers.dart';
+import '../../map/presentation/widgets/stop_sheet.dart';
+import '../../planner/application/saved_places.dart';
+import 'lines_screen.dart';
+
+/// S8 · Line detail: map of the shape + Paradas / Horarios / Tarifas.
+class LineDetailScreen extends ConsumerWidget {
+  const LineDetailScreen({super.key, required this.lineId});
+
+  final String lineId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final net = ref.watch(transitNetworkProvider);
+    return net.when(
+      loading: () => Scaffold(
+        appBar: AppBar(),
+        body: const SkeletonList(count: 6, label: 'Cargando la línea'),
+      ),
+      error: (_, _) => Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: ErrorState(
+            message: 'No pudimos leer los datos de líneas.',
+            onRetry: () => ref.invalidate(transitNetworkProvider),
+          ),
+        ),
+      ),
+      data: (network) {
+        final line = network.lineById[lineId];
+        if (line == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: ErrorState(
+                message: 'Esta línea no existe en los datos.',
+                retryLabel: 'Volver',
+                onRetry: () =>
+                    context.canPop() ? context.pop() : context.go('/lines'),
+              ),
+            ),
+          );
+        }
+        return _LineDetail(line: line, network: network);
+      },
+    );
+  }
+}
+
+class _LineDetail extends ConsumerWidget {
+  const _LineDetail({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fav = ref.watch(
+      favoriteLinesProvider.select((s) => s.contains(line.id)),
+    );
+    final style = line.mode.style(context);
+    final tt = Theme.of(context).textTheme;
+    final mapHeight = (MediaQuery.sizeOf(context).height * 0.28).clamp(
+      160.0,
+      260.0,
+    );
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Row(
+            children: [
+              ModeBadge.line(line),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  line.displayName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: fav ? 'Quitar de favoritas' : 'Guardar como favorita',
+              isSelected: fav,
+              icon: const Icon(Icons.star_border),
+              selectedIcon: Icon(Icons.star, color: style.color),
+              onPressed: () =>
+                  ref.read(favoriteLinesProvider.notifier).toggle(line.id),
+            ),
+          ],
+        ),
+        body: NestedScrollView(
+          headerSliverBuilder: (context, _) => [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: mapHeight,
+                child: _ShapeMap(line: line, network: network),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter,
+                  AppSpacing.sm,
+                  AppSpacing.gutter,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Letrero(
+                      company:
+                          line.badge ??
+                          line.popularName ??
+                          '${line.mode.label} ${line.code}',
+                      route: line.sign ?? lineEnds(line, network),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(lineEnds(line, network), style: tt.titleMedium),
+                    NumText(
+                      lineServiceSummary(line),
+                      style: tt.bodyMedium!.copyWith(
+                        fontFeatures: AppTypography.tabular,
+                      ),
+                    ),
+                    if (!line.hasExplicitShape) ...[
+                      const SizedBox(height: 4),
+                      const ApproxDataChip(text: 'Trazado aproximado'),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(
+              child: TabBar(
+                tabs: [
+                  Tab(text: 'Paradas'),
+                  Tab(text: 'Horarios'),
+                  Tab(text: 'Tarifas'),
+                ],
+              ),
+            ),
+          ],
+          body: TabBarView(
+            children: [
+              _StopsTab(line: line, network: network),
+              _ScheduleTab(line: line),
+              _FaresTab(line: line, network: network),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShapeMap extends StatelessWidget {
+  const _ShapeMap({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  Widget build(BuildContext context) {
+    final stops = network.stopsOf(line);
+    final style = line.mode.style(context);
+    final cs = Theme.of(context).colorScheme;
+    final pts = line.shape.isNotEmpty
+        ? line.shape
+        : [for (final s in stops) s.position];
+    return Semantics(
+      label: 'Mapa del recorrido de ${line.displayName}',
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final fit = fitPoints(
+            pts,
+            c.biggest,
+            padding: const EdgeInsets.all(24),
+          );
+          return RepaintBoundary(
+            child: AppMap(
+              initialCenter: fit.center,
+              initialZoom: fit.zoom,
+              interactive: false,
+              children: [
+                ModeLinesLayer(lines: [line], highlightedLineId: line.id),
+                MarkerLayer(
+                  markers: [
+                    for (final s in stops)
+                      Marker(
+                        point: s.position,
+                        width: 14,
+                        height: 14,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: cs.surface,
+                            border: Border.all(color: style.color, width: 3),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StopsTab extends StatefulWidget {
+  const _StopsTab({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  State<_StopsTab> createState() => _StopsTabState();
+}
+
+class _StopsTabState extends State<_StopsTab> {
+  bool _reverse = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.line;
+    final network = widget.network;
+    var stops = network.stopsOf(line);
+    if (_reverse) stops = stops.reversed.toList();
+    final style = line.mode.style(context);
+    final tt = Theme.of(context).textTheme;
+    if (stops.isEmpty) {
+      return const EmptyState(
+        message: 'Esta línea no tiene paradas en los datos.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      children: [
+        if (!line.oneWay && stops.length > 1)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.gutter),
+            child: SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Hacia ${network.stopsOf(line).last.name}'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Hacia ${network.stopsOf(line).first.name}'),
+                ),
+              ],
+              selected: {_reverse},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _reverse = s.first),
+            ),
+          ),
+        for (var i = 0; i < stops.length; i++)
+          Builder(
+            builder: (context) {
+              final s = stops[i];
+              final others = [
+                for (final l in network.linesAt(s.id))
+                  if (l.id != line.id) l,
+              ];
+              return ListTile(
+                leading: SizedBox(
+                  width: 24,
+                  child: Center(
+                    child: Container(
+                      width: i == 0 || i == stops.length - 1 ? 18 : 12,
+                      height: i == 0 || i == stops.length - 1 ? 18 : 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: style.color,
+                      ),
+                    ),
+                  ),
+                ),
+                title: Text(s.name),
+                subtitle: others.isEmpty
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text('Conexión:', style: tt.bodySmall),
+                            for (final o in others) ModeBadge.line(o),
+                          ],
+                        ),
+                      ),
+                onTap: () => showStopSheet(context, s),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+class _ScheduleTab extends StatelessWidget {
+  const _ScheduleTab({required this.line});
+
+  final TransitLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final sch = line.schedule;
+    String w(ServiceWindow? s) =>
+        s == null ? 'Sin servicio' : '${s.startLabel} – ${s.endLabel}';
+    final operating = line.isOperating(DateTime.now());
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      children: [
+        ListTile(
+          leading: Icon(
+            operating ? Icons.check_circle_outline : Icons.nightlight_outlined,
+          ),
+          title: Text(operating ? 'Operando ahora' : 'Fuera de servicio ahora'),
+        ),
+        const SectionHeader('Horario de servicio'),
+        ListTile(
+          title: const Text('Lunes a viernes'),
+          trailing: Text(w(sch.weekday)),
+        ),
+        ListTile(title: const Text('Sábado'), trailing: Text(w(sch.saturday))),
+        ListTile(
+          title: const Text('Domingo y feriados'),
+          trailing: Text(w(sch.sunday)),
+        ),
+        const SectionHeader('Frecuencia'),
+        ListTile(
+          title: const Text('Hora pico'),
+          subtitle: const NumText('06:00–09:00 y 16:30–19:30, entre semana'),
+          trailing: NumText('cada ${line.headway.peakMin.round()} min'),
+        ),
+        ListTile(
+          title: const Text('Resto del día'),
+          trailing: NumText('cada ${line.headway.offPeakMin.round()} min'),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.gutter),
+          child: Text(
+            'Frecuencias aproximadas: no son horarios exactos ni posición en '
+            'tiempo real de los buses.',
+            style: tt.bodySmall,
+          ),
+        ),
+        _SourceFooter(line: line),
+      ],
+    );
+  }
+}
+
+class _FaresTab extends StatelessWidget {
+  const _FaresTab({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  Widget build(BuildContext context) {
+    final fare = network.fareFor(line.mode);
+    final tt = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      children: [
+        if (fare == null)
+          const EmptyState(message: 'No tenemos la tarifa de esta línea.')
+        else ...[
+          ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: const Text('Tarifa general'),
+            trailing: NumText(Fmt.money(fare.full), style: tt.titleMedium),
+          ),
+          ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: const Text('Tarifa reducida'),
+            subtitle: const Text(
+              'Estudiantes, tercera edad y personas con discapacidad',
+            ),
+            trailing: NumText(Fmt.money(fare.reduced), style: tt.titleMedium),
+          ),
+          if (fare.integratesWith.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.sync_alt),
+              title: const Text('Integración'),
+              subtitle: Text(
+                'Transbordo sin pago adicional con: '
+                '${fare.integratesWith.map((m) => m.label).join(', ')}',
+              ),
+            ),
+          if (fare.notes != null)
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.gutter),
+              child: Text(fare.notes!, style: tt.bodyMedium),
+            ),
+        ],
+        _SourceFooter(line: line),
+      ],
+    );
+  }
+}
+
+class _SourceFooter extends StatelessWidget {
+  const _SourceFooter({required this.line});
+
+  final TransitLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.gutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (line.verified)
+            Row(
+              children: [
+                Icon(Icons.verified_outlined, size: 18, color: cs.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Dato verificado${line.lastVerified == null ? '' : ' (${line.lastVerified})'}',
+                    style: tt.bodyMedium,
+                  ),
+                ),
+              ],
+            )
+          else
+            const ApproxDataChip(text: 'Dato por verificar'),
+          if (line.operator != null) ...[
+            const SizedBox(height: 4),
+            Text('Operador: ${line.operator}', style: tt.bodySmall),
+          ],
+          if (line.source != null) ...[
+            const SizedBox(height: 4),
+            Text('Fuente: ${line.source}', style: tt.bodySmall),
+          ],
+        ],
+      ),
+    );
+  }
+}

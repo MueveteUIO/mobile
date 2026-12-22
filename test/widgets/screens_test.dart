@@ -1,0 +1,482 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movilidad_uio/core/theme/app_theme.dart';
+import 'package:movilidad_uio/core/widgets/widgets.dart';
+import 'package:movilidad_uio/data/models/models.dart';
+import 'package:movilidad_uio/features/map/application/location_controller.dart';
+import 'package:movilidad_uio/features/map/application/map_layers.dart';
+import 'package:movilidad_uio/features/map/traffic/traffic_layer.dart';
+import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
+import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
+import 'package:movilidad_uio/features/routing/application/places.dart';
+import 'package:movilidad_uio/features/routing/application/route_query.dart';
+import 'package:movilidad_uio/features/routing/presentation/widgets/route_card.dart';
+
+import '../fixtures/fixtures.dart';
+import 'harness.dart';
+
+String routesLocation([String suffix = '']) => RouteQuery(
+  origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
+  destination: Place.point(epn, name: 'EPN'),
+  departAt: monday(10),
+).location(suffix);
+
+void main() {
+  group('ReportType ↔ ReportTypeStyle', () {
+    testWidgets('every enum value has a style and a label', (tester) async {
+      late BuildContext ctx;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      for (final t in ReportType.values) {
+        final s = t.style(ctx);
+        expect(s.label, isNotEmpty, reason: '$t');
+        expect(t.chipLabel, isNotEmpty);
+        if (t != ReportType.otro) {
+          expect(ReportTypeStyle.types, contains(t.styleKey), reason: '$t');
+        }
+      }
+      expect(ReportType.otro.style(ctx).icon, Icons.more_horiz);
+      expect(ReportType.lleno.styleKey, 'bus_lleno');
+      expect(ReportType.pasoBus.styleKey, 'bus_paso');
+    });
+  });
+
+  group('Onboarding (S0)', () {
+    testWidgets('first launch shows 3 skippable pages', (tester) async {
+      final c = await pumpApp(tester, onboarded: false);
+      expect(find.text('Llega a tu destino en bus'), findsOneWidget);
+      expect(find.bySemanticsLabel('Paso 1 de 3'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await settle(tester);
+      expect(find.text('Avisa y entérate'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await settle(tester);
+      expect(find.text('Tengo tarifa reducida'), findsOneWidget);
+      await tester.tap(find.text('Tengo tarifa reducida'));
+      await settle(tester, 5);
+      expect(c.read(settingsProvider).reducedFare, isTrue);
+      await tester.tap(find.text('Empezar'));
+      await settle(tester);
+      expect(c.read(settingsProvider).onboardingDone, isTrue);
+      expect(find.text('¿A dónde vas?'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('Saltar goes straight to the map', (tester) async {
+      final c = await pumpApp(tester, onboarded: false);
+      await tester.tap(find.text('Saltar'));
+      await settle(tester);
+      expect(c.read(settingsProvider).onboardingDone, isTrue);
+      expect(find.text('Mapa'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Home map (S1)', () {
+    testWidgets('renders search pill, FABs and bottom navigation', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      expect(find.text('¿A dónde vas?'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Buscar destino')), findsWidgets);
+      expect(find.text('Reportar'), findsWidgets);
+      for (final l in ['Mapa', 'Líneas', 'Planificar', 'Perfil']) {
+        expect(find.text(l), findsOneWidget);
+      }
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('dataset error shows a friendly banner', (tester) async {
+      await pumpApp(tester, repository: FailingTransitRepository());
+      expect(find.textContaining('No pudimos leer los datos'), findsWidgets);
+      expect(find.text('Reintentar'), findsWidgets);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('granted location shows nearby stops', (tester) async {
+      await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          position: ccElRecreo,
+        ),
+      );
+      await settle(tester, 20);
+      expect(find.text('Cerca de ti'), findsOneWidget);
+      expect(find.textContaining('El Recreo'), findsWidgets);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Reports (S6) and location permission', () {
+    testWidgets('1-tap report shows thanks snackbar and can be undone', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester);
+      await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
+      await settle(tester, 10);
+      expect(find.text('¿Qué está pasando?'), findsOneWidget);
+      // The emergency card closes the sheet, below the report grid.
+      expect(find.textContaining('911', skipOffstage: false), findsWidgets);
+      await tester.tap(find.text('Demora').last);
+      await settle(tester, 5);
+      expect(find.textContaining('¡Gracias, pana!'), findsOneWidget);
+      expect(c.read(reportsControllerProvider).pending, hasLength(1));
+      await tester.tap(find.text('Deshacer'));
+      await settle(tester, 5);
+      expect(c.read(reportsControllerProvider).pending, isEmpty);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('locate FAB explains before asking, then falls back', (
+      tester,
+    ) async {
+      final loc = FakeLocationService();
+      await pumpApp(tester, locationService: loc);
+      await tester.tap(
+        find.byTooltip(RegExp('ubicación', caseSensitive: false)).first,
+      );
+      await settle(tester, 10);
+      expect(find.text('¿Usamos tu ubicación?'), findsOneWidget);
+      expect(loc.requests, 0);
+      await tester.tap(find.text('Permitir'));
+      await settle(tester, 10);
+      expect(loc.requests, 1);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('denied forever offers settings', (tester) async {
+      await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.deniedForever,
+        ),
+      );
+      await tester.tap(
+        find.byTooltip(RegExp('ubicación', caseSensitive: false)).first,
+      );
+      await settle(tester, 10);
+      expect(find.text('Permiso de ubicación bloqueado'), findsOneWidget);
+      expect(find.text('Abrir ajustes'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Search (S2)', () {
+    testWidgets('finds landmarks and stops', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, '/search');
+      expect(find.text('Lugares conocidos'), findsOneWidget);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.last, 'politec');
+      await settle(tester, 5);
+      expect(find.textContaining('Escuela Politécnica Nacional'), findsWidgets);
+      await tester.enterText(fields.last, 'magdalena');
+      await settle(tester, 5);
+      expect(find.text('La Magdalena'), findsWidgets);
+      await tester.enterText(fields.last, 'zzzxq');
+      await settle(tester, 5);
+      expect(find.textContaining('No encontramos'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Results (S3) and detail (S4)', () {
+    testWidgets('shows route cards and sorts them', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, routesLocation());
+      expect(find.byType(RouteCard), findsWidgets);
+      expect(find.text('Menos buses'), findsWidgets);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Más barata'));
+      await settle(tester, 5);
+      expect(find.text('Ordenado por más barata'), findsOneWidget);
+      await tester.tap(find.byType(RouteCard).first);
+      await settle(tester);
+      expect(find.text('Iniciar viaje'), findsOneWidget);
+      expect(find.text('Pasos'), findsOneWidget);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('trip mode advances manually', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, routesLocation('/0/trip'));
+      expect(find.textContaining('Paso 1 de'), findsOneWidget);
+      await tester.tap(find.byType(FilledButton).last);
+      await settle(tester, 5);
+      expect(find.textContaining('Paso 2 de'), findsOneWidget);
+      expect(find.byTooltip('Terminar viaje'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('invalid itinerary index shows an error', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, routesLocation('/99'));
+      expect(find.text('Esta ruta ya no está disponible.'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Lines (S7/S8)', () {
+    testWidgets('list filters by mode and opens detail', (tester) async {
+      final c = await pumpApp(tester);
+      await goTo(tester, c, '/lines');
+      expect(find.text('Metro L1'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(FilterChip, 'Ecovía'));
+      await settle(tester, 3);
+      await tester.tap(find.widgetWithText(FilterChip, 'Ecovía'));
+      await settle(tester, 5);
+      expect(find.text('Metro L1'), findsNothing);
+      await tester.ensureVisible(find.widgetWithText(FilterChip, 'Todas'));
+      await settle(tester, 3);
+      await tester.tap(find.widgetWithText(FilterChip, 'Todas'));
+      await settle(tester, 5);
+      await tester.tap(find.text('Metro L1'));
+      await settle(tester);
+      expect(find.text('Paradas'), findsOneWidget);
+      expect(find.text('Horarios'), findsOneWidget);
+      expect(find.text('Tarifas'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('unknown line shows an error', (tester) async {
+      final c = await pumpApp(tester);
+      await goTo(tester, c, '/lines/nope');
+      expect(find.text('Esta línea no existe en los datos.'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Planner (S9) and profile (S11)', () {
+    testWidgets('planner shows saved place and recurring trip', (tester) async {
+      final home = Place.point(ccElRecreo, name: 'CC El Recreo');
+      final uni = Place.point(epn, name: 'EPN');
+      final c = await pumpApp(
+        tester,
+        prefs: {
+          'planner.savedPlaces': jsonEncode([
+            {
+              'id': 'p1',
+              'kind': 'home',
+              'label': 'Casa',
+              'place': home.toJson(),
+            },
+          ]),
+          'planner.trips': jsonEncode([
+            {
+              'id': 't1',
+              'from': home.toJson(),
+              'to': uni.toJson(),
+              'days': [1, 2, 3, 4, 5, 6, 7],
+              'arriveBy': 8 * 60,
+              'criterion': 'fastest',
+              'notify': false,
+            },
+          ]),
+        },
+      );
+      await goTo(tester, c, '/planner');
+      expect(find.text('Mis lugares'), findsOneWidget);
+      expect(find.text('Casa'), findsOneWidget);
+      expect(find.text('Añadir universidad'), findsOneWidget);
+      expect(find.text('CC El Recreo → EPN'), findsOneWidget);
+      // "Sal a las …", "Sal mañana …" or "Sal ya" depending on the clock.
+      expect(find.textContaining(RegExp(r'^Sal ')), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('long press asks before deleting a saved place', (
+      tester,
+    ) async {
+      final home = Place.point(ccElRecreo, name: 'CC El Recreo');
+      final c = await pumpApp(
+        tester,
+        prefs: {
+          'planner.savedPlaces': jsonEncode([
+            {
+              'id': 'p1',
+              'kind': 'home',
+              'label': 'Casa',
+              'place': home.toJson(),
+            },
+          ]),
+        },
+      );
+      await goTo(tester, c, '/planner');
+      expect(find.text('Nuevo viaje'), findsOneWidget); // FAB → create
+      await tester.longPress(find.text('Casa'));
+      await settle(tester);
+      expect(find.text('¿Eliminar «Casa»?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await settle(tester);
+      expect(find.text('Casa'), findsOneWidget);
+      await tester.longPress(find.text('Casa'));
+      await settle(tester);
+      await tester.tap(find.text('Eliminar'));
+      await settle(tester);
+      expect(find.text('Casa'), findsNothing);
+      expect(find.text('Añadir casa'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('empty planner shows guidance', (tester) async {
+      final c = await pumpApp(tester);
+      await goTo(tester, c, '/planner');
+      expect(find.textContaining('Guarda los viajes'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('profile toggles theme and opens data sources', (tester) async {
+      final c = await pumpApp(tester);
+      await goTo(tester, c, '/profile');
+      await tester.tap(find.text('Oscuro'));
+      await settle(tester, 5);
+      expect(c.read(settingsProvider).themeMode, ThemeMode.dark);
+      await tester.scrollUntilVisible(
+        find.text('Fuentes de datos y licencias'),
+        200,
+      );
+      await tester.tap(find.text('Fuentes de datos y licencias'));
+      await settle(tester);
+      expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+      expect(find.text('Fixture manual'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Accessibility & themes', () {
+    const screens = [
+      '/',
+      '/lines',
+      '/lines/metro_l1',
+      '/planner',
+      '/profile',
+      '/profile/sources',
+    ];
+
+    for (final loc in screens) {
+      testWidgets('no overflow at textScaler 2.0 on 360×800: $loc', (
+        tester,
+      ) async {
+        final c = await pumpApp(tester, textScale: 2);
+        await goTo(tester, c, loc);
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      });
+    }
+
+    for (final loc in ['/search', '/onboarding']) {
+      testWidgets('no overflow at textScaler 2.0 on 360×800: $loc', (
+        tester,
+      ) async {
+        final c = await pumpApp(tester, textScale: 2);
+        await pushTo(tester, c, loc);
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      });
+    }
+
+    for (final suffix in ['', '/0', '/0/trip']) {
+      testWidgets('no overflow at textScaler 2.0: routes$suffix', (
+        tester,
+      ) async {
+        final c = await pumpApp(tester, textScale: 2);
+        await pushTo(tester, c, routesLocation(suffix));
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      });
+    }
+
+    testWidgets('dark mode renders home and results', (tester) async {
+      final c = await pumpApp(tester, themeMode: ThemeMode.dark);
+      final ctx = tester.element(find.text('¿A dónde vas?'));
+      expect(Theme.of(ctx).brightness, Brightness.dark);
+      await pushTo(tester, c, routesLocation());
+      expect(find.byType(RouteCard), findsWidgets);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('main tap targets are at least 48dp', (tester) async {
+      await pumpApp(tester);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await tearDownApp(tester);
+    });
+  });
+
+  group('Map UX (Google Maps / Waze)', () {
+    testWidgets('traffic chip toggles the traffic layer and persists', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester);
+      expect(c.read(mapLayersProvider).traffic, isFalse);
+      await tester.tap(find.widgetWithText(FilterChip, 'Tráfico'));
+      await settle(tester, 10);
+      expect(c.read(mapLayersProvider).traffic, isTrue);
+      expect(find.byType(EstimatedTrafficLayer), findsOneWidget);
+      expect(find.textContaining('Tráfico estimado'), findsOneWidget);
+      expect(find.text('Tráfico ahora'), findsOneWidget);
+      final sp = c.read(sharedPreferencesProvider);
+      expect(sp.getBool('map.traffic'), isTrue);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('layers sheet switches map type', (tester) async {
+      final c = await pumpApp(tester);
+      await tester.tap(find.byTooltip('Capas y tipo de mapa'));
+      await settle(tester, 10);
+      expect(find.text('Tipo de mapa'), findsOneWidget);
+      expect(find.text('Detalles del mapa'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Mapa Satélite'));
+      await settle(tester, 5);
+      expect(c.read(mapLayersProvider).base, MapBaseType.satelite);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Paradas')));
+      await settle(tester, 5);
+      expect(c.read(mapLayersProvider).stops, isFalse);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('locate button follows the rider after the first fix', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          position: ccElRecreo,
+        ),
+      );
+      await settle(tester, 20);
+      expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+      expect(find.bySemanticsLabel('Tu ubicación'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('report sheet groups bus and road reports', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
+      await settle(tester, 10);
+      expect(find.text('Tu bus'), findsOneWidget);
+      expect(find.text('En la vía'), findsOneWidget);
+      expect(find.bySemanticsLabel('Reportar Accidente'), findsOneWidget);
+      expect(find.bySemanticsLabel('Reportar Vía cerrada'), findsOneWidget);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+  });
+}

@@ -1,0 +1,239 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/geo/geo.dart';
+import '../../../data/providers.dart';
+import '../../profile/application/settings_controller.dart';
+import '../domain/routing.dart';
+import 'places.dart';
+
+/// Origin / destination being edited in the search screen.
+@immutable
+class TripDraft {
+  const TripDraft({this.origin, this.destination, this.departAt});
+
+  final Place? origin;
+  final Place? destination;
+
+  /// null = "Ahora".
+  final DateTime? departAt;
+
+  bool get complete => origin != null && destination != null;
+}
+
+class TripDraftController extends Notifier<TripDraft> {
+  @override
+  TripDraft build() => const TripDraft();
+
+  void setOrigin(Place? p) => state = TripDraft(
+    origin: p,
+    destination: state.destination,
+    departAt: state.departAt,
+  );
+
+  void setDestination(Place? p) => state = TripDraft(
+    origin: state.origin,
+    destination: p,
+    departAt: state.departAt,
+  );
+
+  void setDepartAt(DateTime? t) => state = TripDraft(
+    origin: state.origin,
+    destination: state.destination,
+    departAt: t,
+  );
+
+  void swap() => state = TripDraft(
+    origin: state.destination,
+    destination: state.origin,
+    departAt: state.departAt,
+  );
+
+  void reset({Place? origin, Place? destination}) =>
+      state = TripDraft(origin: origin, destination: destination);
+}
+
+final tripDraftProvider = NotifierProvider<TripDraftController, TripDraft>(
+  TripDraftController.new,
+);
+
+/// Sort options shown in results (DESIGN.md › Contenido y tono).
+extension RouteCriterionUi on RouteCriterion {
+  String get uiLabel => switch (this) {
+    RouteCriterion.fastest => 'Más rápida',
+    RouteCriterion.cheapest => 'Más barata',
+    RouteCriterion.fewestTransfers => 'Menos buses',
+  };
+
+  String get param => switch (this) {
+    RouteCriterion.fastest => 'fastest',
+    RouteCriterion.cheapest => 'cheapest',
+    RouteCriterion.fewestTransfers => 'fewest',
+  };
+
+  static RouteCriterion fromParam(String? s) => switch (s) {
+    'cheapest' => RouteCriterion.cheapest,
+    'fewest' => RouteCriterion.fewestTransfers,
+    _ => RouteCriterion.fastest,
+  };
+}
+
+/// Serializable trip query carried in the URL:
+/// `/routes?from=lat,lng&fromName=…&to=lat,lng&toName=…&at=ms&sort=fastest`.
+@immutable
+class RouteQuery {
+  const RouteQuery({
+    required this.origin,
+    required this.destination,
+    this.departAt,
+    this.sort = RouteCriterion.fastest,
+  });
+
+  final Place origin;
+  final Place destination;
+  final DateTime? departAt;
+  final RouteCriterion sort;
+
+  static String _ll(LatLng p) =>
+      '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
+
+  static LatLng? _parseLl(String? s) {
+    if (s == null) return null;
+    final parts = s.split(',');
+    if (parts.length != 2) return null;
+    final lat = double.tryParse(parts[0]);
+    final lng = double.tryParse(parts[1]);
+    if (lat == null || lng == null) return null;
+    if (lat.abs() > 90 || lng.abs() > 180) return null;
+    return LatLng(lat, lng);
+  }
+
+  Map<String, String> toParams() => {
+    'from': _ll(origin.position),
+    'fromName': origin.name,
+    'to': _ll(destination.position),
+    'toName': destination.name,
+    if (departAt != null) 'at': '${departAt!.millisecondsSinceEpoch}',
+    'sort': sort.param,
+  };
+
+  /// Parses query parameters; null when coordinates are missing / invalid.
+  static RouteQuery? fromParams(Map<String, String> q) {
+    final from = _parseLl(q['from']);
+    final to = _parseLl(q['to']);
+    if (from == null || to == null) return null;
+    final at = int.tryParse(q['at'] ?? '');
+    return RouteQuery(
+      origin: Place(
+        name: q['fromName'] ?? 'Origen',
+        position: from,
+        kind: PlaceKind.mapPoint,
+      ),
+      destination: Place(
+        name: q['toName'] ?? 'Destino',
+        position: to,
+        kind: PlaceKind.mapPoint,
+      ),
+      departAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      sort: RouteCriterionUi.fromParam(q['sort']),
+    );
+  }
+
+  RouteQuery copyWith({RouteCriterion? sort, DateTime? departAt}) => RouteQuery(
+    origin: origin,
+    destination: destination,
+    departAt: departAt ?? this.departAt,
+    sort: sort ?? this.sort,
+  );
+
+  /// Same trip, default sort (cache key for [routeOptionsProvider]).
+  RouteQuery get base => copyWith(sort: RouteCriterion.fastest);
+
+  RouteQuery swapped() => RouteQuery(
+    origin: destination,
+    destination: origin,
+    departAt: departAt,
+    sort: sort,
+  );
+
+  /// `/routes[/suffix]?…`
+  String location([String suffix = '']) =>
+      Uri(path: '/routes$suffix', queryParameters: toParams()).toString();
+
+  /// Base planner request (sorting happens locally, so it is criterion-free).
+  PlanRequest request({required bool reducedFare}) => PlanRequest(
+    origin: origin.position,
+    destination: destination.position,
+    departAt: departAt,
+    reducedFare: reducedFare,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RouteQuery &&
+      other.origin.position == origin.position &&
+      other.destination.position == destination.position &&
+      other.departAt == departAt &&
+      other.sort == sort;
+
+  @override
+  int get hashCode =>
+      Object.hash(origin.position, destination.position, departAt, sort);
+}
+
+/// Itineraries for a query, honoring the reduced-fare preference. The list
+/// keeps the planner order (index = stable id used in `/routes/:index`).
+final routeOptionsProvider = FutureProvider.autoDispose
+    .family<List<Itinerary>, RouteQuery>((ref, query) async {
+      final reduced = ref.watch(settingsProvider.select((s) => s.reducedFare));
+      final base = RouteQuery(
+        origin: query.origin,
+        destination: query.destination,
+        departAt: query.departAt,
+      );
+      return ref.watch(
+        itinerariesProvider(base.request(reducedFare: reduced)).future,
+      );
+    });
+
+/// Returns [items] sorted by [criterion] (copy).
+List<Itinerary> sortedBy(List<Itinerary> items, RouteCriterion criterion) {
+  final list = [...items];
+  sortItineraries(list, criterion);
+  return list;
+}
+
+/// Which itinerary wins each criterion (for the tonal labels on cards).
+Map<RouteCriterion, Itinerary> winners(List<Itinerary> items) {
+  if (items.isEmpty) return const {};
+  return {for (final c in RouteCriterion.values) c: sortedBy(items, c).first};
+}
+
+/// Live-reports query covering a trip (midpoint, half distance + 1.5 km).
+NearbyQuery routeReportsQuery(RouteQuery q) {
+  final a = q.origin.position;
+  final b = q.destination.position;
+  final mid = LatLng(
+    (a.latitude + b.latitude) / 2,
+    (a.longitude + b.longitude) / 2,
+  );
+  final r = GeoUtils.haversine(a, b) / 2 + 1500;
+  return NearbyQuery(
+    LatLng(
+      (mid.latitude * 1000).round() / 1000,
+      (mid.longitude * 1000).round() / 1000,
+    ),
+    radiusM: (r / 500).ceil() * 500,
+  );
+}
+
+/// Reports per line id for the given list.
+Map<String, int> reportsByLine(List<UserReport> reports) {
+  final m = <String, int>{};
+  for (final r in reports) {
+    final id = r.lineId;
+    if (id != null) m[id] = (m[id] ?? 0) + 1;
+  }
+  return m;
+}

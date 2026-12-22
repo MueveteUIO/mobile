@@ -1,0 +1,251 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/theme/app_theme.dart';
+import 'core/widgets/adaptive.dart';
+import 'features/lines/presentation/line_detail_screen.dart';
+import 'features/lines/presentation/lines_screen.dart';
+import 'features/map/presentation/home_map_screen.dart';
+import 'features/map/presentation/pick_on_map_screen.dart';
+import 'features/onboarding/presentation/onboarding_screen.dart';
+import 'features/planner/application/saved_places.dart';
+import 'features/planner/presentation/place_editor_screen.dart';
+import 'features/planner/presentation/planner_screen.dart';
+import 'features/planner/presentation/trip_editor_screen.dart';
+import 'features/profile/application/settings_controller.dart';
+import 'features/map/presentation/vector_map_preview_screen.dart';
+import 'features/profile/presentation/data_sources_screen.dart';
+import 'features/profile/presentation/profile_screen.dart';
+import 'features/routing/application/route_query.dart';
+import 'features/routing/presentation/itinerary_detail_screen.dart';
+import 'features/routing/presentation/results_screen.dart';
+import 'features/routing/presentation/search_screen.dart';
+import 'features/routing/presentation/trip_mode_screen.dart';
+
+final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// App router. The initial location is read once so that finishing the
+/// onboarding does not rebuild the router.
+final routerProvider = Provider<GoRouter>((ref) {
+  final onboarded = ref.read(settingsProvider).onboardingDone;
+  final router = GoRouter(
+    navigatorKey: _rootKey,
+    initialLocation: onboarded ? '/' : '/onboarding',
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/', builder: (_, _) => const HomeMapScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/lines',
+                builder: (_, _) => const LinesScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, s) =>
+                        LineDetailScreen(lineId: s.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/planner',
+                builder: (_, _) => const PlannerScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'place/:id',
+                    builder: (_, s) => PlaceEditorScreen(
+                      placeId: s.pathParameters['id']!,
+                      kind: SavedPlaceKind.values
+                          .where((k) => k.name == s.uri.queryParameters['kind'])
+                          .firstOrNull,
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'trip/:id',
+                    builder: (_, s) =>
+                        TripEditorScreen(tripId: s.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (_, _) => const ProfileScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'sources',
+                    builder: (_, _) => const DataSourcesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'vector-map',
+                    builder: (_, _) => const VectorMapPreviewScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/onboarding',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/search',
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/pick',
+        parentNavigatorKey: _rootKey,
+        builder: (_, s) => PickOnMapScreen(
+          title: s.uri.queryParameters['title'] ?? 'Elegir en mapa',
+        ),
+      ),
+      GoRoute(
+        path: '/routes',
+        parentNavigatorKey: _rootKey,
+        builder: (_, s) =>
+            ResultsScreen(query: RouteQuery.fromParams(s.uri.queryParameters)),
+        routes: [
+          GoRoute(
+            path: ':index',
+            builder: (_, s) => ItineraryDetailScreen(
+              query: RouteQuery.fromParams(s.uri.queryParameters),
+              index: int.tryParse(s.pathParameters['index']!) ?? -1,
+            ),
+            routes: [
+              GoRoute(
+                path: 'trip',
+                builder: (_, s) => TripModeScreen(
+                  query: RouteQuery.fromParams(s.uri.queryParameters),
+                  index: int.tryParse(s.pathParameters['index']!) ?? -1,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
+/// Shell with the four top-level sections (Mapa · Líneas · Planificar ·
+/// Perfil): a bottom NavigationBar on phones, a NavigationRail from the
+/// medium window size class (>= 600 dp: tablets, foldables, landscape).
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key, required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  static const _items = [
+    (Icons.map_outlined, Icons.map, 'Mapa'),
+    (Icons.route_outlined, Icons.route, 'Líneas'),
+    (Icons.event_note_outlined, Icons.event_note, 'Planificar'),
+    (Icons.person_outline, Icons.person, 'Perfil'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void select(int i) {
+      if (i != shell.currentIndex) ref.read(hapticsProvider).selection();
+      shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    }
+
+    if (AppBreakpoints.isWide(context)) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SafeArea(
+              right: false,
+              child: NavigationRail(
+                selectedIndex: shell.currentIndex,
+                onDestinationSelected: select,
+                labelType: NavigationRailLabelType.all,
+                groupAlignment: 0,
+                destinations: [
+                  for (final (icon, selected, label) in _items)
+                    NavigationRailDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selected),
+                      label: Text(label),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(child: shell),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      body: shell,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: shell.currentIndex,
+        onDestinationSelected: select,
+        destinations: [
+          for (final (icon, selected, label) in _items)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selected),
+              label: label,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Root widget.
+class MuevemeApp extends ConsumerWidget {
+  const MuevemeApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(routerProvider);
+    final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
+    final reduceMotion = ref.watch(
+      settingsProvider.select((s) => s.reduceMotion),
+    );
+    return MaterialApp.router(
+      title: 'MuéveteUIO',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
+      themeAnimationDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      locale: const Locale('es', 'EC'),
+      supportedLocales: const [Locale('es', 'EC'), Locale('es'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: router,
+      builder: (context, child) {
+        if (!reduceMotion) return child!;
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(disableAnimations: true),
+          child: child!,
+        );
+      },
+    );
+  }
+}

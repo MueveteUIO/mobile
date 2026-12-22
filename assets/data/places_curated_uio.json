@@ -1,0 +1,90 @@
+{
+  "version": "2026-11-19",
+  "note": "Aperturas 2026 en Quito verificadas a mano en prensa y fuentes oficiales. Solo hechos (nombre, dirección, fecha); sin texto copiado ni comentarios de personas. approx=true: la fuente no da la calle exacta y la posición se tomó de un punto de referencia cercano.",
+  "places": [
+    {
+      "id": "cur_vista_valle",
+      "name": "CC Vista Valle",
+      "category": "Centro comercial",
+      "group": "compras",
+      "lat": -0.2927,
+      "lng": -78.4560,
+      "approx": true,
+      "address": "Sector San Gabriel, Alangasí (Valle de Los Chillos)",
+      "aliases": ["Vista Valle Shopping", "centro comercial Vista Valle"],
+      "opened": "2026-11-13",
+      "source": "https://www.primicias.ec/economia/vista-valle-centro-comercial-loschillos-quito-marcas-grupo-ortiz-137039/"
+    },
+    {
+      "id": "cur_quitopia_la_y",
+      "name": "Quitopía La Y",
+      "category": "Centro comunitario",
+      "group": "cultura",
+      "lat": -0.17119,
+      "lng": -78.48751,
+      "address": "Av. 10 de Agosto y Río Cofanes (antigua estación La Y)",
+      "aliases": ["Quitopia"],
+      "opened": "2026-10-03",
+      "source": "https://quitoinforma.quito.gob.ec/2026/10/03/quitopia-ya-es-una-realidad-el-municipio-de-quito-inauguro-un-nuevo-espacio-para-crear-aprender-y-compartir/"
+    },
+    {
+      "id": "cur_starbucks_aeropuerto",
+      "name": "Starbucks Aeropuerto Mariscal Sucre",
+      "category": "Cafetería",
+      "group": "comida",
+      "lat": -0.12396,
+      "lng": -78.36096,
+      "approx": true,
+      "address": "Aeropuerto de Quito, zona de preembarque (Tababela)",
+      "opened": "2026-04-29",
+      "source": "https://www.eluniverso.com/noticias/ecuador/starbucks-abre-su-octava-cafeteria-en-un-punto-estrategico-de-conectividad-de-quito-nota/"
+    },
+    {
+      "id": "cur_boker_tov_jardin",
+      "name": "Boker Tov Mall El Jardín",
+      "category": "Cafetería",
+      "group": "comida",
+      "lat": -0.18918,
+      "lng": -78.48772,
+      "address": "Mall El Jardín, Av. Río Amazonas y Av. de la República",
+      "opened": "2026-04",
+      "source": "https://laprensa.com.ec/mujeres-que-inspiran-es-el-mensaje-que-dejo-la-inauguracion-de-la-cuarta-cafeteria-de-boker-tov-en-quito/"
+    },
+    {
+      "id": "cur_parqueadero_magdalena",
+      "name": "Parqueadero La Magdalena",
+      "category": "Parqueadero municipal",
+      "group": "transporte",
+      "lat": -0.23793,
+      "lng": -78.52536,
+      "approx": true,
+      "address": "Av. Rodrigo de Chávez y Galte, junto al Metro La Magdalena",
+      "opened": "2026-11-23",
+      "source": "https://quitoinforma.quito.gob.ec/2026/11/18/municipio-de-quito-habilita-64-plazas-de-parqueo-tarifado-en-la-magdalena/"
+    },
+    {
+      "id": "cur_parque_el_tingo",
+      "name": "Parque Metropolitano El Tingo",
+      "category": "Parque (renovado)",
+      "group": "naturaleza",
+      "lat": -0.2875,
+      "lng": -78.4410,
+      "approx": true,
+      "address": "El Tingo, Alangasí (Valle de Los Chillos)",
+      "aliases": ["Parque El Tingo"],
+      "opened": "2026-02-23",
+      "source": "https://epmmop.quito.gob.ec/mas-de-20-anos-de-abandono-llegaron-a-su-fin-municipio-de-quito-abre-las-puertas-del-renovado-parque-metropolitano-el-tingo/"
+    },
+    {
+      "id": "cur_aeropuerto_uio",
+      "name": "Aeropuerto Internacional Mariscal Sucre",
+      "category": "Aeropuerto",
+      "group": "transporte",
+      "lat": -0.12396,
+      "lng": -78.36096,
+      "address": "Tababela",
+      "aliases": ["Aeropuerto de Quito", "Tababela"],
+      "source": "https://www.aeropuertoquito.aero/"
+    }
+  ]
+}

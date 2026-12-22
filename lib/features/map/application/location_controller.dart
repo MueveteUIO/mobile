@@ -1,0 +1,420 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'location_filter.dart';
+
+/// Permission / service status as the UI needs it.
+enum LocationStatus {
+  /// Not checked yet.
+  unknown,
+
+  /// Never asked, or denied once (we can ask again).
+  denied,
+
+  /// Denied permanently: only the OS settings can fix it.
+  deniedForever,
+
+  /// GPS / location service switched off.
+  serviceDisabled,
+
+  /// Allowed.
+  granted,
+}
+
+/// One GPS reading with the extras the blue dot needs.
+@immutable
+class LocationFix {
+  const LocationFix(
+    this.position, {
+    this.accuracy,
+    this.heading,
+    this.speed,
+    this.time,
+  });
+
+  final LatLng position;
+
+  /// Horizontal accuracy radius (m).
+  final double? accuracy;
+
+  /// Course over ground (degrees from north), only meaningful when moving.
+  final double? heading;
+
+  /// Speed (m/s).
+  final double? speed;
+
+  /// When the receiver took the fix (null: now).
+  final DateTime? time;
+}
+
+/// Thin wrapper over geolocator so widget tests can use a fake.
+abstract class LocationService {
+  Future<LocationStatus> status();
+  Future<LocationStatus> request();
+
+  /// A fresh fix. Throws when there is none: on Android also when the
+  /// rider answers "No thanks" to the system location-accuracy dialog.
+  Future<LatLng?> current();
+
+  /// The OS cached fix, instantly (may be stale or null).
+  Future<LatLng?> lastKnown();
+
+  /// Continuous fixes with accuracy and heading. The app opens it once,
+  /// through [LocationController.startTracking]: home map and trip mode
+  /// share it instead of each keeping the GPS awake.
+  Stream<LocationFix> watchFix();
+  Future<void> openAppSettings();
+  Future<void> openLocationSettings();
+}
+
+/// Production implementation (geolocator).
+class GeolocatorLocationService implements LocationService {
+  /// Android only: the rider declined Google's location-accuracy dialog,
+  /// so the fused provider gives nothing. Fall back, like Google Maps, to
+  /// the platform `LocationManager` (the GPS chip itself), which never
+  /// shows that dialog. Remembered for the app's lifetime.
+  bool _legacy = false;
+
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  LocationSettings _settings({Duration? timeLimit, int distanceFilter = 0}) =>
+      _android
+      ? AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: distanceFilter,
+          timeLimit: timeLimit,
+          forceLocationManager: _legacy,
+          // The plugin's default is one fix every 5 s: a bus covers 70 m
+          // in that time and trip mode misses stops. Navigation apps ask
+          // for one per second.
+          intervalDuration: const Duration(seconds: 1),
+        )
+      : LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: distanceFilter,
+          timeLimit: timeLimit,
+        );
+
+  LocationStatus _map(LocationPermission p) => switch (p) {
+    LocationPermission.always ||
+    LocationPermission.whileInUse => LocationStatus.granted,
+    LocationPermission.deniedForever => LocationStatus.deniedForever,
+    _ => LocationStatus.denied,
+  };
+
+  @override
+  Future<LocationStatus> status() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        return LocationStatus.serviceDisabled;
+      }
+      return _map(await Geolocator.checkPermission());
+    } catch (_) {
+      return LocationStatus.denied;
+    }
+  }
+
+  @override
+  Future<LocationStatus> request() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        return LocationStatus.serviceDisabled;
+      }
+      return _map(await Geolocator.requestPermission());
+    } catch (_) {
+      return LocationStatus.denied;
+    }
+  }
+
+  @override
+  Future<LatLng?> current() async {
+    Future<Position> fix() => Geolocator.getCurrentPosition(
+      locationSettings: _settings(timeLimit: const Duration(seconds: 10)),
+    );
+    Position p;
+    try {
+      p = await fix();
+    } catch (_) {
+      if (!_android || _legacy) rethrow;
+      _legacy = true;
+      p = await fix();
+    }
+    return LatLng(p.latitude, p.longitude);
+  }
+
+  @override
+  Future<LatLng?> lastKnown() async {
+    try {
+      final last = await Geolocator.getLastKnownPosition();
+      return last == null ? null : LatLng(last.latitude, last.longitude);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Stream<LocationFix> watchFix() async* {
+    Stream<LocationFix> fixes() =>
+        Geolocator.getPositionStream(
+          locationSettings: _settings(distanceFilter: 3),
+        ).map(
+          (p) => LocationFix(
+            LatLng(p.latitude, p.longitude),
+            accuracy: p.accuracy,
+            heading: p.heading,
+            speed: p.speed,
+            time: p.timestamp,
+          ),
+        );
+    if (!_legacy) {
+      try {
+        await for (final f in fixes()) {
+          yield f;
+        }
+        return;
+      } catch (_) {
+        if (!_android) rethrow;
+        _legacy = true;
+      }
+    }
+    yield* fixes();
+  }
+
+  @override
+  Future<void> openAppSettings() async {
+    try {
+      await Geolocator.openAppSettings();
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> openLocationSettings() async {
+    try {
+      await Geolocator.openLocationSettings();
+    } catch (_) {}
+  }
+}
+
+final locationServiceProvider = Provider<LocationService>(
+  (ref) => GeolocatorLocationService(),
+);
+
+/// Current location state.
+@immutable
+class LocationState {
+  const LocationState({
+    this.status = LocationStatus.unknown,
+    this.position,
+    this.busy = false,
+    this.accuracy,
+    this.heading,
+    this.fixAt,
+  });
+
+  final LocationStatus status;
+  final LatLng? position;
+  final bool busy;
+
+  /// Accuracy radius of [position] (m), when known.
+  final double? accuracy;
+
+  /// GPS course (degrees) while moving; null when standing still.
+  final double? heading;
+
+  /// When [position] last came from a live fix (null: cached / one-shot).
+  final DateTime? fixAt;
+
+  bool get granted => status == LocationStatus.granted;
+
+  /// A live position older than this is drawn grey: the rider may have
+  /// moved (tunnel, GPS lost) and the dot must not pretend otherwise.
+  static const staleAfter = Duration(seconds: 30);
+
+  bool staleAt(DateTime now) =>
+      fixAt != null && now.difference(fixAt!) > staleAfter;
+
+  LocationState copyWith({
+    LocationStatus? status,
+    LatLng? position,
+    bool? busy,
+    double? accuracy,
+    double? heading,
+    DateTime? fixAt,
+  }) => LocationState(
+    status: status ?? this.status,
+    position: position ?? this.position,
+    busy: busy ?? this.busy,
+    accuracy: accuracy ?? this.accuracy,
+    heading: heading ?? this.heading,
+    fixAt: fixAt ?? this.fixAt,
+  );
+}
+
+/// Location permission requested **in context** (never at startup): the UI
+/// shows a rationale first and then calls [requestAndLocate].
+class LocationController extends Notifier<LocationState> {
+  LocationService get _service => ref.read(locationServiceProvider);
+
+  @override
+  LocationState build() {
+    // Silent check (does not prompt) so the button can show its state.
+    Future.microtask(refreshStatus);
+    ref.onDispose(_cancel);
+    return const LocationState();
+  }
+
+  Future<LocationStatus> refreshStatus() async {
+    final s = await _service.status();
+    if (!ref.mounted) return s;
+    state = state.copyWith(status: s);
+    return s;
+  }
+
+  /// A one-shot fix is on its way. Every location request can pop the
+  /// system location-accuracy dialog on Android, so nothing else asks
+  /// meanwhile: the live stream waits for it (two requests at once stack
+  /// two dialogs).
+  bool _locating = false;
+
+  /// Locates the user if permission is already granted.
+  Future<LatLng?> locate() async {
+    // A second tap while a fix is on its way must not start another one.
+    if (_locating) return state.position;
+    _locating = true;
+    var failed = false;
+    try {
+      final s = await refreshStatus();
+      if (s != LocationStatus.granted || !ref.mounted) return null;
+      state = state.copyWith(busy: true);
+      // The cached fix answers at once, like Google Maps; the fresh one
+      // refines it a moment later.
+      if (state.position == null) {
+        final last = await _service.lastKnown();
+        if (!ref.mounted) return last;
+        if (last != null) state = state.copyWith(position: last);
+      }
+      LatLng? p;
+      try {
+        p = await _service.current();
+      } catch (_) {
+        failed = true;
+      }
+      if (!ref.mounted) return p;
+      state = LocationState(
+        status: s,
+        position: p ?? state.position,
+        accuracy: state.accuracy,
+        heading: state.heading,
+        fixAt: state.fixAt,
+      );
+      return state.position;
+    } finally {
+      _locating = false;
+      if (ref.mounted) {
+        // "No thanks" (or no fix at all): a stream now would only pop the
+        // dialog again. A tap on the location button retries.
+        if (failed) _stalled = true;
+        if (_holders.isNotEmpty) _begin();
+      }
+    }
+  }
+
+  StreamSubscription<LocationFix>? _tracking;
+  final LocationFilter _filter = LocationFilter();
+
+  /// Screens currently using the live stream (home map, trip mode).
+  final Set<Object> _holders = {};
+  static final Object _defaultHolder = Object();
+
+  /// Whether continuous tracking is on.
+  bool get tracking => _tracking != null;
+
+  /// The tracking stream failed (on Android, "No thanks" on the system
+  /// location-accuracy dialog). Automatic restarts stop here so the dialog
+  /// does not come back on its own; a tap on the location button retries.
+  bool _stalled = false;
+
+  /// Streams filtered GPS fixes into [state] while at least one [holder]
+  /// (a screen) wants them. Needs the permission already granted; a no-op
+  /// otherwise. [userInitiated] is a deliberate tap and clears a previous
+  /// failure.
+  void startTracking({Object? holder, bool userInitiated = false}) {
+    _holders.add(holder ?? _defaultHolder);
+    if (userInitiated) _stalled = false;
+    _begin();
+  }
+
+  void _begin() {
+    if (_tracking != null || !state.granted || _stalled || _locating) return;
+    _tracking = _service.watchFix().listen(
+      _onFix,
+      onError: (Object _) {
+        _stalled = true;
+        _cancel();
+      },
+    );
+  }
+
+  void _onFix(LocationFix f) {
+    if (!ref.mounted) return;
+    final moving = (f.speed ?? 0) > 0.8;
+    final h = f.heading;
+    final course = moving && h != null && h >= 0 ? h : null;
+    final p = _filter.add(
+      f.position,
+      accuracy: f.accuracy,
+      speed: f.speed,
+      heading: course,
+      at: f.time ?? DateTime.now(),
+    );
+    // Rejected (a wild jump): keep the dot where it was, but alive.
+    if (p == null) {
+      state = state.copyWith(busy: false, fixAt: DateTime.now());
+      return;
+    }
+    state = LocationState(
+      status: state.status,
+      position: p,
+      accuracy: f.accuracy,
+      heading: course,
+      fixAt: DateTime.now(),
+    );
+  }
+
+  /// Releases [holder]'s claim; the GPS stops when nobody needs it.
+  void stopTracking({Object? holder}) {
+    _holders.remove(holder ?? _defaultHolder);
+    if (_holders.isEmpty) _cancel();
+  }
+
+  void _cancel() {
+    _tracking?.cancel();
+    _tracking = null;
+    _filter.reset();
+  }
+
+  /// Asks the OS permission (after the in-app rationale) and locates.
+  Future<LocationStatus> requestAndLocate() async {
+    final s = await _service.request();
+    if (!ref.mounted) return s;
+    state = state.copyWith(status: s);
+    if (s == LocationStatus.granted) await locate();
+    return s;
+  }
+
+  Future<void> openSettings() async {
+    if (state.status == LocationStatus.serviceDisabled) {
+      await _service.openLocationSettings();
+    } else {
+      await _service.openAppSettings();
+    }
+  }
+}
+
+final locationControllerProvider =
+    NotifierProvider<LocationController, LocationState>(LocationController.new);

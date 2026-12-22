@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/widgets.dart';
+import '../../map/presentation/home_map_screen.dart';
+import '../../routing/application/route_query.dart';
+import '../../routing/presentation/widgets/route_card.dart';
+import '../application/recurring_trips.dart';
+import '../application/saved_places.dart';
+
+/// S9 · Planner: saved places + recurring trips with suggested departure.
+class PlannerScreen extends ConsumerWidget {
+  const PlannerScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final places = ref.watch(savedPlacesProvider);
+    final trips = ref.watch(recurringTripsProvider);
+    final tt = Theme.of(context).textTheme;
+    final missing = [
+      for (final k in const [
+        SavedPlaceKind.home,
+        SavedPlaceKind.uni,
+        SavedPlaceKind.work,
+      ])
+        if (!places.any((p) => p.kind == k)) k,
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Planificar')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.go('/planner/trip/new'),
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo viaje'),
+      ),
+      body: ReadableWidth(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 96),
+          children: [
+            const SectionHeader('Mis lugares'),
+            for (final p in places)
+              ListTile(
+                leading: CircleAvatar(child: Icon(p.kind.icon)),
+                title: Text(p.label),
+                subtitle: Text(
+                  p.place.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => context.push(prepareGoToPlace(ref, p.asPlace)),
+                onLongPress: () => confirmDelete(
+                  context,
+                  title: '¿Eliminar «${p.label}»?',
+                  message: 'Se quitará de tus lugares guardados.',
+                  toast: 'Lugar eliminado',
+                  onDelete: () =>
+                      ref.read(savedPlacesProvider.notifier).remove(p.id),
+                ),
+                trailing: IconButton(
+                  tooltip: 'Editar ${p.label}',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => context.go('/planner/place/${p.id}'),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.gutter,
+              ),
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final k in missing)
+                    ActionChip(
+                      avatar: Icon(k.icon),
+                      label: Text(k.addLabel),
+                      onPressed: () =>
+                          context.go('/planner/place/new?kind=${k.name}'),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add),
+                    label: const Text('Otro lugar'),
+                    onPressed: () =>
+                        context.go('/planner/place/new?kind=other'),
+                  ),
+                ],
+              ),
+            ),
+            const SectionHeader('Viajes frecuentes'),
+            if (trips.isEmpty)
+              const EmptyState(
+                icon: Icons.event_repeat,
+                message:
+                    'Guarda los viajes que haces seguido y te diremos a qué '
+                    'hora salir para llegar a tiempo.',
+              )
+            else
+              for (final t in trips) _TripCard(trip: t),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.gutter),
+              child: NumText(
+                'La hora sugerida incluye un margen de 10 min en hora pico '
+                '(06:30–08:30 y 17:00–19:30) y 5 min el resto del día.',
+                style: tt.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TripCard extends ConsumerWidget {
+  const _TripCard({required this.trip});
+
+  final RecurringTrip trip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final suggestion = ref.watch(departureSuggestionProvider(trip));
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final s = suggestion.value;
+    return Card(
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.gutter,
+        vertical: AppSpacing.xs,
+      ),
+      child: InkWell(
+        borderRadius: AppRadii.card,
+        onTap: () => context.go('/planner/trip/${trip.id}'),
+        onLongPress: () => confirmDelete(
+          context,
+          title: '¿Eliminar este viaje?',
+          message:
+              '${trip.from.name} → ${trip.to.name} dejará de aparecer en tus '
+              'viajes frecuentes.',
+          toast: 'Viaje eliminado',
+          onDelete: () =>
+              ref.read(recurringTripsProvider.notifier).remove(trip.id),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${trip.from.name} → ${trip.to.name}',
+                style: tt.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              NumText(
+                '${trip.daysLabel} · Llegar ${Fmt.timeOfDay(trip.arriveBy)}',
+                style: tt.bodyMedium!.copyWith(
+                  fontFeatures: AppTypography.tabular,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              suggestion.when(
+                loading: () =>
+                    Text('Calculando a qué hora salir…', style: tt.bodyMedium),
+                error: (_, _) => Text(
+                  'No pudimos calcular la ruta de este viaje.',
+                  style: tt.bodyMedium!.copyWith(color: cs.error),
+                ),
+                data: (s) => s == null
+                    ? Text(
+                        'Sin ruta disponible para este viaje.',
+                        style: tt.bodyMedium,
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          NumText(
+                            departureLabel(
+                              s.leaveAt,
+                              ref.watch(clockProvider)(),
+                            ),
+                            style: tt.titleLarge!.copyWith(
+                              color: cs.primary,
+                              fontFeatures: AppTypography.tabular,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          ItineraryBadges(itinerary: s.itinerary),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: s == null
+                        ? null
+                        : () => context.push(
+                            RouteQuery(
+                              origin: trip.from,
+                              destination: trip.to,
+                              departAt: s.leaveAt,
+                              sort: trip.criterion,
+                            ).location(),
+                          ),
+                    child: const Text('Ver ruta'),
+                  ),
+                  MergeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Aviso', style: tt.bodyLarge),
+                        Switch.adaptive(
+                          value: trip.notify,
+                          onChanged: (v) {
+                            ref
+                                .read(recurringTripsProvider.notifier)
+                                .upsert(trip.copyWith(notify: v));
+                            if (v) {
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Guardado. Las notificaciones llegarán en una '
+                                      'próxima versión; revisa aquí la hora de salida.',
+                                    ),
+                                  ),
+                                );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
