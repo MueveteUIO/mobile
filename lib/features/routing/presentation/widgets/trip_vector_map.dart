@@ -5,9 +5,20 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../../core/geo/geo.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/mode_ui.dart';
 import '../../../map/vector/map_style.dart';
 import '../../../map/vector/vector_map.dart';
 import '../../domain/routing.dart';
+
+/// The color of the mode, the same as its badge: the dataset's own colors
+/// clash with each other and with the alerts.
+String _legColor(Leg leg, Brightness b) => cssHex(
+  TransitModeStyle.of(
+    leg.type == LegType.walk ? 'walk' : leg.line!.mode.styleKey,
+    brightness: b,
+  ).color.toARGB32(),
+);
 
 /// What trip mode draws, split by the rider's position: legs already done
 /// and the traveled part of the current leg in grey, the rest in each
@@ -20,15 +31,14 @@ tripGeometry(
   required int? legIndex,
   required LatLng at,
   double? along,
+  Brightness brightness = Brightness.light,
 }) {
   final done = <Map<String, Object>>[];
   final ahead = <Map<String, Object>>[];
   double? bearing;
   void add(List<Map<String, Object>> to, Leg leg, List<LatLng> path) {
     final f = Geo.line(path, {
-      'color': leg.type == LegType.walk
-          ? '#5F6368'
-          : cssHex(leg.line!.colorValue),
+      'color': _legColor(leg, brightness),
       'walk': leg.type == LegType.walk,
     });
     if (f != null) to.add(f);
@@ -135,7 +145,8 @@ class _TripVectorMapState extends State<TripVectorMap> {
   Future<void> _onStyle() async {
     final map = _map;
     if (map == null || !mounted) return;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final brightness = Theme.of(context).brightness;
+    final dark = brightness == Brightness.dark;
     await addBuildings(map, dark: dark, belowLayerId: firstLabelLayer);
     final it = widget.itinerary;
     await map.addGeoJsonSource('trip-done', Geo.collection(const []));
@@ -195,8 +206,8 @@ class _TripVectorMapState extends State<TripVectorMap> {
       Geo.collection([
         for (final l in it.legs)
           if (l.type == LegType.ride) ...[
-            Geo.point(l.from.position, {'color': cssHex(l.line!.colorValue)}),
-            Geo.point(l.to.position, {'color': cssHex(l.line!.colorValue)}),
+            Geo.point(l.from.position, {'color': _legColor(l, brightness)}),
+            Geo.point(l.to.position, {'color': _legColor(l, brightness)}),
           ],
         if (it.legs.isNotEmpty)
           Geo.point(it.legs.last.to.position, {'color': '#B3141B'}),
@@ -231,6 +242,7 @@ class _TripVectorMapState extends State<TripVectorMap> {
       legIndex: widget.legIndex,
       at: at,
       along: widget.along?.call(),
+      brightness: Theme.of(context).brightness,
     );
     if (g.bearing != null) _lastBearing = g.bearing!;
     try {
@@ -344,7 +356,9 @@ class _TripVectorMapState extends State<TripVectorMap> {
           child: FloatingActionButton.small(
             heroTag: null,
             tooltip: _follow ? 'Ver todo el viaje' : 'Seguir el bus en 3D',
-            backgroundColor: cs.surface,
+            backgroundColor: dark
+                ? cs.surfaceContainerHigh
+                : cs.surfaceContainerLowest,
             foregroundColor: _follow ? cs.onSurfaceVariant : cs.primary,
             onPressed: () => _setFollow(!_follow),
             child: Icon(_follow ? Icons.route_outlined : Icons.navigation),

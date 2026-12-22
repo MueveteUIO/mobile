@@ -455,7 +455,7 @@ class _TripState extends ConsumerState<_Trip> {
                   ),
                   if (next != null) ...[
                     const SizedBox(height: AppSpacing.sm),
-                    Text('Siguiente: $next', style: tt.bodyLarge),
+                    NumText('Siguiente: $next', style: tt.bodyLarge),
                   ],
                 ],
               ),
