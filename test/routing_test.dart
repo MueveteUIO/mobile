@@ -195,12 +195,13 @@ void main() {
     test('peak hours use the peak headway for the wait', () {
       final peak = plan(at: monday(7, 30));
       final metro = peak.firstWhere((i) => i.modes.first == TransitMode.metro);
-      expect(metro.rides.first.wait, const Duration(minutes: 2)); // 4 min / 2
+      // Half of 4 min, plus 1 % for the Metro's small irregularity.
+      expect(metro.rides.first.wait, const Duration(seconds: 121));
       final off = plan(at: monday(11));
       final metroOff = off.firstWhere(
         (i) => i.modes.first == TransitMode.metro,
       );
-      expect(metroOff.rides.first.wait, const Duration(minutes: 4)); // 8 / 2
+      expect(metroOff.rides.first.wait, const Duration(seconds: 242)); // of 8
     });
   });
 

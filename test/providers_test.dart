@@ -1,14 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movilidad_uio/data/providers.dart';
+import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
 import 'package:movilidad_uio/features/routing/domain/routing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/fixtures.dart';
 
 void main() {
   test('providers wire repository → graph → planner → itineraries', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
       overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
         transitRepositoryProvider.overrideWithValue(
           StaticTransitRepository(miniNetwork()),
         ),

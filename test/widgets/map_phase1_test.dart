@@ -142,7 +142,7 @@ void main() {
       await tester.tap(find.byType(FilledButton).last);
       await _frames(tester, 3);
     }
-    expect(find.textContaining('Paso ${ride + 1} de'), findsOneWidget);
+    expect(tripStep(tester), startsWith('Paso ${ride + 1} de '));
 
     // A fix on the route 80 m past the next stop, never within 60 m of it:
     // the bus went by between two fixes, and the stop still counts.
@@ -162,7 +162,7 @@ void main() {
     expect(GeoUtils.haversine(p, step.target.position), greaterThan(60));
     fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
     await _frames(tester, 3);
-    expect(find.textContaining('Paso ${ride + 2} de'), findsOneWidget);
+    expect(tripStep(tester), startsWith('Paso ${ride + 2} de '));
     await tearDownApp(tester);
   });
 
@@ -182,7 +182,7 @@ void main() {
       ),
     );
     await pushTo(tester, c, routesLocation('/0/trip'));
-    expect(find.textContaining('Paso 1 de'), findsOneWidget);
+    expect(tripStep(tester), startsWith('Paso 1 de '));
     final q = RouteQuery.fromParams(
       Uri.parse(routesLocation()).queryParameters,
     )!;
@@ -218,7 +218,7 @@ void main() {
     expect(found, isTrue, reason: 'fixture needs stops 200 m apart');
     fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
     await _frames(tester, 3);
-    expect(find.textContaining('Paso ${r + 1} de'), findsOneWidget);
+    expect(tripStep(tester), startsWith('Paso ${r + 1} de '));
     await tearDownApp(tester);
   });
 

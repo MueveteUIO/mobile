@@ -17,6 +17,9 @@ import '../../map/vector/vector_map.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
+import '../../tracking/domain/trip_tracker.dart';
+import '../application/learning.dart';
+import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/trip_progress.dart';
 import '../domain/routing.dart';
@@ -45,7 +48,7 @@ class TripModeScreen extends StatelessWidget {
   Widget build(BuildContext context) => ItineraryLoader(
     query: query,
     index: index,
-    builder: (context, q, it) => _Trip(itinerary: it),
+    builder: (context, q, it) => _Trip(query: q, itinerary: it),
   );
 }
 
@@ -58,8 +61,9 @@ String tripRouteKey(Itinerary it) => [
 ].join('|');
 
 class _Trip extends ConsumerStatefulWidget {
-  const _Trip({required this.itinerary});
+  const _Trip({required this.query, required this.itinerary});
 
+  final RouteQuery query;
   final Itinerary itinerary;
 
   @override
@@ -73,6 +77,11 @@ class _TripState extends ConsumerState<_Trip> {
 
   /// [_gps] snapped onto the current leg's path, when close to it.
   final ValueNotifier<LatLng?> _snapped = ValueNotifier(null);
+  late TripTracker _tracker = TripTracker(widget.itinerary);
+  late final Learning _learning;
+
+  /// Latest answer of [_tracker]; null without GPS or before the trip.
+  TripUpdate? _live;
   late final Listenable _moved = Listenable.merge([_gps, _snapped]);
   int _step = 0;
   bool _simulate = false;
@@ -83,14 +92,15 @@ class _TripState extends ConsumerState<_Trip> {
   /// Distance along its leg's path of each ride step's stop (cached).
   final Map<int, double> _alongTarget = {};
 
-  /// A fix this close to the route is drawn on it (GPS in Quito's
-  /// streets is off by 5–30 m).
-  static const _snapRadius = 35.0;
-
   @override
   void initState() {
     super.initState();
     _location = ref.read(locationControllerProvider.notifier);
+    _learning = ref.read(learningProvider);
+    // Starting a trip is the choice that says what this rider values.
+    ref
+        .read(routeOptionsProvider(widget.query.base))
+        .whenData((shown) => _learning.tripChosen(widget.itinerary, shown));
     if (ref.read(locationControllerProvider).granted) {
       _tracking = true;
       _location.startTracking(holder: this);
@@ -118,6 +128,8 @@ class _TripState extends ConsumerState<_Trip> {
     } else {
       _step = 0;
       _alongTarget.clear();
+      _tracker = TripTracker(widget.itinerary);
+      _live = null;
       _sim?.cancel();
       _sim = null;
       _simulate = false;
@@ -127,6 +139,8 @@ class _TripState extends ConsumerState<_Trip> {
   @override
   void dispose() {
     _sim?.cancel();
+    _tracker.finish();
+    _learning.ridesFinished(widget.itinerary, _tracker.takeObservations());
     if (_tracking) _location.stopTracking(holder: this);
     _gps.dispose();
     _snapped.dispose();
@@ -138,6 +152,13 @@ class _TripState extends ConsumerState<_Trip> {
 
   void _onGps(LatLng p) {
     _gps.value = p;
+    final fix = ref.read(locationControllerProvider);
+    final live = _tracker.add(
+      p,
+      accuracy: fix.accuracy,
+      at: fix.fixAt ?? DateTime.now(),
+    );
+    setState(() => _live = live);
     if (_done) {
       _snapped.value = null;
       return;
@@ -153,14 +174,7 @@ class _TripState extends ConsumerState<_Trip> {
       _snapped.value = null;
       return;
     }
-    final step = _plan.steps[_step];
-    final snap = GeoUtils.snapToPolyline(
-      p,
-      widget.itinerary.legs[step.legIndex].path,
-    );
-    _snapped.value = snap != null && snap.distance <= _snapRadius
-        ? snap.point
-        : null;
+    _snapped.value = live != null && live.onRoute ? live.point : null;
   }
 
   /// Whether the rider at [p] has already reached the current step.
@@ -179,9 +193,10 @@ class _TripState extends ConsumerState<_Trip> {
             : null,
     };
     if (leg == null) return false;
+    // The tracker knows which pass of a looping route this is.
+    final live = _live;
+    if (live == null || !live.onRoute || live.legIndex != leg) return false;
     final path = widget.itinerary.legs[leg].path;
-    final snap = GeoUtils.snapToPolyline(p, path);
-    if (snap == null || snap.distance >= 60) return false;
     final target = _alongTarget[_step] ??=
         GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
     // On the bus a stop counts once the rider is beyond it along the
@@ -189,8 +204,8 @@ class _TripState extends ConsumerState<_Trip> {
     // takes 100 m past the stop, so walking by it on the same avenue is
     // not mistaken for riding.
     return step.kind == TripStepKind.ride
-        ? snap.along >= target - 20
-        : snap.along >= target + 100;
+        ? live.alongLeg >= target - 20
+        : live.alongLeg >= target + 100;
   }
 
   void _advance() {
@@ -233,6 +248,34 @@ class _TripState extends ConsumerState<_Trip> {
       _sim = Timer.periodic(const Duration(seconds: 4), (_) => _advance());
     }
     if (mounted) setState(() => _simulate = on);
+  }
+
+  String _arrivalText() {
+    if (_done) return 'Llegaste';
+    final live = _live;
+    final at =
+        live?.arrival ??
+        widget.itinerary.departAt.add(widget.itinerary.duration);
+    return live == null
+        ? 'Llegas ~${Fmt.time(at)}'
+        : 'Llegas ${Fmt.time(at)} · '
+              '${Fmt.duration(at.difference(DateTime.now()))}';
+  }
+
+  /// A new search from here to the same place.
+  void _replan() {
+    final here = _gps.value;
+    if (here == null) return;
+    context.pushReplacement(
+      RouteQuery(
+        origin: Place(
+          name: 'Mi ubicación',
+          position: here,
+          kind: PlaceKind.mapPoint,
+        ),
+        destination: widget.query.destination,
+      ).location(),
+    );
   }
 
   LatLng get _position =>
@@ -390,14 +433,17 @@ class _TripState extends ConsumerState<_Trip> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Paso ${(_step + 1).clamp(1, _plan.length)} de ${_plan.length}',
-                    style: tt.labelLarge,
-                  ),
+                  NumText(_arrivalText(), style: tt.titleLarge),
                   const SizedBox(height: AppSpacing.xs),
-                  LinearProgressIndicator(
-                    value: _plan.length == 0 ? 1 : _step / _plan.length,
-                    semanticsLabel: 'Progreso del viaje',
+                  Semantics(
+                    label: 'Progreso del viaje',
+                    value:
+                        'Paso ${(_step + 1).clamp(1, _plan.length)} '
+                        'de ${_plan.length}',
+                    excludeSemantics: true,
+                    child: LinearProgressIndicator(
+                      value: _plan.length == 0 ? 1 : _step / _plan.length,
+                    ),
                   ),
                   if (next != null) ...[
                     const SizedBox(height: AppSpacing.sm),
@@ -406,6 +452,15 @@ class _TripState extends ConsumerState<_Trip> {
                 ],
               ),
             ),
+            if (_live case final live? when !live.onRoute && !_done)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.gutter),
+                child: FilledButton.tonalIcon(
+                  onPressed: _replan,
+                  icon: const Icon(Icons.alt_route),
+                  label: const Text('Te saliste de la ruta. Buscar otra'),
+                ),
+              ),
             if (!_done) ...[
               const SectionHeader('¿Cómo va tu bus?'),
               SingleChildScrollView(
@@ -444,15 +499,14 @@ class _TripState extends ConsumerState<_Trip> {
                   ),
                 ),
             ],
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: Text(
-                !_tracking
-                    ? 'Sin GPS: avanza los pasos con el botón. Mantén la pantalla encendida durante el viaje.'
-                    : 'Con GPS: avanzamos solos cuando llegas a cada parada.',
-                style: tt.bodySmall,
+            if (!_tracking)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.gutter),
+                child: Text(
+                  'Sin GPS: avanza con el botón.',
+                  style: tt.bodySmall,
+                ),
               ),
-            ),
           ],
           bottomBar: Row(
             children: [

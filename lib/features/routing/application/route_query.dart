@@ -72,10 +72,12 @@ extension RouteCriterionUi on RouteCriterion {
     RouteCriterion.fewestTransfers => 'fewest',
   };
 
-  static RouteCriterion fromParam(String? s) => switch (s) {
+  /// Null: the rider's own order.
+  static RouteCriterion? fromParam(String? s) => switch (s) {
+    'fastest' => RouteCriterion.fastest,
     'cheapest' => RouteCriterion.cheapest,
     'fewest' => RouteCriterion.fewestTransfers,
-    _ => RouteCriterion.fastest,
+    _ => null,
   };
 }
 
@@ -87,13 +89,15 @@ class RouteQuery {
     required this.origin,
     required this.destination,
     this.departAt,
-    this.sort = RouteCriterion.fastest,
+    this.sort,
   });
 
   final Place origin;
   final Place destination;
   final DateTime? departAt;
-  final RouteCriterion sort;
+
+  /// Null sorts by what this rider usually picks (`RiderChoice`).
+  final RouteCriterion? sort;
 
   static String _ll(LatLng p) =>
       '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
@@ -115,7 +119,7 @@ class RouteQuery {
     'to': _ll(destination.position),
     'toName': destination.name,
     if (departAt != null) 'at': '${departAt!.millisecondsSinceEpoch}',
-    'sort': sort.param,
+    'sort': ?sort?.param,
   };
 
   /// Parses query parameters; null when coordinates are missing / invalid.
@@ -140,15 +144,22 @@ class RouteQuery {
     );
   }
 
-  RouteQuery copyWith({RouteCriterion? sort, DateTime? departAt}) => RouteQuery(
+  RouteQuery withSort(RouteCriterion? sort) => RouteQuery(
     origin: origin,
     destination: destination,
-    departAt: departAt ?? this.departAt,
-    sort: sort ?? this.sort,
+    departAt: departAt,
+    sort: sort,
   );
 
-  /// Same trip, default sort (cache key for [routeOptionsProvider]).
-  RouteQuery get base => copyWith(sort: RouteCriterion.fastest);
+  RouteQuery leavingAt(DateTime at) => RouteQuery(
+    origin: origin,
+    destination: destination,
+    departAt: at,
+    sort: sort,
+  );
+
+  /// Same trip, no sort (cache key for [routeOptionsProvider]).
+  RouteQuery get base => withSort(null);
 
   RouteQuery swapped() => RouteQuery(
     origin: destination,

@@ -243,3 +243,13 @@ final RoadNetwork testRoads = RoadNetwork(
     ),
   ],
 );
+
+/// "Paso 2 de 9": trip mode's position, as TalkBack reads the progress bar.
+String? tripStep(WidgetTester tester) => tester
+    .widget<Semantics>(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Progreso del viaje',
+      ),
+    )
+    .properties
+    .value;

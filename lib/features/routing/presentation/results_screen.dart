@@ -6,6 +6,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../profile/application/settings_controller.dart';
+import '../application/learning.dart';
 import '../application/route_query.dart';
 import '../domain/routing.dart';
 import 'search_screen.dart';
@@ -22,7 +23,8 @@ class ResultsScreen extends ConsumerStatefulWidget {
 }
 
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
-  late RouteCriterion _sort = widget.query?.sort ?? RouteCriterion.fastest;
+  /// Null: ordered for this rider. A chip overrides it until tapped again.
+  late RouteCriterion? _sort = widget.query?.sort;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +82,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             tooltip: 'Intercambiar origen y destino',
             icon: const Icon(Icons.swap_vert),
             onPressed: () => context.pushReplacement(
-              query.swapped().copyWith(sort: _sort).location(),
+              query.swapped().withSort(_sort).location(),
             ),
           ),
         ],
@@ -114,7 +116,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                       ChoiceChip(
                         label: Text(c.uiLabel),
                         selected: _sort == c,
-                        onSelected: (_) => setState(() => _sort = c),
+                        onSelected: (on) =>
+                            setState(() => _sort = on ? c : null),
                       ),
                   ],
                 ),
@@ -127,10 +130,10 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.gutter,
                 ),
-                child: Text(
-                  'Ordenado por ${_sort.uiLabel.toLowerCase()}',
-                  style: tt.bodySmall,
-                ),
+                child: Text(switch (_sort) {
+                  null => 'Ordenado para ti',
+                  final c => 'Ordenado por ${c.uiLabel.toLowerCase()}',
+                }, style: tt.bodySmall),
               ),
             ),
             ...options.when(
@@ -157,9 +160,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             'El servicio vuelve hacia las $hhmm.',
                         actionLabel: 'Ver rutas para las $hhmm',
                         onAction: () => context.pushReplacement(
-                          query
-                              .copyWith(sort: _sort, departAt: resume)
-                              .location(),
+                          query.withSort(_sort).leavingAt(resume).location(),
                         ),
                       ),
                     ];
@@ -174,7 +175,10 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     ),
                   ];
                 }
-                final sorted = sortedBy(list, _sort);
+                final sorted = switch (_sort) {
+                  null => ref.read(learningProvider).choice.rank(list),
+                  final c => sortedBy(list, c),
+                };
                 final win = winners(list);
                 return [
                   AnimatedSwitcher(
@@ -205,7 +209,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             ),
                             onTap: () => context.push(
                               query
-                                  .copyWith(sort: _sort)
+                                  .withSort(_sort)
                                   .location('/${list.indexOf(sorted[i])}'),
                             ),
                           ),

@@ -6,6 +6,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
+import '../../routing/application/learning.dart';
 import '../application/settings_controller.dart';
 
 const String kAppVersion = '0.1.0';
@@ -40,6 +41,7 @@ class ProfileScreen extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     await ref.read(settingsProvider.notifier).clearLocalData();
     ref
+      ..invalidate(learningProvider)
       ..invalidate(savedPlacesProvider)
       ..invalidate(recentPlacesProvider)
       ..invalidate(favoriteLinesProvider)
