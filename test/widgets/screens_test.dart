@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
-import 'package:muevete_uio/data/models/models.dart';
-import 'package:muevete_uio/data/repositories/transit_repository.dart';
+import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/application/map_layers.dart';
 import 'package:muevete_uio/features/map/traffic/traffic_layer.dart';
@@ -189,6 +189,15 @@ void main() {
       await tester.enterText(fields.last, 'zzzxq');
       await settle(tester, 5);
       expect(find.textContaining('No encontramos'), findsOneWidget);
+      // The name of a bus leads to its line.
+      final line = c.read(transitNetworkProvider).requireValue.lines.first;
+      await tester.enterText(fields.last, line.shortName);
+      await settle(tester, 5);
+      final bus = find.widgetWithText(ListTile, line.shortName);
+      expect(bus, findsOneWidget);
+      await tester.tap(bus);
+      await settle(tester, 5);
+      expect(find.byType(LineDetailScreen), findsOneWidget);
       await tearDownApp(tester);
     });
 

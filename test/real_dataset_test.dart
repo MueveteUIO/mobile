@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/data/providers.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 
 /// Integration test: the real Quito dataset must parse and solve the
@@ -54,6 +55,18 @@ void main() {
         reason: 'duplicate badge ${l.badgeLabel} (${l.id})',
       );
     }
+  });
+
+  test('a bus is found by the name painted on it', () {
+    List<String> find(String q) => [
+      for (final l in searchLines(q, network)) l.id,
+    ];
+    expect(find('guadal'), ['bus_guadalajara_pueblo_blanco']);
+    expect(find('ALBORADA'), ['bus_alborada_comite_marin']);
+    expect(find('c4'), hasLength(1));
+    // A neighbourhood on a sign is a place to go, not the name of a bus.
+    expect(find('comité del pueblo'), isEmpty);
+    expect(find('g'), isEmpty);
   });
 
   const recreo = LatLng(-0.2526, -78.5222);

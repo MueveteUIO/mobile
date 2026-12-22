@@ -7,6 +7,7 @@ import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../lines/presentation/lines_screen.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/location_prompt.dart';
 import '../../map/traffic/road_network.dart';
@@ -452,10 +453,16 @@ class _Suggestions extends ConsumerWidget {
       roads: ref.watch(roadNetworkProvider).value,
       near: near,
     );
+    final network = net.value;
+    // Typing the name painted on the bus asks for the bus, not for a place.
+    final lines = network == null
+        ? const <TransitLine>[]
+        : searchLines(q, network);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (net.isLoading) const LinearProgressIndicator(),
+        for (final l in lines) _LineTile(line: l, network: network!),
         if (net.hasError)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
@@ -463,7 +470,7 @@ class _Suggestions extends ConsumerWidget {
               'Sin datos de paradas: buscamos sólo en lugares conocidos y guardados.',
             ),
           ),
-        if (results.isEmpty)
+        if (results.isEmpty && lines.isEmpty)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.gutter),
             child: Text(
@@ -478,6 +485,22 @@ class _Suggestions extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A bus among the places: same shape as [_PlaceTile], so the names line up.
+class _LineTile extends StatelessWidget {
+  const _LineTile({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: ModeIconCircle(style: line.mode.style(context), size: 24),
+    title: Text(line.shortName),
+    subtitle: Text(line.sign ?? lineEnds(line, network)),
+    onTap: () => context.go('/lines/${Uri.encodeComponent(line.id)}'),
+  );
 }
 
 class _PlaceTile extends StatelessWidget {

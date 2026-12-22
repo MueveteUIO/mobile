@@ -50,6 +50,11 @@ void main() {
     expect(Stop.readableName('El Ejido'), 'El Ejido');
     expect(Stop.readableName('De Las Universidades'), 'Las Universidades');
     expect(Stop.readableName('NA', 'Pifo'), 'Parada en Pifo');
+    expect(Stop.readableName('Unknown', 'Jipijapa'), 'Parada en Jipijapa');
+    expect(Stop.readableName('Parada de Bus', 'Pifo'), 'Parada en Pifo');
+    expect(Stop.readableName('Sin Nombre', 'Pifo'), 'Parada en Pifo');
+    expect(Stop.readableName('Amazonas Y Curaray'), 'Amazonas y Curaray');
+    expect(Stop.readableName('Parada La Y 2'), 'Parada La Y 2');
     expect(Stop.readableName('Veintimilla N-S'), 'Veintimilla hacia el sur');
   });
 }

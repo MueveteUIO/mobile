@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/widgets/formatters.dart' show normalizeForSearch;
 import '../../../data/models/models.dart';
 import '../../map/traffic/road_network.dart';
 import 'place_search.dart';
@@ -274,6 +275,23 @@ PlaceIndex _stopIndex(TransitNetwork network) => _stopIndexes[network] ??= () {
     ],
   );
 }();
+
+/// Lines whose rider-facing name starts with [query]: "guadal" finds the
+/// Guadalajara, "c4" the Trole C4.
+List<TransitLine> searchLines(
+  String query,
+  TransitNetwork network, {
+  int limit = 3,
+}) {
+  final q = normalizeForSearch(query).trim();
+  if (q.length < 2) return const [];
+  return [
+    for (final l in network.lines)
+      if (normalizeForSearch(l.code) == q ||
+          (q.length > 2 && normalizeForSearch(l.shortName).startsWith(q)))
+        l,
+  ].take(limit).toList();
+}
 
 /// "Where to?" autocomplete over saved places, landmarks, stops, Quito's
 /// points of interest ([pois]) and street corners ("Amazonas y Colón",
