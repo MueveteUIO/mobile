@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../../data/providers.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../routing/application/learning.dart';
@@ -146,6 +147,17 @@ class ProfileScreen extends ConsumerWidget {
                 style: tt.bodyMedium,
               ),
             ),
+            if (ref.watch(mueveteApiProvider) != null)
+              SwitchListTile.adaptive(
+                value: settings.shareRides,
+                onChanged: ctrl.setShareRides,
+                secondary: const Icon(Icons.volunteer_activism_outlined),
+                title: const Text('Ayudar con mis viajes'),
+                subtitle: const Text(
+                  'Avisa en qué parada pasó tu bus y cuánto tardó. '
+                  'Sin tu nombre ni tu recorrido.',
+                ),
+              ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: cs.error),
               title: Text(

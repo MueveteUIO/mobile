@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../data/api/muevete_api.dart';
 import '../../../data/models/models.dart';
 
 /// How long the network really takes, as the planner sees it.
@@ -94,14 +95,18 @@ class _Ratio {
 /// this time of day): a level with n observations keeps n/(n+k) of its own mean and borrows the
 /// rest from its parent. A new line starts from what its mode does, and one
 /// odd trip does not move the plan.
+///
+/// What everybody measured on that line at that time ([community]) enters
+/// just above the rider's own last level, weighed by how many rides back it.
 class LearnedTimes implements ServiceTimes {
-  LearnedTimes({this.base = const TimetableTimes()});
+  LearnedTimes({this.base = const TimetableTimes(), this.community = const {}});
 
   factory LearnedTimes.fromJson(
     Map<String, Object?> json, {
     ServiceTimes base = const TimetableTimes(),
+    Map<String, LineTime> community = const {},
   }) {
-    final out = LearnedTimes(base: base);
+    final out = LearnedTimes(base: base, community: community);
     for (final e in json.entries) {
       if (e.value case [final num w, final num m]
           when w > 0 && w.isFinite && m.abs() < 6) {
@@ -112,6 +117,9 @@ class LearnedTimes implements ServiceTimes {
   }
 
   final ServiceTimes base;
+
+  /// By "line/time of day".
+  final Map<String, LineTime> community;
   final Map<String, _Ratio> _ratios = {};
 
   /// Observations a level needs to weigh as much as its parent.
@@ -166,10 +174,22 @@ class LearnedTimes implements ServiceTimes {
 
   double _factor(String kind, TransitLine line, DateTime at) {
     var estimate = 0.0;
-    for (final key in _levels(kind, line, at)) {
-      final r = _ratios[key];
-      if (r == null) break;
-      estimate = (r.weight * r.mean + _k * estimate) / (r.weight + _k);
+    void blend(double weight, double mean) =>
+        estimate = (weight * mean + _k * estimate) / (weight + _k);
+    final levels = _levels(kind, line, at);
+    for (final key in levels) {
+      if (key == levels.last) {
+        final all = community['${line.id}/${timeBucket(at)}'];
+        final factor = kind == 'wait' ? all?.waitFactor : all?.rideFactor;
+        if (all != null && factor != null && factor > 0) {
+          // Forty strangers do not outweigh ten rides of your own for ever.
+          blend(
+            math.min(all.rides, 40).toDouble(),
+            kind == 'wait' ? factor - 1 : math.log(factor),
+          );
+        }
+      }
+      if (_ratios[key] case final r?) blend(r.weight, r.mean);
     }
     return kind == 'wait' ? math.max(0.2, 1 + estimate) : math.exp(estimate);
   }

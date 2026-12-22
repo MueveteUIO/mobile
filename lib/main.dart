@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'data/providers.dart';
-import 'features/profile/application/settings_controller.dart';
 import 'firebase_options.dart';
 
 /// App entry point.

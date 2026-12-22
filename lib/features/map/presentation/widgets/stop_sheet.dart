@@ -92,7 +92,7 @@ class StopSheet extends ConsumerWidget {
               ],
             ),
           ),
-          const SectionHeader('Líneas y próximas pasadas (estimadas)'),
+          const SectionHeader('Líneas'),
           if (lines.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
@@ -101,11 +101,11 @@ class StopSheet extends ConsumerWidget {
           for (final l in lines)
             ListTile(
               leading: BadgeSlot(child: ModeBadge.line(l)),
-              title: Text(l.displayName),
+              title: Text(l.shortName),
               subtitle: NumText(
                 l.isOperating(now)
-                    ? 'Pasa cada ~${l.headway.minutesAt(now).round()} min (aprox.)'
-                    : 'Fuera de servicio ahora',
+                    ? 'Cada ~${l.headway.minutesAt(now).round()} min'
+                    : 'Ya no pasa a esta hora',
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
@@ -113,18 +113,12 @@ class StopSheet extends ConsumerWidget {
                 router.go('/lines/${Uri.encodeComponent(l.id)}');
               },
             ),
-          const SectionHeader('Reportes recientes'),
           ...reports.when(
+            // No news takes no room.
             data: (list) => list.isEmpty
-                ? [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSpacing.gutter,
-                      ),
-                      child: NumText('Sin reportes en los últimos 30 minutos.'),
-                    ),
-                  ]
+                ? const []
                 : [
+                    const SectionHeader('Está pasando'),
                     for (final r in list.take(6))
                       ReportTile(
                         report: r,

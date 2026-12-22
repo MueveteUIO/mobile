@@ -12,6 +12,12 @@ const int kHideReportAtVotes = -3;
 
 /// Anonymous real-time rider reports.
 abstract class ReportsRepository {
+  /// Whether this source takes reports of [type].
+  bool accepts(ReportType type);
+
+  /// Whether riders can confirm or deny somebody else's report.
+  bool get canVote;
+
   /// Live list of non-expired reports within [radiusM] meters of [center],
   /// newest first. Emits immediately and on every change / expiry.
   Stream<List<UserReport>> watchNearby(LatLng center, double radiusM);
@@ -91,6 +97,12 @@ class InMemoryReportsRepository implements ReportsRepository {
           GeoUtils.haversine(center, r.position) <= radiusM)
         r,
   ];
+
+  @override
+  bool accepts(ReportType type) => true;
+
+  @override
+  bool get canVote => true;
 
   @override
   Stream<List<UserReport>> watchNearby(LatLng center, double radiusM) {

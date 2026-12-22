@@ -11,6 +11,8 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../../data/providers.dart';
+import '../../live/domain/line_status.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/map_layers.dart';
 import '../../map/vector/vector_map.dart';
@@ -84,6 +86,11 @@ class _TripState extends ConsumerState<_Trip> {
   TripUpdate? _live;
   late final Listenable _moved = Listenable.merge([_gps, _snapped]);
   int _step = 0;
+
+  /// Since when the rider stands at the stop of the current step, and the
+  /// clock that notices it has been too long.
+  DateTime? _waitingSince;
+  Timer? _waitTick;
   bool _simulate = false;
   Timer? _sim;
   late final LocationController _location;
@@ -97,6 +104,7 @@ class _TripState extends ConsumerState<_Trip> {
     super.initState();
     _location = ref.read(locationControllerProvider.notifier);
     _learning = ref.read(learningProvider);
+    _watchWait();
     // Starting a trip is the choice that says what this rider values.
     ref
         .read(routeOptionsProvider(widget.query.base))
@@ -133,12 +141,27 @@ class _TripState extends ConsumerState<_Trip> {
       _sim?.cancel();
       _sim = null;
       _simulate = false;
+      _watchWait();
+    }
+  }
+
+  /// Starts or stops counting the wait, after any change of step.
+  void _watchWait() {
+    final waiting = !_done && _plan.steps[_step].kind == TripStepKind.board;
+    _waitTick?.cancel();
+    _waitTick = null;
+    _waitingSince = waiting ? DateTime.now() : null;
+    if (waiting) {
+      _waitTick = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted) setState(() {});
+      });
     }
   }
 
   @override
   void dispose() {
     _sim?.cancel();
+    _waitTick?.cancel();
     _tracker.finish();
     _learning.ridesFinished(widget.itinerary, _tracker.takeObservations());
     if (_tracking) _location.stopTracking(holder: this);
@@ -167,6 +190,8 @@ class _TripState extends ConsumerState<_Trip> {
     // Ecovía): catch up on all of them, with a single alert at the end.
     final from = _step;
     while (!_done && _passed(p)) {
+      final s = _plan.steps[_step];
+      if (s.kind == TripStepKind.board) _boarded(s);
       setState(() => _step++);
     }
     if (_step != from) _arrived();
@@ -214,9 +239,30 @@ class _TripState extends ConsumerState<_Trip> {
     _arrived();
   }
 
+  /// The GPS saw the rider leave on the bus: for whoever is waiting further
+  /// on, that is the news. Only with permission, and it carries the stop, not
+  /// the rider's position.
+  void _boarded(TripStep s) {
+    final line = widget.itinerary.legs[s.legIndex].line;
+    if (line == null ||
+        !ref.read(settingsProvider).shareRides ||
+        ref.read(mueveteApiProvider) == null) {
+      return;
+    }
+    ref
+        .read(reportsControllerProvider.notifier)
+        .submit(
+          type: ReportType.pasoBus,
+          position: s.target.position,
+          lineId: line.id,
+          stopId: s.target.id,
+        );
+  }
+
   /// After the step changed: alert, stop simulating at the end, recenter.
   void _arrived() {
     _alert();
+    _watchWait();
     if (_done) _setSimulate(false);
     try {
       _map.move(_position, 16);
@@ -262,10 +308,9 @@ class _TripState extends ConsumerState<_Trip> {
               '${Fmt.duration(at.difference(DateTime.now()))}';
   }
 
-  /// A new search from here to the same place.
-  void _replan() {
-    final here = _gps.value;
-    if (here == null) return;
+  /// A new search from here to the same place, without [avoid].
+  void _replan({TransitLine? avoid}) {
+    final here = _gps.value ?? _plan.positionBefore(_step);
     context.pushReplacement(
       RouteQuery(
         origin: Place(
@@ -274,6 +319,10 @@ class _TripState extends ConsumerState<_Trip> {
           kind: PlaceKind.mapPoint,
         ),
         destination: widget.query.destination,
+        avoid: [
+          if (widget.query.avoid.isNotEmpty) widget.query.avoid,
+          ?avoid?.id,
+        ].join(','),
       ).location(),
     );
   }
@@ -298,6 +347,11 @@ class _TripState extends ConsumerState<_Trip> {
     final cardBg = getOff ? cs.secondaryContainer : cs.primaryContainer;
     final cardFg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
     final next = _plan.nextLegHeadline(_step);
+    final line = leg?.line;
+    final waited = _waitingSince == null
+        ? 0
+        : DateTime.now().difference(_waitingSince!).inMinutes;
+    final reports = ref.watch(reportsRepositoryProvider);
     return PopScope(
       onPopInvokedWithResult: (_, _) =>
           ref.read(reportsControllerProvider.notifier).flush(),
@@ -469,6 +523,26 @@ class _TripState extends ConsumerState<_Trip> {
                   label: const Text('Te saliste de la ruta. Buscar otra'),
                 ),
               ),
+            if (step != null &&
+                line != null &&
+                leg != null &&
+                waited >= suspiciousWait(leg.wait))
+              _LongWait(
+                line: line,
+                minutes: waited,
+                onReport: reports.accepts(ReportType.noPasa)
+                    ? () => sendReportWithFeedback(
+                        context,
+                        ref,
+                        type: ReportType.noPasa,
+                        position: step.target.position,
+                        lineId: line.id,
+                        stopId: step.target.id,
+                        waitedMin: waited,
+                      )
+                    : null,
+                onReplan: () => _replan(avoid: line),
+              ),
             if (lineId != null) ...[
               const SectionHeader('¿Cómo va tu bus?'),
               SingleChildScrollView(
@@ -478,22 +552,29 @@ class _TripState extends ConsumerState<_Trip> {
                 ),
                 child: Row(
                   children: [
-                    for (final t in kReportChipOrder)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
-                        child: ReportChip(
-                          type: t,
-                          lineId: lineId,
-                          onPressed: () => sendReportWithFeedback(
-                            context,
-                            ref,
+                    for (final t
+                        in step?.kind == TripStepKind.board
+                            ? kWaitingReports
+                            : kRidingReports)
+                      // The wait is known only once it has lasted.
+                      if (reports.accepts(t) &&
+                          (t != ReportType.noPasa || waited > 0))
+                        Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
+                          child: ReportChip(
                             type: t,
-                            position: _position,
                             lineId: lineId,
-                            stopId: step?.target.id,
+                            onPressed: () => sendReportWithFeedback(
+                              context,
+                              ref,
+                              type: t,
+                              position: _position,
+                              lineId: lineId,
+                              stopId: step?.target.id,
+                              waitedMin: t == ReportType.noPasa ? waited : null,
+                            ),
                           ),
                         ),
-                      ),
                   ],
                 ),
               ),
@@ -536,4 +617,57 @@ class _TripState extends ConsumerState<_Trip> {
       ),
     );
   }
+}
+
+/// The bus is taking too long: say so, and offer the way out.
+class _LongWait extends StatelessWidget {
+  const _LongWait({
+    required this.line,
+    required this.minutes,
+    required this.onReport,
+    required this.onReplan,
+  });
+
+  final TransitLine line;
+  final int minutes;
+  final VoidCallback? onReport;
+  final VoidCallback onReplan;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.gutter,
+      AppSpacing.lg,
+      AppSpacing.gutter,
+      0,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: NumText(
+            'Llevas $minutes min y ${line.badgeLabel} no llega',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            FilledButton.tonal(
+              onPressed: onReplan,
+              child: const Text('Ir por otra ruta'),
+            ),
+            if (onReport != null)
+              OutlinedButton(
+                onPressed: onReport,
+                child: const Text('Avisar que no pasa'),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

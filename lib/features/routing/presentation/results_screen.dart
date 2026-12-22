@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../live/application/live.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
@@ -171,10 +172,23 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     ),
                   ];
                 }
-                final sorted = switch (_sort) {
+                final live = ref.watch(
+                  lineStatusesProvider(
+                    statusKey([for (final it in list) ...it.lines]),
+                  ),
+                );
+                TransitLine? stopped(Itinerary it) => it.lines
+                    .where((l) => live[l.id]?.state == ServiceState.suspected)
+                    .firstOrNull;
+                final ranked = switch (_sort) {
                   null => ref.read(learningProvider).choice.rank(list),
                   final c => sortedBy(list, c),
                 };
+                // Whatever the order, a bus that is not coming goes last.
+                final sorted = [
+                  ...ranked.where((it) => stopped(it) == null),
+                  ...ranked.where((it) => stopped(it) != null),
+                ];
                 final win = winners(list);
                 return [
                   AnimatedSwitcher(
@@ -202,6 +216,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                               if (sorted[i].backupFor(list) case final l?)
                                 'Si no pasa ${l.badgeLabel}',
                             ],
+                            warning: switch (stopped(sorted[i])) {
+                              final l? =>
+                                '${l.badgeLabel} parece que no está pasando',
+                              _ => null,
+                            },
                             reportCount: sorted[i].lines.fold(
                               0,
                               (a, l) => a + (byLine[l.id] ?? 0),

@@ -68,6 +68,7 @@ class RouteCard extends StatelessWidget {
     this.labels = const [],
     this.reducedFare = false,
     this.reportCount = 0,
+    this.warning,
   });
 
   final Itinerary itinerary;
@@ -77,6 +78,9 @@ class RouteCard extends StatelessWidget {
   final List<String> labels;
   final bool reducedFare;
   final int reportCount;
+
+  /// Why this route may not work right now.
+  final String? warning;
 
   String _semantics() {
     final it = itinerary;
@@ -90,6 +94,7 @@ class RouteCard extends StatelessWidget {
           : Fmt.plural(it.transfers, 'transbordo', 'transbordos'),
       if (lines.isNotEmpty) lines else 'sólo a pie',
       'sale a las ${Fmt.time(it.departAt)}, llega a las ${Fmt.time(it.arriveAt)}',
+      ?warning,
       ...labels,
       if (reportCount > 0) '$reportCount reportes en la ruta',
     ].join('. ');
@@ -152,12 +157,16 @@ class RouteCard extends StatelessWidget {
                   ].join(' · '),
                   style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                 ),
-                if (labels.isNotEmpty || reportCount > 0) ...[
+                if (warning != null ||
+                    labels.isNotEmpty ||
+                    reportCount > 0) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.xs,
                     children: [
+                      if (warning case final w?)
+                        _Tag(text: w, icon: Icons.departure_board),
                       for (final l in labels) _Tag(text: l, tonal: true),
                       if (reportCount > 0)
                         _Tag(

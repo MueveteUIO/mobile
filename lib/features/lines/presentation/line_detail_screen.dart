@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../live/application/live.dart';
+import '../../live/presentation/line_status_view.dart';
 import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
 import '../../map/presentation/widgets/map_layers.dart';
@@ -142,10 +144,18 @@ class _LineDetail extends ConsumerWidget {
                       const SizedBox(height: 4),
                       const ApproxDataChip(text: 'Recorrido estimado'),
                     ],
+                    const SizedBox(height: AppSpacing.md),
+                    LineStatusView(line: line, network: network),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
               ),
             ),
+            for (final a
+                in ref.watch(alertsProvider).value ?? const <ServiceAlert>[])
+              if (a.lineIds.contains(line.id) ||
+                  a.modes.contains(line.mode.key))
+                SliverToBoxAdapter(child: AlertTile(a)),
             const SliverToBoxAdapter(
               child: TabBar(
                 tabs: [
@@ -343,16 +353,9 @@ class _ScheduleTab extends StatelessWidget {
     final sch = line.schedule;
     String w(ServiceWindow? s) =>
         s == null ? 'Sin servicio' : '${s.startLabel} – ${s.endLabel}';
-    final operating = line.isOperating(DateTime.now());
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       children: [
-        ListTile(
-          leading: Icon(
-            operating ? Icons.check_circle_outline : Icons.nightlight_outlined,
-          ),
-          title: Text(operating ? 'Operando ahora' : 'Fuera de servicio ahora'),
-        ),
         const SectionHeader('Horario de servicio'),
         ListTile(
           title: const Text('Lunes a viernes'),

@@ -14,12 +14,14 @@ abstract class RoutePlanner {
   /// Plans trips from [origin] to [destination] leaving at [departAt]
   /// (default: now). Returns a deduplicated set of Pareto-optimal options
   /// (transfers, cost, duration) sorted by [criterion]; empty if none.
+  /// Lines in [avoid] are not used: the rider knows they are not running.
   Future<List<Itinerary>> plan({
     required LatLng origin,
     required LatLng destination,
     DateTime? departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
+    Set<String> avoid = const {},
   });
 }
 
@@ -175,10 +177,11 @@ class RaptorRoutePlanner implements RoutePlanner {
     int board,
     int alight, {
     double within = 400,
+    Set<String> avoid = const {},
   }) {
     final stops = graph.network.stops;
     final from = stops[board].position;
-    final seen = <String>{ridden.line.id};
+    final seen = <String>{ridden.line.id, ...avoid};
     final out = <TransitLine>[];
     for (final (pi, pos) in graph.patternsAtStop[alight]) {
       final p = graph.patterns[pi];
@@ -201,12 +204,14 @@ class RaptorRoutePlanner implements RoutePlanner {
     DateTime? departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
+    Set<String> avoid = const {},
   }) async => planSync(
     origin: origin,
     destination: destination,
     departAt: departAt,
     criterion: criterion,
     reducedFare: reducedFare,
+    avoid: avoid,
   );
 
   List<SpatialHit<int>> _accessStops(LatLng p) {
@@ -226,6 +231,7 @@ class RaptorRoutePlanner implements RoutePlanner {
     DateTime? departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
+    Set<String> avoid = const {},
   }) {
     final depart = departAt ?? DateTime.now();
     final n = graph.stops.length;
@@ -282,6 +288,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       final queue = <int, int>{};
       for (final s in marked) {
         for (final (p, pos) in graph.patternsAtStop[s]) {
+          if (avoid.contains(graph.patterns[p].line.id)) continue;
           final cur = queue[p];
           if (cur == null || pos < cur) queue[p] = pos;
         }
@@ -408,7 +415,7 @@ class RaptorRoutePlanner implements RoutePlanner {
 
     final itineraries = <Itinerary>[
       for (final j in journeys)
-        _build(j, origin, destination, egress[j.stop]!, depart),
+        _build(j, origin, destination, egress[j.stop]!, depart, avoid),
       if (direct <= config.walkOnlyMaxMeters)
         _walkOnly(origin, destination, depart),
     ];
@@ -481,6 +488,7 @@ class RaptorRoutePlanner implements RoutePlanner {
     LatLng destination,
     SpatialHit<int> egress,
     DateTime depart,
+    Set<String> avoid,
   ) {
     final chain = <_Label>[];
     for (_Label? l = last; l != null; l = l.parent) {
@@ -532,7 +540,7 @@ class RaptorRoutePlanner implements RoutePlanner {
                 p,
                 p.stops[l.boardPos],
                 p.stops[l.alightPos],
-                within: 60, // the same stop, so the rider sees them all come
+                within: 60, // the same stop, so the rider sees them all come avoid: avoid,
               ),
             ])
               times.waitSeconds(line, start),
@@ -559,6 +567,7 @@ class RaptorRoutePlanner implements RoutePlanner {
                 p,
                 p.stops[l.boardPos],
                 p.stops[l.alightPos],
+                avoid: avoid,
               ),
             ),
           );

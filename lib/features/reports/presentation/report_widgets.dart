@@ -10,35 +10,119 @@ import '../../map/application/map_state.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/reports_controller.dart';
 
-/// Report types offered as 1-tap chips, in DESIGN.md order (+ "Otro").
-const List<ReportType> kReportChipOrder = [
+/// What a rider can tell at the stop and on board: few, so each one is read.
+const List<ReportType> kWaitingReports = [
+  ReportType.noPasa,
   ReportType.lleno,
   ReportType.demora,
-  ReportType.desvio,
+];
+const List<ReportType> kRidingReports = [
+  ReportType.lleno,
   ReportType.trafico,
-  ReportType.accidente,
+  ReportType.desvio,
   ReportType.inseguridad,
-  ReportType.pasoBus,
-  ReportType.otro,
 ];
 
-/// Report sheet groups (Waze-style big buttons): the bus, the road, safety.
+/// The report sheet: the bus first, then the street.
 const List<(String, List<ReportType>)> kReportGroups = [
   (
     'Tu bus',
     [
+      ReportType.pasoBus,
+      ReportType.noPasa,
       ReportType.lleno,
       ReportType.demora,
-      ReportType.pasoBus,
-      ReportType.desvio,
     ],
   ),
   (
     'En la vía',
-    [ReportType.trafico, ReportType.accidente, ReportType.viaCerrada],
+    [
+      ReportType.trafico,
+      ReportType.accidente,
+      ReportType.viaCerrada,
+      ReportType.desvio,
+      ReportType.inseguridad,
+    ],
   ),
-  ('Seguridad y otros', [ReportType.inseguridad, ReportType.otro]),
 ];
+
+/// Asks how long the rider has been waiting and reports that [line] is not
+/// coming. The wait is what tells a late bus from one that does not run.
+Future<void> reportNoPasa(
+  BuildContext context,
+  WidgetRef ref, {
+  required TransitLine line,
+  required Stop stop,
+}) async {
+  final minutes = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _WaitSheet(line: line),
+  );
+  if (minutes == null || !context.mounted) return;
+  sendReportWithFeedback(
+    context,
+    ref,
+    type: ReportType.noPasa,
+    position: stop.position,
+    lineId: line.id,
+    stopId: stop.id,
+    waitedMin: minutes,
+  );
+}
+
+class _WaitSheet extends StatelessWidget {
+  const _WaitSheet({required this.line});
+
+  final TransitLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter,
+        0,
+        AppSpacing.gutter,
+        AppSpacing.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ModeBadge.line(line),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    '¿Cuánto llevas esperando?',
+                    style: tt.headlineSmall,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final m in const [10, 20, 30, 45, 60])
+                FilledButton.tonal(
+                  onPressed: () => Navigator.of(context).pop(m),
+                  child: NumText(m == 60 ? '1 hora o más' : '$m min'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Sends a report and shows the confirmation snackbar with "Deshacer".
 void sendReportWithFeedback(
@@ -48,6 +132,7 @@ void sendReportWithFeedback(
   required LatLng position,
   String? lineId,
   String? stopId,
+  int? waitedMin,
 }) {
   final controller = ref.read(reportsControllerProvider.notifier);
   if (controller.recentlyReported(type, lineId)) {
@@ -64,6 +149,7 @@ void sendReportWithFeedback(
     position: position,
     lineId: lineId,
     stopId: stopId,
+    waitedMin: waitedMin,
   );
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -302,6 +388,11 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
+    final reports = ref.watch(reportsRepositoryProvider);
+    // "No pasa" is about one line at one stop.
+    bool accepts(ReportType t) =>
+        reports.accepts(t) &&
+        (t != ReportType.noPasa || (_lineId != null && ctx.stop != null));
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.9,
@@ -375,13 +466,23 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.md,
                   children: [
-                    for (final t in types)
+                    for (final t in types.where(accepts))
                       ReportGridButton(
                         type: t,
                         lineId: _lineId,
                         width: w,
-                        onPressed: () {
+                        onPressed: () async {
                           final nav = Navigator.of(context);
+                          if (t == ReportType.noPasa) {
+                            await reportNoPasa(
+                              context,
+                              ref,
+                              line: network!.lineById[_lineId]!,
+                              stop: ctx.stop!,
+                            );
+                            if (nav.mounted) nav.pop();
+                            return;
+                          }
                           sendReportWithFeedback(
                             context,
                             ref,
@@ -412,7 +513,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               const SizedBox(width: 6),
               Expanded(
                 child: NumText(
-                  'Tu reporte es anónimo y desaparece en 30 minutos.',
+                  'Tu reporte es anónimo y caduca solo.',
                   style: tt.bodySmall!.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
@@ -509,10 +610,12 @@ class ReportTile extends ConsumerWidget {
     final controller = ref.read(reportsControllerProvider.notifier);
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final canVote = ref.watch(reportsRepositoryProvider).canVote;
     final subtitle = [
       ?lineName,
+      if (report.waitedMin case final m?) 'esperó $m min',
       Fmt.ago(report.createdAt),
-      reportVotesLabel(report.votes),
+      if (canVote) reportVotesLabel(report.votes),
     ].join(' · ');
     // Faded = icon at reduced opacity and title in the secondary color, so
     // text keeps AA contrast while reading as "probably outdated".
@@ -554,20 +657,22 @@ class ReportTile extends ConsumerWidget {
               ],
             ),
           ),
-          IconButton(
-            tooltip: my == 1 ? 'Quitar confirmación' : 'Sigue pasando',
-            isSelected: my == 1,
-            icon: const Icon(Icons.thumb_up_outlined),
-            selectedIcon: const Icon(Icons.thumb_up),
-            onPressed: () => controller.vote(report.id, 1),
-          ),
-          IconButton(
-            tooltip: my == -1 ? 'Quitar voto' : 'Ya no aplica',
-            isSelected: my == -1,
-            icon: const Icon(Icons.thumb_down_outlined),
-            selectedIcon: const Icon(Icons.thumb_down),
-            onPressed: () => controller.vote(report.id, -1),
-          ),
+          if (canVote) ...[
+            IconButton(
+              tooltip: my == 1 ? 'Quitar confirmación' : 'Sigue pasando',
+              isSelected: my == 1,
+              icon: const Icon(Icons.thumb_up_outlined),
+              selectedIcon: const Icon(Icons.thumb_up),
+              onPressed: () => controller.vote(report.id, 1),
+            ),
+            IconButton(
+              tooltip: my == -1 ? 'Quitar voto' : 'Ya no aplica',
+              isSelected: my == -1,
+              icon: const Icon(Icons.thumb_down_outlined),
+              selectedIcon: const Icon(Icons.thumb_down),
+              onPressed: () => controller.vote(report.id, -1),
+            ),
+          ],
         ],
       ),
     );

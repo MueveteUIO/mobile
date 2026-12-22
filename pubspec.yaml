@@ -49,6 +49,8 @@ dependencies:
   cloud_firestore: ^7.2.0
   flutter_rotation_sensor: ^0.4.1
   maplibre_gl: 0.28.0
+  http: ^1.6.0
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
