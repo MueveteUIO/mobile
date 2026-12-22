@@ -104,11 +104,11 @@ class GeolocatorLocationService implements LocationService {
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  LocationSettings _settings({Duration? timeLimit, int distanceFilter = 0}) =>
-      _android
+  // No minimum distance: a rider standing at the stop still needs fixes, for
+  // the wait to count and for a wrong first position to be corrected.
+  LocationSettings _settings({Duration? timeLimit}) => _android
       ? AndroidSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: distanceFilter,
           timeLimit: timeLimit,
           forceLocationManager: _legacy,
           // The plugin's default is one fix every 5 s: a bus covers 70 m
@@ -116,11 +116,7 @@ class GeolocatorLocationService implements LocationService {
           // for one per second.
           intervalDuration: const Duration(seconds: 1),
         )
-      : LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: distanceFilter,
-          timeLimit: timeLimit,
-        );
+      : LocationSettings(accuracy: LocationAccuracy.high, timeLimit: timeLimit);
 
   LocationStatus _map(LocationPermission p) => switch (p) {
     LocationPermission.always ||
@@ -182,9 +178,7 @@ class GeolocatorLocationService implements LocationService {
   @override
   Stream<LocationFix> watchFix() async* {
     Stream<LocationFix> fixes() =>
-        Geolocator.getPositionStream(
-          locationSettings: _settings(distanceFilter: 3),
-        ).map(
+        Geolocator.getPositionStream(locationSettings: _settings()).map(
           (p) => LocationFix(
             LatLng(p.latitude, p.longitude),
             accuracy: p.accuracy,

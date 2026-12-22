@@ -92,6 +92,8 @@ class _TripState extends ConsumerState<_Trip> {
   /// clock that notices it has been too long.
   DateTime? _waitingSince;
   Timer? _waitTick;
+  (int, int)? _spokenAt;
+  String _spoken = '';
   bool _simulate = false;
   Timer? _sim;
   late final LocationController _location;
@@ -113,11 +115,10 @@ class _TripState extends ConsumerState<_Trip> {
     if (ref.read(locationControllerProvider).granted) {
       _tracking = true;
       _location.startTracking(holder: this);
-      ref.listenManual(locationControllerProvider.select((s) => s.position), (
-        _,
-        p,
-      ) {
-        if (p != null) _onGps(p);
+      // Every fix, also those in the same place: time passes at the stop.
+      ref.listenManual(locationControllerProvider, (before, now) {
+        final p = now.position;
+        if (p != null && now.fixAt != before?.fixAt) _onGps(p);
       });
     }
   }
@@ -206,13 +207,16 @@ class _TripState extends ConsumerState<_Trip> {
   /// Whether the rider at [p] has already reached the current step.
   bool _passed(LatLng p) {
     final step = _plan.steps[_step];
+    if (step.kind == TripStepKind.board) {
+      return _live?.legIndex == step.legIndex && _live!.aboard;
+    }
     if (GeoUtils.haversine(p, step.target.position) < 60) return true;
-    // The transit leg that can prove it: the one being ridden or boarded,
-    // or, while walking to a stop, the one about to be boarded (the rider
-    // got on without a fix near the stop, or forgot to tap).
+    // The transit leg that can prove it: the one being ridden or, while
+    // walking to a stop, the one about to be boarded (the rider got on
+    // without a fix near the stop, or forgot to tap).
     final leg = switch (step.kind) {
-      TripStepKind.ride || TripStepKind.board => step.legIndex,
-      TripStepKind.walk =>
+      TripStepKind.ride => step.legIndex,
+      _ =>
         _step + 1 < _plan.steps.length &&
                 _plan.steps[_step + 1].kind == TripStepKind.board
             ? _plan.steps[_step + 1].legIndex
@@ -226,9 +230,7 @@ class _TripState extends ConsumerState<_Trip> {
     final target = _alongTarget[_step] ??=
         GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
     // On the bus a stop counts once the rider is beyond it along the
-    // route, even if no fix landed within 60 m of it. Before boarding it
-    // takes 100 m past the stop, so walking by it on the same avenue is
-    // not mistaken for riding.
+    // route, even if no fix landed within 60 m of it.
     return step.kind == TripStepKind.ride
         ? live.alongLeg >= target - 20
         : live.alongLeg >= target + 100;
@@ -306,7 +308,7 @@ class _TripState extends ConsumerState<_Trip> {
     return live == null
         ? 'Llegas ~${Fmt.time(at)}'
         : 'Llegas ${Fmt.time(at)} · '
-              '${Fmt.duration(at.difference(DateTime.now()))}';
+              '${Fmt.duration(at.difference(ref.read(clockProvider)()))}';
   }
 
   /// A new search from here to the same place, without [avoid].
@@ -333,8 +335,14 @@ class _TripState extends ConsumerState<_Trip> {
 
   @override
   Widget build(BuildContext context) {
-    final ins = _plan.instruction(_step);
     final step = _done ? null : _plan.steps[_step];
+    final live = _live;
+    final here = live != null && live.legIndex == step?.legIndex;
+    final ins = _plan.instruction(
+      _step,
+      metersLeft: here ? live.metersLeftInLeg : null,
+      timeLeft: here ? live.timeLeftInLeg : null,
+    );
     final leg = step == null ? null : widget.itinerary.legs[step.legIndex];
     final lineId = leg?.line?.id;
     final cs = Theme.of(context).colorScheme;
@@ -345,6 +353,23 @@ class _TripState extends ConsumerState<_Trip> {
     final getOff = ins.alightNext;
     final prepare =
         step?.kind == TripStepKind.ride && step!.remainingInLeg == 2;
+    // TalkBack and VoiceOver read the card when it changes: on every step
+    // and every 100 m on foot, not with every fix.
+    final moment = (
+      _step,
+      here && step?.kind == TripStepKind.walk
+          ? (live.metersLeftInLeg / 100).ceil()
+          : 0,
+    );
+    if (moment != _spokenAt) {
+      _spokenAt = moment;
+      _spoken = [
+        if (prepare) 'Prepárate para bajar',
+        ins.title,
+        ins.subtitle,
+        if (ins.nextStop != null && !getOff) 'Próxima parada: ${ins.nextStop}',
+      ].join('. ');
+    }
     final cardBg = getOff ? cs.secondaryContainer : cs.primaryContainer;
     final cardFg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
     final next = _plan.nextLegHeadline(_step);
@@ -404,6 +429,8 @@ class _TripState extends ConsumerState<_Trip> {
                   child: Semantics(
                     liveRegion: true,
                     container: true,
+                    label: _spoken,
+                    excludeSemantics: true,
                     child: Material(
                       color: cardBg,
                       borderRadius: AppRadii.card,

@@ -15,6 +15,8 @@ class TripUpdate {
     required this.onRoute,
     required this.arrival,
     required this.metersLeftInLeg,
+    required this.timeLeftInLeg,
+    required this.aboard,
     required this.arrived,
   });
 
@@ -31,6 +33,12 @@ class TripUpdate {
   /// Expected arrival at the destination.
   final DateTime arrival;
   final double metersLeftInLeg;
+
+  /// The wait that is left included.
+  final Duration timeLeftInLeg;
+
+  /// On the vehicle of this leg. Standing at the stop is not.
+  final bool aboard;
   final bool arrived;
 }
 
@@ -82,7 +90,11 @@ class TripTracker {
   int _leg = -1;
   double _along = 0;
   double _legFrom = 0;
+  DateTime? _legAt;
+
+  /// When and where the vehicle of this leg set off.
   DateTime? _legSince;
+  double _setOffAt = 0;
   DateTime? _atStopSince;
   DateTime? _lastAt;
   int _offRouteFixes = 0;
@@ -107,9 +119,10 @@ class TripTracker {
     if (_leg < 0) return null;
     final leg = itinerary.legs[_leg];
     final left = (_length[_leg] - _along).clamp(0.0, double.infinity);
-    var remaining = _pace!.timeFor(left);
-    for (var i = _leg + 1; i < itinerary.legs.length; i++) {
-      remaining += itinerary.legs[i].duration;
+    final inLeg = _waitLeft(leg, at) + _pace!.timeFor(left);
+    var arrival = at.add(inLeg);
+    for (final next in itinerary.legs.skip(_leg + 1)) {
+      arrival = _whenRunning(next, arrival).add(next.duration);
     }
     return TripUpdate(
       legIndex: _leg,
@@ -119,10 +132,50 @@ class TripTracker {
           : 0,
       point: on ? m.point : fix,
       onRoute: _offRouteFixes < offRouteAfter,
-      arrival: at.add(remaining),
-      metersLeftInLeg: left,
+      arrival: arrival,
+      // On foot the path is a straight line and the distance is not.
+      metersLeftInLeg: leg.type == LegType.walk && _length[_leg] > 0
+          ? left * leg.distanceMeters / _length[_leg]
+          : left,
+      timeLeftInLeg: inLeg,
+      aboard: _aboard(leg, at),
       arrived: _leg == itinerary.legs.length - 1 && left < 30,
     );
+  }
+
+  /// Before the first bus of the day, the plan knows when service begins.
+  /// Someone who leaves early still waits for it.
+  static DateTime _whenRunning(Leg leg, DateTime t) {
+    final line = leg.line;
+    return line != null &&
+            leg.startTime.isAfter(t) &&
+            !line.schedule.isOperating(t)
+        ? leg.startTime
+        : t;
+  }
+
+  /// What is left to wait for a bus that comes every H minutes and has not
+  /// come in w: (H − w) / 2, with H twice the planned wait. A late bus is
+  /// still expected soon, never "now".
+  Duration _waitLeft(Leg leg, DateTime at) {
+    if (leg.type != LegType.ride || _legSince != null || _along >= 60) {
+      return Duration.zero;
+    }
+    final starts = _whenRunning(leg, at);
+    if (starts.isAfter(at)) return starts.difference(at) + leg.wait;
+    final left = leg.wait - at.difference(_legAt!) * 0.5;
+    return left > leg.wait * 0.25 ? left : leg.wait * 0.25;
+  }
+
+  /// Faster than anyone walks along the avenue, or too far down it to have
+  /// walked. Being near the stop only means waiting there.
+  bool _aboard(Leg leg, DateTime at) {
+    if (leg.type != LegType.ride || _along < 100) return false;
+    if (_along >= 400) return true;
+    final since = _legSince;
+    if (since == null) return false;
+    final seconds = at.difference(since).inMilliseconds / 1000;
+    return seconds > 0 && (_along - _setOffAt) / seconds > 2.5;
   }
 
   void _progress(RouteMatch m, DateTime at) {
@@ -138,13 +191,17 @@ class TripTracker {
             : 0.72, // 5 km/h
       );
       _along = _legFrom = m.alongLeg;
+      _legAt = at;
       _legSince = null;
     } else {
       final step = m.alongLeg - _along;
       // Waiting at the stop is not the pace of the bus: the clock starts
       // when it moves.
       if (_legSince == null) {
-        if (m.alongLeg - _legFrom > 40) _legSince = _lastAt ?? at;
+        if (m.alongLeg - _legFrom > 40) {
+          _legSince = _lastAt ?? at;
+          _setOffAt = _along;
+        }
       }
       if (_legSince != null || itinerary.legs[_leg].type == LegType.walk) {
         final dt = at.difference(_lastAt ?? at);

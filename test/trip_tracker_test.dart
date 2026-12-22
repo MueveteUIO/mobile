@@ -21,18 +21,19 @@ Stop _stop(String id, LatLng p) =>
 
 /// A 3 km avenue north with a stop every 500 m, planned at 5 m/s, then a
 /// short walk east.
-Itinerary _trip({List<LatLng>? path}) {
+Itinerary _trip({List<LatLng>? path, TransitLine? line, DateTime? starts}) {
   final stops = [for (var i = 0; i <= 6; i++) _stop('s$i', _at(0, i * 500.0))];
   final road = path ?? [for (final s in stops) s.position];
   final ride = Leg(
     type: LegType.ride,
+    line: line,
     from: stops.first,
     to: stops.last,
     intermediate: stops.sublist(1, 6),
     path: road,
     duration: const Duration(seconds: 600 + 240),
     wait: const Duration(seconds: 240),
-    startTime: _t0,
+    startTime: starts ?? _t0,
     distanceMeters: GeoUtils.polylineLength(road),
   );
   final dest = _stop('destination', _at(200, 3000));
@@ -121,6 +122,84 @@ void main() {
     final far = pace.timeFor(15000).inSeconds / 3000;
     expect(near, greaterThan(1.5));
     expect(far, lessThan(near));
+  });
+
+  group('at the stop', () {
+    TripTracker tracker([Itinerary? trip]) => TripTracker(trip ?? _trip());
+
+    test('standing there is not being on the bus, and the wait counts', () {
+      final t = tracker();
+      final rnd = math.Random(3);
+      TripUpdate? u;
+      for (var s = 0; s <= 120; s += 2) {
+        u = t.add(
+          _at(rnd.nextDouble() * 16 - 8, rnd.nextDouble() * 16 - 8),
+          accuracy: 8,
+          at: _t0.add(Duration(seconds: s)),
+        );
+        expect(u!.aboard, isFalse);
+      }
+      // 2 of the 4 planned minutes gone: 3 left for a bus every 8, then
+      // 10 of ride and 2:30 on foot.
+      final left = u!.arrival.difference(_t0.add(const Duration(minutes: 2)));
+      expect(left.inSeconds, closeTo(180 + 600 + 150, 40));
+    });
+
+    test('a bus that is late is still expected, not already here', () {
+      final t = tracker();
+      TripUpdate? u;
+      for (var s = 0; s <= 1800; s += 10) {
+        u = t.add(_at(0, 0), accuracy: 8, at: _t0.add(Duration(seconds: s)));
+      }
+      final left = u!.arrival.difference(_t0.add(const Duration(minutes: 30)));
+      expect(left.inSeconds, closeTo(60 + 600 + 150, 40));
+    });
+
+    TripUpdate? go(double speed, double meters) {
+      final t = tracker();
+      TripUpdate? u;
+      for (var s = 0; s < 20; s++) {
+        t.add(_at(0, 0), accuracy: 8, at: _t0.add(Duration(seconds: s)));
+      }
+      for (var s = 0; s * speed <= meters; s++) {
+        u = t.add(
+          _at(0, s * speed),
+          accuracy: 8,
+          at: _t0.add(Duration(seconds: 20 + s)),
+        );
+      }
+      return u;
+    }
+
+    test('walking along the avenue is not riding', () {
+      expect(go(1.4, 300)!.aboard, isFalse);
+    });
+
+    test('leaving at the speed of a bus is', () {
+      expect(go(7, 160)!.aboard, isTrue);
+    });
+
+    test('so is getting far, however slow the jam', () {
+      expect(go(1.6, 420)!.aboard, isTrue);
+    });
+
+    test('before the first bus it waits for the service to begin', () {
+      final line = TransitLine.fromJson({
+        'id': 'x',
+        'code': 'X',
+        'mode': 'bus_urbano',
+        'operator': 'X',
+        'stopIds': ['s0', 's6'],
+        'schedule': {
+          for (final d in ['weekday', 'saturday', 'sunday'])
+            d: {'start': '05:30', 'end': '22:00'},
+        },
+      });
+      final first = DateTime(2027, 1, 5, 5, 30);
+      final u = tracker(_trip(line: line, starts: first))
+          .add(_at(0, 0), accuracy: 8, at: DateTime(2027, 1, 4, 23, 24));
+      expect(u!.arrival, first.add(const Duration(seconds: 840 + 150)));
+    });
   });
 
   test('measures the wait only when it saw the rider reach the stop', () {
