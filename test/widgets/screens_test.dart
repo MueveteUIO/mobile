@@ -9,9 +9,11 @@ import 'package:movilidad_uio/features/map/application/location_controller.dart'
 import 'package:movilidad_uio/features/map/application/map_layers.dart';
 import 'package:movilidad_uio/features/map/traffic/traffic_layer.dart';
 import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
+import 'package:movilidad_uio/features/profile/presentation/data_sources_screen.dart';
 import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
 import 'package:movilidad_uio/features/routing/application/places.dart';
 import 'package:movilidad_uio/features/routing/application/route_query.dart';
+import 'package:movilidad_uio/features/routing/presentation/widgets/leg_timeline.dart';
 import 'package:movilidad_uio/features/routing/presentation/widgets/route_card.dart';
 
 import '../fixtures/fixtures.dart';
@@ -91,7 +93,7 @@ void main() {
       expect(find.text('¿A dónde vas?'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('Buscar destino')), findsWidgets);
       expect(find.text('Reportar'), findsWidgets);
-      for (final l in ['Mapa', 'Líneas', 'Planificar', 'Perfil']) {
+      for (final l in ['Mapa', 'Líneas', 'Mis viajes']) {
         expect(find.text(l), findsOneWidget);
       }
       expectNoLayoutErrors(tester);
@@ -178,7 +180,7 @@ void main() {
     testWidgets('finds landmarks and stops', (tester) async {
       final c = await pumpApp(tester);
       await pushTo(tester, c, '/search');
-      expect(find.text('Lugares conocidos'), findsOneWidget);
+      expect(find.text('Elegir en el mapa'), findsOneWidget);
       final fields = find.byType(TextField);
       await tester.enterText(fields.last, 'politec');
       await settle(tester, 5);
@@ -201,15 +203,15 @@ void main() {
       expect(find.text('Menos buses'), findsWidgets);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Más barata'));
       await settle(tester, 5);
-      expect(find.text('Ordenado por más barata'), findsOneWidget);
+      expect(find.bySemanticsLabel('Ordenado por más barata'), findsOneWidget);
       // Tapping it again goes back to the rider's own order.
       await tester.tap(find.widgetWithText(ChoiceChip, 'Más barata'));
       await settle(tester, 5);
-      expect(find.text('Ordenado para ti'), findsOneWidget);
+      expect(find.bySemanticsLabel('Ordenado para ti'), findsOneWidget);
       await tester.tap(find.byType(RouteCard).first);
       await settle(tester);
       expect(find.text('Iniciar viaje'), findsOneWidget);
-      expect(find.text('Pasos'), findsOneWidget);
+      expect(find.byType(LegTimeline), findsOneWidget);
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });
@@ -237,17 +239,17 @@ void main() {
     testWidgets('list filters by mode and opens detail', (tester) async {
       final c = await pumpApp(tester);
       await goTo(tester, c, '/lines');
-      expect(find.text('Metro L1'), findsOneWidget);
+      expect(find.text('El Recreo – Universidad Central'), findsOneWidget);
       await tester.ensureVisible(find.widgetWithText(FilterChip, 'Ecovía'));
       await settle(tester, 3);
       await tester.tap(find.widgetWithText(FilterChip, 'Ecovía'));
       await settle(tester, 5);
-      expect(find.text('Metro L1'), findsNothing);
+      expect(find.text('El Recreo – Universidad Central'), findsNothing);
       await tester.ensureVisible(find.widgetWithText(FilterChip, 'Todas'));
       await settle(tester, 3);
       await tester.tap(find.widgetWithText(FilterChip, 'Todas'));
       await settle(tester, 5);
-      await tester.tap(find.text('Metro L1'));
+      await tester.tap(find.text('El Recreo – Universidad Central'));
       await settle(tester);
       expect(find.text('Paradas'), findsOneWidget);
       expect(find.text('Horarios'), findsOneWidget);
@@ -292,7 +294,7 @@ void main() {
         },
       );
       await goTo(tester, c, '/planner');
-      expect(find.text('Mis lugares'), findsOneWidget);
+      expect(find.text('Lugares'), findsOneWidget);
       expect(find.text('Casa'), findsOneWidget);
       expect(find.text('Añadir universidad'), findsOneWidget);
       expect(find.text('CC El Recreo → EPN'), findsOneWidget);
@@ -338,7 +340,7 @@ void main() {
     testWidgets('empty planner shows guidance', (tester) async {
       final c = await pumpApp(tester);
       await goTo(tester, c, '/planner');
-      expect(find.textContaining('Guarda los viajes'), findsOneWidget);
+      expect(find.textContaining('Guarda un viaje'), findsOneWidget);
       await tearDownApp(tester);
     });
 
@@ -352,10 +354,20 @@ void main() {
         find.text('Fuentes de datos y licencias'),
         200,
       );
+      await tester.ensureVisible(find.text('Fuentes de datos y licencias'));
+      await settle(tester, 5);
       await tester.tap(find.text('Fuentes de datos y licencias'));
       await settle(tester);
-      expect(find.textContaining('OpenStreetMap'), findsOneWidget);
-      expect(find.text('Fixture manual'), findsOneWidget);
+      final page = find
+          .descendant(
+            of: find.byType(DataSourcesScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      for (final t in ['Fixture manual', 'OpenFreeMap y © OpenMapTiles']) {
+        await tester.scrollUntilVisible(find.text(t), 120, scrollable: page);
+        expect(find.text(t), findsOneWidget);
+      }
       await tearDownApp(tester);
     });
   });
@@ -421,12 +433,16 @@ void main() {
   });
 
   group('Map UX (Google Maps / Waze)', () {
-    testWidgets('traffic chip toggles the traffic layer and persists', (
+    testWidgets('the layers sheet toggles the traffic layer and persists', (
       tester,
     ) async {
       final c = await pumpApp(tester);
       expect(c.read(mapLayersProvider).traffic, isFalse);
-      await tester.tap(find.widgetWithText(FilterChip, 'Tráfico'));
+      await tester.tap(find.byTooltip('Capas y tipo de mapa'));
+      await settle(tester, 10);
+      await tester.tap(find.text('Tráfico'));
+      await settle(tester, 10);
+      await tester.tapAt(const Offset(20, 20)); // closes the sheet
       await settle(tester, 10);
       expect(c.read(mapLayersProvider).traffic, isTrue);
       expect(find.byType(EstimatedTrafficLayer), findsOneWidget);

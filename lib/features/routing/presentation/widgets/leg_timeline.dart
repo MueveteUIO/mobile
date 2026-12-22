@@ -96,8 +96,9 @@ class LegTimeline extends StatelessWidget {
           title: _rich(
             context,
             'Toma',
-            ' ${line.displayName}${dir == null ? '' : ' → dirección $dir'}'
-                ' en ${leg.from.name}',
+            // After a walk the stop has just been named.
+            ' ${line.shortName}${dir == null ? '' : ' hacia $dir'}'
+                '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
           ),
           children: [
             NumText(

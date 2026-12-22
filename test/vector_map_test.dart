@@ -1,7 +1,10 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:movilidad_uio/core/geo/geo.dart';
 import 'package:movilidad_uio/data/models/models.dart';
+import 'package:movilidad_uio/features/map/vector/route_vector_map.dart';
 import 'package:movilidad_uio/features/map/vector/vector_map.dart';
 import 'package:movilidad_uio/features/routing/domain/routing.dart';
 import 'package:movilidad_uio/features/routing/presentation/widgets/trip_vector_map.dart';
@@ -48,6 +51,30 @@ void main() {
 
     test('at the very end it still points the way the bus went', () {
       expect(bearingAlong(path, 800)!, closeTo(90, 2));
+    });
+  });
+
+  group('routeFeatures', () {
+    final parts = [
+      RoutePart([_a, _b], const Color(0xFF5F6368), walk: true),
+      RoutePart([_b, _c], const Color(0xFF007A4D)),
+    ];
+    List<Map> props(Map<String, Object> g) => [
+      for (final f in g['features']! as List) (f as Map)['properties'] as Map,
+    ];
+
+    test('is traced from start to end', () {
+      expect(routeFeatures(parts, drawn: 0)['features'], isEmpty);
+      expect(props(routeFeatures(parts, drawn: 0.05)).single['walk'], isTrue);
+      expect(props(routeFeatures(parts)), hasLength(2));
+    });
+
+    test('highlighting one part fades the others, never hides them', () {
+      final a = [
+        for (final p in props(routeFeatures(parts, highlighted: 1))) p['a'],
+      ];
+      expect(a.last, 1.0);
+      expect(a.first, inInclusiveRange(0.2, 0.6));
     });
   });
 
@@ -107,6 +134,12 @@ void main() {
       final lost = _d.offset(_b, 500, 180);
       final g = tripGeometry(it, legIndex: 1, at: lost);
       expect(_coords(g.done), hasLength(1)); // only the walk
+    });
+
+    test('the tracker knows better than the nearest point', () {
+      // Same place, but 150 m ahead along the leg according to the tracker.
+      final g = tripGeometry(it, legIndex: 1, at: _b, along: 150);
+      expect(_coords(g.done), hasLength(2));
     });
 
     test('arrived: the whole trip is done', () {

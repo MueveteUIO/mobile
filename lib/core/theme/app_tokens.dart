@@ -233,7 +233,7 @@ abstract final class AppSizes {
   static const double fab = 56;
 
   /// Sheet snap points (fraction of available height).
-  static const double sheetPeek = 0.22;
+  static const double sheetPeek = 0.27;
   static const double sheetHalf = 0.50;
   static const double sheetFull = 0.92;
 }

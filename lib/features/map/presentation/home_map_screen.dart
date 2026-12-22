@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -397,12 +398,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     );
   }
 
-  void _toggleTraffic() {
-    final on = ref.read(mapLayersProvider).traffic;
-    ref.read(hapticsProvider).selection();
-    ref.read(mapLayersProvider.notifier).setTraffic(!on);
-  }
-
   void _report() {
     ref.read(hapticsProvider).tap();
     final pos = ref.read(locationControllerProvider).position ?? _center;
@@ -476,97 +471,40 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
         map: map,
         controller: _sheet,
         overlays: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.gutter,
-                      AppSpacing.lg,
-                      AppSpacing.gutter,
-                      AppSpacing.sm,
-                    ),
-                    child: _SearchPill(
-                      onTap: () {
-                        ref.read(hapticsProvider).tap();
-                        context.push('/search');
-                      },
-                    ),
-                  ),
-                  _QuickChips(
-                    trafficOn: layers.traffic,
-                    onTraffic: _toggleTraffic,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.gutter,
-                      AppSpacing.sm,
-                      AppSpacing.gutter,
-                      0,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: AnimatedSwitcher(
-                              duration: AppMotion.of(
-                                context,
-                                AppDurations.fast,
-                              ),
-                              child: layers.traffic
-                                  ? const TrafficLegendPill()
-                                  : const SizedBox.shrink(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Column(
-                          children: [
-                            _RoundMapButton(
-                              icon: Icons.layers_outlined,
-                              tooltip: 'Capas y tipo de mapa',
-                              onPressed: () {
-                                ref.read(hapticsProvider).tap();
-                                showLayersSheet(context);
-                              },
-                            ),
-                            ValueListenableBuilder<double>(
-                              valueListenable: _rotation,
-                              builder: (context, r, _) =>
-                                  _Compass(rotation: r, onPressed: _resetNorth),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          if (layers.traffic)
+            const Positioned(
+              top: 0,
+              left: AppSpacing.gutter,
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.only(top: AppSpacing.sm),
+                  child: TrafficLegendPill(),
+                ),
               ),
             ),
-          ),
           Positioned.fill(
-            child: ValueListenableBuilder<CameraMode>(
-              valueListenable: _mode,
-              builder: (context, mode, _) =>
-                  _Fabs(mode: mode, onLocate: _locate, onReport: _report),
+            child: _MapControls(
+              mode: _mode,
+              rotation: _rotation,
+              onLocate: _locate,
+              onNorth: _resetNorth,
+              onReport: _report,
             ),
           ),
         ],
         sheetChildren: [
+          _SearchPill(
+            onTap: () {
+              ref.read(hapticsProvider).tap();
+              context.push('/search');
+            },
+          ),
+          const _QuickPlaces(),
           const _NetworkStatus(),
           const _TripGreeting(),
           if (layers.traffic) ...[
             SectionHeader(
               'Tráfico ahora',
-              first: true,
               trailing: IconButton(
                 tooltip: '¿De dónde sale el tráfico?',
                 icon: const Icon(Icons.info_outline),
@@ -575,86 +513,9 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
             ),
             const TrafficNowCard(),
           ],
-          SectionHeader('Cerca de ti', first: !layers.traffic),
-          const _NearbyStops(),
-          const SectionHeader('Reportes cerca'),
           const _NearbyReports(),
-          const _MapHelp(),
+          const _NearbyStops(),
         ],
-      ),
-    );
-  }
-}
-
-/// 48 dp round map control (layers, compass), Google Maps style.
-class _RoundMapButton extends StatelessWidget {
-  const _RoundMapButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.child,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        excludeSemantics: true,
-        onTap: onPressed,
-        child: Material(
-          color: cs.surfaceContainerLowest,
-          elevation: AppElevation.level2,
-          shadowColor: cs.shadow.withValues(alpha: 0.3),
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onPressed,
-            child: SizedBox.square(
-              dimension: AppSizes.minTouchTarget,
-              child: Center(child: child ?? Icon(icon, color: cs.onSurface)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Compass shown only while the map is rotated; the red tip points north.
-class _Compass extends StatelessWidget {
-  const _Compass({required this.rotation, required this.onPressed});
-
-  final double rotation;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = rotation % 360;
-    final visible = r > 1.5 && r < 358.5;
-    final cs = Theme.of(context).colorScheme;
-    if (!visible) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: _RoundMapButton(
-        icon: Icons.explore,
-        tooltip: 'Orientar el mapa al norte',
-        onPressed: onPressed,
-        child: Transform.rotate(
-          angle: rotation * math.pi / 180,
-          child: CustomPaint(
-            size: const Size(14, 26),
-            painter: _NeedlePainter(north: cs.secondary, south: cs.outline),
-          ),
-        ),
       ),
     );
   }
@@ -692,6 +553,7 @@ class _NeedlePainter extends CustomPainter {
       old.north != north || old.south != south;
 }
 
+/// The one question of the map, at thumb height.
 class _SearchPill extends StatelessWidget {
   const _SearchPill({required this.onTap});
 
@@ -700,37 +562,43 @@ class _SearchPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: 'Buscar destino. ¿A dónde vas?',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: cs.surfaceContainerLowest,
-        elevation: AppElevation.level3,
-        shadowColor: cs.shadow.withValues(alpha: 0.35),
-        shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppSizes.searchBarHeight,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                children: [
-                  Icon(Icons.search, color: cs.onSurfaceVariant),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      '¿A dónde vas?',
-                      style: Theme.of(context).textTheme.bodyLarge!
-                          .copyWith(color: cs.onSurfaceVariant),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+      child: Semantics(
+        button: true,
+        label: 'Buscar destino. ¿A dónde vas?',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: cs.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.card,
+            side: BorderSide(color: cs.outlineVariant),
+          ),
+          child: InkWell(
+            borderRadius: AppRadii.card,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.searchBarHeight,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.search, color: cs.primary),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text(
+                        '¿A dónde vas?',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -756,52 +624,50 @@ String prepareGoToPlace(WidgetRef ref, Place destination) {
   return '/search';
 }
 
-/// Chip row under the search bar: one-tap traffic (Google Maps) followed
-/// by the rider's saved places.
-class _QuickChips extends ConsumerWidget {
-  const _QuickChips({required this.trafficOn, required this.onTraffic});
-
-  final bool trafficOn;
-  final VoidCallback onTraffic;
+/// One tap to where this rider goes: saved places first, then the last
+/// searches. Nothing at all until there is something to show.
+class _QuickPlaces extends ConsumerWidget {
+  const _QuickPlaces();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final places = ref.watch(savedPlacesProvider);
+    final saved = ref.watch(savedPlacesProvider);
+    final recent = ref.watch(recentPlacesProvider);
     final cs = Theme.of(context).colorScheme;
+    final shown = <(IconData, String, Place)>[
+      for (final p in saved) (p.kind.icon, p.label, p.asPlace),
+      for (final p in recent)
+        if (!saved.any((s) => s.place.name == p.name))
+          (Icons.history, p.name, p),
+    ].take(5);
+    if (shown.isEmpty) return const SizedBox.shrink();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter,
+        AppSpacing.sm,
+        AppSpacing.gutter,
+        0,
+      ),
       child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: FilterChip(
-              avatar: Icon(
-                Icons.traffic,
-                color: trafficOn ? cs.onPrimaryContainer : cs.primary,
-              ),
-              showCheckmark: false,
-              label: const Text('Tráfico'),
-              selected: trafficOn,
-              selectedColor: cs.primaryContainer,
-              backgroundColor: cs.surfaceContainerLowest,
-              elevation: AppElevation.level1,
-              tooltip: trafficOn ? 'Ocultar tráfico' : 'Ver tráfico',
-              onSelected: (_) => onTraffic(),
-            ),
-          ),
-          for (final p in places)
+          for (final (icon, label, place) in shown)
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: ActionChip(
-                avatar: Icon(p.kind.icon, color: cs.primary),
-                label: Text(p.label),
-                backgroundColor: cs.surfaceContainerLowest,
-                elevation: AppElevation.level1,
-                tooltip: 'Ir a ${p.label}',
+                avatar: Icon(icon, color: cs.primary),
+                label: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                tooltip: 'Ir a $label',
                 onPressed: () {
                   ref.read(hapticsProvider).tap();
-                  context.push(prepareGoToPlace(ref, p.asPlace));
+                  context.push(prepareGoToPlace(ref, place));
                 },
               ),
             ),
@@ -811,25 +677,152 @@ class _QuickChips extends ConsumerWidget {
   }
 }
 
-class _Fabs extends ConsumerWidget {
-  const _Fabs({
+/// Everything that floats over the map: what is happening (left) and the map
+/// itself (right, one piece). They ride on the sheet, at thumb height.
+class _MapControls extends ConsumerWidget {
+  const _MapControls({
     required this.mode,
+    required this.rotation,
     required this.onLocate,
+    required this.onNorth,
     required this.onReport,
   });
 
-  final CameraMode mode;
+  final ValueListenable<CameraMode> mode;
+  final ValueListenable<double> rotation;
   final VoidCallback onLocate;
+  final VoidCallback onNorth;
   final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sheet = MapSheetOverlay.heightOf(context);
+    final cs = Theme.of(context).colorScheme;
+    // White over the day map; over the night map a lighter andesite, or the
+    // buttons would sink into it.
+    final face = cs.brightness == Brightness.dark
+        ? cs.surfaceContainerHigh
+        : cs.surfaceContainerLowest;
+    return LayoutBuilder(
+      builder: (context, c) => Offstage(
+        offstage: sheet > c.maxHeight * 0.6,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.gutter,
+            0,
+            AppSpacing.gutter,
+            sheet + AppSpacing.md,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Shrinks before it would push the map controls off a small
+              // phone with very large text.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: FloatingActionButton.extended(
+                    heroTag: 'report',
+                    tooltip: 'Reportar lo que pasa con tu bus',
+                    elevation: AppElevation.level2,
+                    onPressed: onReport,
+                    // Same white as the map controls; only the mark is red, so
+                    // the search stays first.
+                    backgroundColor: face,
+                    foregroundColor: cs.onSurface,
+                    icon: Icon(Icons.campaign, color: cs.secondary),
+                    label: const Text('Reportar'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Material(
+                color: face,
+                elevation: AppElevation.level2,
+                shadowColor: cs.shadow.withValues(alpha: 0.3),
+                borderRadius: AppRadii.card,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: rotation,
+                      builder: (context, r, _) =>
+                          _NorthButton(rotation: r, onPressed: onNorth),
+                    ),
+                    IconButton(
+                      constraints: _control,
+                      icon: const Icon(Icons.layers_outlined),
+                      color: cs.onSurface,
+                      tooltip: 'Capas y tipo de mapa',
+                      onPressed: () {
+                        ref.read(hapticsProvider).tap();
+                        showLayersSheet(context);
+                      },
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: mode,
+                      builder: (context, m, _) =>
+                          _LocateButton(mode: m, onPressed: onLocate),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _control = BoxConstraints.tightFor(
+  width: AppSizes.minTouchTarget + 4,
+  height: AppSizes.minTouchTarget + 4,
+);
+
+/// Only while the map is turned; the red tip points north.
+class _NorthButton extends StatelessWidget {
+  const _NorthButton({required this.rotation, required this.onPressed});
+
+  final double rotation;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = rotation % 360;
+    if (r <= 1.5 || r >= 358.5) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return IconButton(
+      constraints: _control,
+      tooltip: 'Orientar el mapa al norte',
+      onPressed: onPressed,
+      icon: Transform.rotate(
+        angle: rotation * math.pi / 180,
+        child: CustomPaint(
+          size: const Size(12, 24),
+          painter: _NeedlePainter(north: cs.secondary, south: cs.outline),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocateButton extends ConsumerWidget {
+  const _LocateButton({required this.mode, required this.onPressed});
+
+  final CameraMode mode;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = ref.watch(locationControllerProvider);
     final cs = Theme.of(context).colorScheme;
-    // Google Maps states: gray crosshair = not centered, blue = following
-    // you, compass = the map turns with you, slashed = no permission / GPS
-    // off. Icon and tooltip change together (never color alone).
+    // Gray crosshair = not centered, blue = following you, compass = the map
+    // turns with you, slashed = no permission / GPS off. Icon and tooltip
+    // change together (never color alone).
     final located = loc.position != null;
     final (icon, color, tip) = switch (loc.status) {
       LocationStatus.granted when mode == CameraMode.followHeading && located =>
@@ -850,75 +843,32 @@ class _Fabs extends ConsumerWidget {
         'Usar mi ubicación (permiso desactivado)',
       ),
     };
-    return LayoutBuilder(
-      builder: (context, c) {
-        final hidden = sheet > c.maxHeight * 0.6;
-        return Stack(
-          children: [
-            Positioned(
-              right: AppSpacing.gutter,
-              bottom: sheet + AppSpacing.lg,
-              child: Offstage(
-                offstage: hidden,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox.square(
-                      dimension: AppSizes.fab,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          FloatingActionButton(
-                            heroTag: 'locate',
-                            tooltip: tip,
-                            elevation: AppElevation.level3,
-                            backgroundColor: cs.surfaceContainerLowest,
-                            foregroundColor: color,
-                            shape: const CircleBorder(),
-                            onPressed: onLocate,
-                            child: AnimatedSwitcher(
-                              duration: AppMotion.of(
-                                context,
-                                AppDurations.fast,
-                              ),
-                              transitionBuilder: (child, a) =>
-                                  ScaleTransition(scale: a, child: child),
-                              child: Icon(icon, key: ValueKey(icon), size: 26),
-                            ),
-                          ),
-                          if (loc.busy)
-                            IgnorePointer(
-                              child: SizedBox.square(
-                                dimension: AppSizes.fab - 4,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: cs.primary,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    FloatingActionButton.extended(
-                      heroTag: 'report',
-                      tooltip: 'Reportar lo que pasa con tu bus',
-                      onPressed: onReport,
-                      // Tonal Quito red: findable, but search stays the
-                      // primary action on the map.
-                      backgroundColor: cs.secondaryContainer,
-                      foregroundColor: cs.onSecondaryContainer,
-                      icon: const Icon(Icons.campaign),
-                      label: const Text('Reportar'),
-                    ),
-                  ],
-                ),
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          constraints: _control,
+          tooltip: tip,
+          onPressed: onPressed,
+          color: color,
+          icon: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppDurations.fast),
+            transitionBuilder: (child, a) =>
+                ScaleTransition(scale: a, child: child),
+            child: Icon(icon, key: ValueKey(icon)),
+          ),
+        ),
+        if (loc.busy)
+          IgnorePointer(
+            child: SizedBox.square(
+              dimension: 36,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: cs.primary,
               ),
             ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 }
@@ -1136,36 +1086,74 @@ class _NearbyStops extends ConsumerWidget {
       );
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final s in stops)
-          ListTile(
-            leading: const Icon(Icons.place_outlined),
-            title: Text(s.stop.name),
-            subtitle: Column(
+        const SectionHeader('Cerca de ti'),
+        for (final s in stops) _NearbyStop(s),
+      ],
+    );
+  }
+}
+
+class _NearbyStop extends StatelessWidget {
+  const _NearbyStop(this.near);
+
+  final NearbyStop near;
+
+  /// Badges before "+N": two rows on a small phone.
+  static const _shown = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final minutes = Fmt.walkMinutes(near.meters * 1.3);
+    final more = near.lines.length - _shown;
+    return InkWell(
+      onTap: () => showStopSheet(context, near.stop),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutter,
+          vertical: AppSpacing.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                NumText(
-                  [
-                    '${Fmt.walkMinutes(s.meters * 1.3)} min a pie',
-                    if (s.lines.length > 3) '${s.lines.length} líneas',
-                  ].join(' · '),
+                Expanded(child: Text(near.stop.name, style: tt.titleMedium)),
+                const SizedBox(width: AppSpacing.md),
+                Icon(
+                  Icons.directions_walk,
+                  size: 20,
+                  color: cs.onSurfaceVariant,
+                  semanticLabel: 'A pie',
                 ),
-                if (s.lines.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (final l in s.lines.take(3)) ModeBadge.line(l),
-                    ],
-                  ),
-                ],
+                NumText('$minutes min', style: tt.titleMedium),
               ],
             ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showStopSheet(context, s.stop),
-          ),
-      ],
+            if (near.lines.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final l in near.lines.take(_shown)) ModeBadge.line(l),
+                  if (more > 0)
+                    NumText(
+                      '+$more',
+                      style: tt.labelLarge!.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1177,53 +1165,18 @@ class _NearbyReports extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final reports = ref.watch(focusReportsProvider);
     final network = ref.watch(transitNetworkProvider).value;
-    return reports.when(
-      data: (list) => list.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppSpacing.gutter,
-                vertical: AppSpacing.sm,
-              ),
-              child: NumText('Sin reportes cerca en los últimos 30 minutos.'),
-            )
-          : Column(
-              children: [
-                for (final r in list.take(5))
-                  ReportTile(
-                    report: r,
-                    lineName: network?.lineById[r.lineId]?.badgeLabel,
-                  ),
-              ],
-            ),
-      loading: () => const SkeletonList(count: 2),
-      error: (_, _) => const Padding(
-        padding: EdgeInsets.all(AppSpacing.gutter),
-        child: Text('Reportes en vivo no disponibles.'),
-      ),
-    );
-  }
-}
-
-class _MapHelp extends StatelessWidget {
-  const _MapHelp();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.gutter,
-        AppSpacing.lg,
-        AppSpacing.gutter,
-        0,
-      ),
-      child: Text(
-        'Toca el botón de ubicación para centrarte y seguirte; arrastra el '
-        'mapa para soltarlo. Gira con dos dedos y toca la brújula para '
-        'volver al norte. Mantén presionado para elegir un punto.',
-        style: Theme.of(context).textTheme.bodySmall!
-            .copyWith(color: cs.onSurfaceVariant),
-      ),
+    final list = reports.value ?? const <UserReport>[];
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader('Está pasando'),
+        for (final r in list.take(3))
+          ReportTile(
+            report: r,
+            lineName: network?.lineById[r.lineId]?.badgeLabel,
+          ),
+      ],
     );
   }
 }

@@ -24,6 +24,7 @@ class TransitLine {
     this.colorValue = 0xFF607D8B,
     this.oneWay = false,
     this.hasExplicitShape = true,
+    this.shapeInferred = false,
     this.avgSpeedKmh = 18,
     this.headway = const Headway(peakMin: 10, offPeakMin: 15),
     this.schedule = Schedule.always,
@@ -68,6 +69,7 @@ class TransitLine {
       oneWay: jsonBool(json['oneWay']) ?? false,
       shape: shape,
       hasExplicitShape: explicit,
+      shapeInferred: explicit && (jsonBool(json['shapeInferred']) ?? false),
       avgSpeedKmh: (speed == null || speed <= 0) ? 18 : speed,
       headway: Headway.fromJson(json['headwayMin'] ?? json['headway']),
       schedule: Schedule.fromJson(json['schedule']),
@@ -126,10 +128,10 @@ class TransitLine {
 
   /// Rider-facing name: "Guadalajara · Pueblo Blanco – Asamblea",
   /// "Trole C4 · Quitumbe – La Colón"; falls back to mode + code.
-  String get displayName {
-    final head = badge ?? '${popularName ?? mode.label} $code';
-    return sign == null ? head : '$head · $sign';
-  }
+  String get displayName => sign == null ? shortName : '$shortName · $sign';
+
+  /// What a rider calls it inside a sentence: "Guadalajara", "Trole C4".
+  String get shortName => badge ?? '${popularName ?? mode.label} $code';
 
   /// ARGB color value.
   final int colorValue;
@@ -145,6 +147,10 @@ class TransitLine {
 
   /// Whether [shape] came from the dataset (false = joined stop coordinates).
   final bool hasExplicitShape;
+
+  /// The route was rebuilt from its stops over the street network
+  /// (database/tools/fill_shapes.py): likely, not surveyed.
+  final bool shapeInferred;
 
   /// Average commercial speed, km/h (includes dwell time).
   final double avgSpeedKmh;
@@ -185,6 +191,7 @@ class TransitLine {
       'shape': [
         for (final p in shape) [p.latitude, p.longitude],
       ],
+    if (shapeInferred) 'shapeInferred': true,
     'avgSpeedKmh': avgSpeedKmh,
     'headwayMin': headway.toJson(),
     'schedule': schedule.toJson(),

@@ -15,7 +15,6 @@ import 'features/planner/presentation/place_editor_screen.dart';
 import 'features/planner/presentation/planner_screen.dart';
 import 'features/planner/presentation/trip_editor_screen.dart';
 import 'features/profile/application/settings_controller.dart';
-import 'features/map/presentation/vector_map_preview_screen.dart';
 import 'features/profile/presentation/data_sources_screen.dart';
 import 'features/profile/presentation/profile_screen.dart';
 import 'features/routing/application/route_query.dart';
@@ -79,10 +78,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                 ],
               ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
               GoRoute(
                 path: '/profile',
                 builder: (_, _) => const ProfileScreen(),
@@ -90,10 +85,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'sources',
                     builder: (_, _) => const DataSourcesScreen(),
-                  ),
-                  GoRoute(
-                    path: 'vector-map',
-                    builder: (_, _) => const VectorMapPreviewScreen(),
                   ),
                 ],
               ),
@@ -148,8 +139,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Shell with the four top-level sections (Mapa · Líneas · Planificar ·
-/// Perfil): a bottom NavigationBar on phones, a NavigationRail from the
+/// Shell with the three top-level sections (Mapa · Líneas · Mis viajes): a bottom NavigationBar on phones, a NavigationRail from the
 /// medium window size class (>= 600 dp: tablets, foldables, landscape).
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -159,8 +149,7 @@ class AppShell extends ConsumerWidget {
   static const _items = [
     (Icons.map_outlined, Icons.map, 'Mapa'),
     (Icons.route_outlined, Icons.route, 'Líneas'),
-    (Icons.event_note_outlined, Icons.event_note, 'Planificar'),
-    (Icons.person_outline, Icons.person, 'Perfil'),
+    (Icons.bookmark_outline, Icons.bookmark, 'Mis viajes'),
   ];
 
   @override

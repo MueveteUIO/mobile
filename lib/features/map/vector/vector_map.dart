@@ -9,8 +9,9 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../profile/application/settings_controller.dart';
+import 'map_style.dart';
 
-/// Shared pieces of the GPU vector map (MapLibre Native + OpenFreeMap).
+/// Shared pieces of the GPU vector map (MapLibre Native).
 ///
 /// The map engine itself is a platform view, so it only exists on Android
 /// and iOS; everything that decides *what* to draw lives here as plain
@@ -26,11 +27,10 @@ final vectorMapsProvider = Provider<bool>((ref) {
   return Platform.isAndroid || Platform.isIOS;
 });
 
-/// Free OpenStreetMap vector styles (openfreemap.org, no API key). Quiet
-/// basemaps so the transit layers lead.
+/// The app's own basemap (see [mapStyle]), quiet so the transit layers lead.
 abstract final class VectorStyle {
-  static const light = 'https://tiles.openfreemap.org/styles/positron';
-  static const dark = 'https://tiles.openfreemap.org/styles/dark';
+  static final light = mapStyle(dark: false);
+  static final dark = mapStyle(dark: true);
   static String of({required bool dark}) => dark ? VectorStyle.dark : light;
 
   /// Fonts served by the style's glyph endpoint.
@@ -136,7 +136,9 @@ Future<void> addBuildings(
   'openmaptiles',
   'buildings-3d',
   ml.FillExtrusionLayerProperties(
-    fillExtrusionColor: dark ? '#2A2D36' : '#E4E2DD',
+    fillExtrusionColor: cssHex(
+      (dark ? MapPalette.night : MapPalette.day).building.toARGB32(),
+    ),
     fillExtrusionHeight: [
       'coalesce',
       ['get', 'render_height'],

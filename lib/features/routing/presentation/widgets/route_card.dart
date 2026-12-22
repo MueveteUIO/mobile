@@ -100,7 +100,6 @@ class RouteCard extends StatelessWidget {
     final it = itinerary;
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final firstRide = it.rides.isEmpty ? null : it.rides.first;
     final walkMin = Fmt.minutes(walkTime(it));
     return Semantics(
       button: true,
@@ -120,99 +119,51 @@ class RouteCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
+                // What decides a trip, in this order: how long, how much.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
+                    Expanded(
+                      child: NumText(
+                        Fmt.duration(it.duration),
+                        style: tt.headlineMedium!.copyWith(
+                          fontFeatures: AppTypography.tabular,
+                        ),
+                      ),
+                    ),
                     NumText(
-                      '${Fmt.time(it.departAt)} → ${Fmt.time(it.arriveAt)}',
+                      it.isWalkOnly ? 'Gratis' : Fmt.money(it.cost),
                       style: tt.titleLarge!.copyWith(
+                        color: reducedFare ? cs.tertiary : null,
                         fontFeatures: AppTypography.tabular,
                       ),
                     ),
-                    Wrap(
-                      spacing: AppSpacing.md,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        NumText(
-                          Fmt.duration(it.duration),
-                          style: tt.titleLarge!.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: AppTypography.tabular,
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (reducedFare)
-                              Icon(Icons.school, size: 18, color: cs.tertiary),
-                            NumText(
-                              Fmt.money(it.cost),
-                              style: tt.titleMedium!.copyWith(
-                                color: reducedFare ? cs.tertiary : null,
-                                fontFeatures: AppTypography.tabular,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.sm),
                 ItineraryBadges(itinerary: it),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.directions_walk,
-                          size: 18,
-                          color: cs.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: NumText(
-                            '$walkMin min a pie · '
-                            '${it.transfers == 0 ? 'sin transbordos' : Fmt.plural(it.transfers, 'transbordo', 'transbordos')}',
-                            style: tt.bodyMedium!.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (reportCount > 0)
-                      _Tag(
-                        text: Fmt.plural(reportCount, 'reporte', 'reportes'),
-                        icon: Icons.warning_amber,
-                      ),
-                  ],
+                NumText(
+                  [
+                    'Llegas ${Fmt.time(it.arriveAt)}',
+                    '$walkMin min a pie',
+                    if (it.usesUnverifiedData) 'dato aprox.',
+                  ].join(' · '),
+                  style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                 ),
-                if (firstRide != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  NumText(
-                    'Toma ${[firstRide.line!, ...firstRide.alternatives.take(2)].map((l) => l.badgeLabel).join(' o ')} '
-                    'en ${firstRide.from.name} · '
-                    '${Fmt.time(firstRide.startTime.add(firstRide.wait))}',
-                    style: tt.labelLarge!.copyWith(color: cs.primary),
-                  ),
-                ],
-                if (labels.isNotEmpty || it.usesUnverifiedData) ...[
+                if (labels.isNotEmpty || reportCount > 0) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.xs,
                     children: [
                       for (final l in labels) _Tag(text: l, tonal: true),
-                      if (it.usesUnverifiedData) const ApproxDataChip(),
+                      if (reportCount > 0)
+                        _Tag(
+                          text: Fmt.plural(reportCount, 'reporte', 'reportes'),
+                          icon: Icons.warning_amber,
+                        ),
                     ],
                   ),
                 ],
@@ -235,8 +186,9 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bg = tonal ? cs.secondaryContainer : cs.surfaceContainerHighest;
-    final fg = tonal ? cs.onSecondaryContainer : cs.onSurface;
+    // Red belongs to alerts: a winner is told in the blue of the choices.
+    final bg = tonal ? cs.primaryContainer : cs.secondaryContainer;
+    final fg = tonal ? cs.onPrimaryContainer : cs.onSecondaryContainer;
     return Container(
       constraints: const BoxConstraints(minHeight: 24),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -61,55 +61,17 @@ class ProfileScreen extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final bigText = MediaQuery.textScalerOf(context).scale(14) > 20;
     return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
+      appBar: AppBar(title: const Text('Ajustes')),
       body: ReadableWidth(
         child: ListView(
           padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
           children: [
-            AzulejoBackground(
-              opacity: 0.10,
-              fade: AzulejoFade.towardsEnd,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Row(
-                  children: [
-                    // The launcher icon itself: same mark, same corners
-                    // as on the home screen.
-                    ClipRRect(
-                      borderRadius: AppRadii.card,
-                      child: Image.asset(
-                        'assets/images/app_icon.png',
-                        width: 56,
-                        height: 56,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('MuéveteUIO', style: tt.headlineSmall),
-                          Text(
-                            'Sin cuenta: todo se guarda solo en este teléfono.',
-                            style: tt.bodyMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SectionHeader('Tarifa'),
             SwitchListTile.adaptive(
               value: settings.reducedFare,
               onChanged: ctrl.setReducedFare,
               secondary: const Icon(Icons.school_outlined),
               title: const Text('Tarifa reducida'),
-              subtitle: const Text(
-                'Estudiantes, tercera edad y personas con discapacidad',
-              ),
+              subtitle: const Text('Estudiantes y tercera edad'),
             ),
             const SectionHeader('Apariencia'),
             Padding(
@@ -170,26 +132,24 @@ class ProfileScreen extends ConsumerWidget {
               onChanged: ctrl.setVibration,
               secondary: const Icon(Icons.vibration),
               title: const Text('Vibración'),
-              subtitle: const Text(
-                'Al enviar reportes y al acercarte a tu parada',
-              ),
+              subtitle: const Text('Avisa cuándo bajarte'),
             ),
             const SectionHeader('Privacidad'),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.gutter,
               ),
-              child: NumText(
-                'Los reportes son anónimos y caducan en 30 minutos. Tu ubicación '
-                'se usa solo en el teléfono para buscar paradas y rutas; no la '
-                'enviamos a ningún servidor.',
+              child: Text(
+                'Sin cuenta. Tus lugares, tus viajes y lo que la app aprende '
+                'de ti se quedan en este teléfono. Un reporte lleva el lugar, '
+                'nunca quién eres.',
                 style: tt.bodyMedium,
               ),
             ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: cs.error),
               title: Text(
-                'Borrar mis datos locales',
+                'Borrar mis datos',
                 style: TextStyle(color: cs.error),
               ),
               onTap: () => _confirmClear(context, ref),
@@ -201,23 +161,16 @@ class ProfileScreen extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/profile/sources'),
             ),
-            ListTile(
-              leading: const Icon(Icons.layers_outlined),
-              title: const Text('Probar el mapa vectorial (beta)'),
-              subtitle: const Text('Vista previa del nuevo motor de mapas'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/profile/vector-map'),
-            ),
             const ListTile(
               leading: Icon(Icons.info_outline),
               title: Text('Versión'),
-              trailing: Text(kAppVersion),
+              trailing: NumText(kAppVersion),
             ),
             Padding(
               padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: Text(
-                'Prototipo académico (EPN). No es una app oficial del Municipio '
-                'de Quito.',
+              child: NumText(
+                '© 2026 MuéveteUIO. Proyecto independiente del Municipio de '
+                'Quito y de los operadores.',
                 style: tt.bodySmall,
               ),
             ),

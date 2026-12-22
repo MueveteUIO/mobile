@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../map/vector/route_vector_map.dart';
+import '../../map/vector/vector_map.dart';
 import '../../map/presentation/widgets/map_layers.dart';
 import '../../map/presentation/widgets/stop_sheet.dart';
 import '../../planner/application/saved_places.dart';
@@ -83,8 +85,8 @@ class _LineDetail extends ConsumerWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  line.displayName,
-                  maxLines: 2,
+                  line.shortName,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -128,16 +130,17 @@ class _LineDetail extends ConsumerWidget {
                       route: line.sign ?? lineEnds(line, network),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text(lineEnds(line, network), style: tt.titleMedium),
+                    if (line.sign == null)
+                      Text(lineEnds(line, network), style: tt.titleMedium),
                     NumText(
                       lineServiceSummary(line),
                       style: tt.bodyMedium!.copyWith(
                         fontFeatures: AppTypography.tabular,
                       ),
                     ),
-                    if (!line.hasExplicitShape) ...[
+                    if (!line.hasExplicitShape || line.shapeInferred) ...[
                       const SizedBox(height: 4),
-                      const ApproxDataChip(text: 'Trazado aproximado'),
+                      const ApproxDataChip(text: 'Recorrido estimado'),
                     ],
                   ],
                 ),
@@ -166,22 +169,35 @@ class _LineDetail extends ConsumerWidget {
   }
 }
 
-class _ShapeMap extends StatelessWidget {
+class _ShapeMap extends ConsumerWidget {
   const _ShapeMap({required this.line, required this.network});
 
   final TransitLine line;
   final TransitNetwork network;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final stops = network.stopsOf(line);
     final style = line.mode.style(context);
     final cs = Theme.of(context).colorScheme;
     final pts = line.shape.isNotEmpty
         ? line.shape
         : [for (final s in stops) s.position];
+    final label = 'Mapa del recorrido de ${line.displayName}';
+    if (ref.watch(vectorMapsProvider)) {
+      return Semantics(
+        label: label,
+        child: RouteVectorMap(
+          // Joined stops are not a surveyed route: dotted, never solid.
+          parts: [RoutePart(pts, style.color, walk: !line.hasExplicitShape)],
+          stops: [for (final s in stops) (s.position, style.color)],
+          padding: const EdgeInsets.all(24),
+          interactive: false,
+        ),
+      );
+    }
     return Semantics(
-      label: 'Mapa del recorrido de ${line.displayName}',
+      label: label,
       child: LayoutBuilder(
         builder: (context, c) {
           final fit = fitPoints(

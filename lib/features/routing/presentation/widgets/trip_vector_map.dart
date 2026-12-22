@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../../core/geo/geo.dart';
+import '../../../map/vector/map_style.dart';
 import '../../../map/vector/vector_map.dart';
 import '../../domain/routing.dart';
 
@@ -14,7 +15,12 @@ import '../../domain/routing.dart';
 /// gets off. Pure, so it is tested without the map engine.
 @visibleForTesting
 ({Map<String, Object> done, Map<String, Object> ahead, double? bearing})
-tripGeometry(Itinerary it, {required int? legIndex, required LatLng at}) {
+tripGeometry(
+  Itinerary it, {
+  required int? legIndex,
+  required LatLng at,
+  double? along,
+}) {
   final done = <Map<String, Object>>[];
   final ahead = <Map<String, Object>>[];
   double? bearing;
@@ -35,12 +41,15 @@ tripGeometry(Itinerary it, {required int? legIndex, required LatLng at}) {
     } else if (i > legIndex) {
       add(ahead, leg, leg.path);
     } else {
-      final snap = GeoUtils.snapToPolyline(at, leg.path);
-      final along = snap != null && snap.distance < 80 ? snap.along : 0.0;
-      final cut = splitAlong(leg.path, along);
+      // The tracker knows which pass of a looping route this is; without it,
+      // the nearest point of the leg.
+      final snap = along == null ? GeoUtils.snapToPolyline(at, leg.path) : null;
+      final from =
+          along ?? (snap != null && snap.distance < 80 ? snap.along : 0.0);
+      final cut = splitAlong(leg.path, from);
       add(done, leg, cut.done);
       add(ahead, leg, cut.ahead);
-      bearing = bearingAlong(leg.path, along);
+      bearing = bearingAlong(leg.path, from);
     }
   }
   return (
@@ -63,6 +72,7 @@ class TripVectorMap extends StatefulWidget {
     required this.position,
     required this.listenable,
     required this.step,
+    this.along,
     this.bottomPadding = 0,
   });
 
@@ -73,6 +83,9 @@ class TripVectorMap extends StatefulWidget {
 
   /// Rider's position (snapped GPS, raw GPS, or the simulated stop).
   final LatLng Function() position;
+
+  /// Metres done of the current leg, when the tracker knows.
+  final double? Function()? along;
 
   /// Fires when [position] changes.
   final Listenable listenable;
@@ -123,7 +136,7 @@ class _TripVectorMapState extends State<TripVectorMap> {
     final map = _map;
     if (map == null || !mounted) return;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    await addBuildings(map, dark: dark);
+    await addBuildings(map, dark: dark, belowLayerId: firstLabelLayer);
     final it = widget.itinerary;
     await map.addGeoJsonSource('trip-done', Geo.collection(const []));
     await map.addGeoJsonSource('trip-ahead', Geo.collection(const []));
@@ -213,7 +226,12 @@ class _TripVectorMapState extends State<TripVectorMap> {
     final map = _map;
     if (map == null || !_ready || !mounted) return;
     final at = widget.position();
-    final g = tripGeometry(widget.itinerary, legIndex: widget.legIndex, at: at);
+    final g = tripGeometry(
+      widget.itinerary,
+      legIndex: widget.legIndex,
+      at: at,
+      along: widget.along?.call(),
+    );
     if (g.bearing != null) _lastBearing = g.bearing!;
     try {
       await Future.wait([
@@ -317,7 +335,7 @@ class _TripVectorMapState extends State<TripVectorMap> {
           compassEnabled: false,
           // OpenStreetMap credit stays visible above the sheet.
           attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-          attributionButtonMargins: Point(16, widget.bottomPadding + 16),
+          attributionButtonMargins: Point(12, widget.bottomPadding + 12),
           minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
         ),
         Positioned(

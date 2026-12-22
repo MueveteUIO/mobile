@@ -9,10 +9,9 @@ import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
 import '../domain/routing.dart';
-import 'search_screen.dart';
 import 'widgets/route_card.dart';
 
-/// S3 · Route results with sort chips and reduced-fare toggle.
+/// S3 · Route results, in the order this rider usually prefers.
 class ResultsScreen extends ConsumerStatefulWidget {
   const ResultsScreen({super.key, required this.query});
 
@@ -47,7 +46,6 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         ref.watch(nearbyReportsProvider(routeReportsQuery(query))).value ??
         const <UserReport>[];
     final byLine = reportsByLine(reports);
-    final meta = ref.watch(transitNetworkProvider).value?.meta;
     final tt = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
@@ -67,7 +65,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               Text(
-                'Desde ${query.origin.name}',
+                'Desde ${query.origin.spoken}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tt.bodyMedium!.copyWith(
@@ -91,50 +89,48 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: AppSpacing.xl),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                AppSpacing.sm,
-                AppSpacing.gutter,
-                0,
-              ),
-              child: Semantics(
-                label: 'Ordenar rutas',
-                container: true,
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Default first, so the selected chip never sits alone
-                    // on a second row.
-                    for (final c in const [
-                      RouteCriterion.fastest,
-                      RouteCriterion.cheapest,
-                      RouteCriterion.fewestTransfers,
-                    ])
-                      ChoiceChip(
-                        label: Text(c.uiLabel),
-                        selected: _sort == c,
-                        onSelected: (on) =>
-                            setState(() => _sort = on ? c : null),
-                      ),
-                  ],
+            // Nothing to sort until there are two ways to go.
+            if ((options.value?.length ?? 2) > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter,
+                  AppSpacing.sm,
+                  AppSpacing.gutter,
+                  0,
+                ),
+                child: Semantics(
+                  label: 'Ordenar rutas',
+                  container: true,
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      // Default first, so the selected chip never sits alone
+                      // on a second row.
+                      for (final c in const [
+                        RouteCriterion.fastest,
+                        RouteCriterion.cheapest,
+                        RouteCriterion.fewestTransfers,
+                      ])
+                        ChoiceChip(
+                          label: Text(c.uiLabel),
+                          selected: _sort == c,
+                          onSelected: (on) =>
+                              setState(() => _sort = on ? c : null),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const ReducedFareTile(),
+            // Said, not shown: the selected chip already shows it.
             Semantics(
               liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.gutter,
-                ),
-                child: Text(switch (_sort) {
-                  null => 'Ordenado para ti',
-                  final c => 'Ordenado por ${c.uiLabel.toLowerCase()}',
-                }, style: tt.bodySmall),
-              ),
+              label: switch (_sort) {
+                null => 'Ordenado para ti',
+                final c => 'Ordenado por ${c.uiLabel.toLowerCase()}',
+              },
+              child: const SizedBox(height: AppSpacing.sm),
             ),
             ...options.when(
               data: (list) {
@@ -196,12 +192,15 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             total: sorted.length,
                             reducedFare: reduced,
                             labels: [
-                              for (final c in const [
-                                RouteCriterion.fastest,
-                                RouteCriterion.cheapest,
-                                RouteCriterion.fewestTransfers,
-                              ])
-                                if (identical(win[c], sorted[i])) c.uiLabel,
+                              if (list.length > 1)
+                                for (final c in const [
+                                  RouteCriterion.fastest,
+                                  RouteCriterion.cheapest,
+                                  RouteCriterion.fewestTransfers,
+                                ])
+                                  if (identical(win[c], sorted[i])) c.uiLabel,
+                              if (sorted[i].backupFor(list) case final l?)
+                                'Si no pasa ${l.badgeLabel}',
                             ],
                             reportCount: sorted[i].lines.fold(
                               0,
@@ -246,23 +245,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 AppSpacing.gutter,
                 0,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: NumText(
-                      'Tiempos aproximados (frecuencias, no GPS de los buses).'
-                      '${meta == null || meta.sources.isEmpty ? '' : ' Fuente: ${meta.sources.first.name.split(' – ').first}.'}',
-                      style: tt.bodySmall,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'Tiempos estimados: ningún bus de Quito comparte su GPS.',
+                style: tt.bodySmall,
               ),
             ),
           ],

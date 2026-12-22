@@ -1,16 +1,15 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/location_prompt.dart';
 import '../../profile/application/settings_controller.dart';
+import '../../map/vector/route_vector_map.dart';
+import '../../map/vector/vector_map.dart';
 import '../application/route_query.dart';
 import '../domain/routing.dart';
 import 'widgets/itinerary_map.dart';
@@ -151,11 +150,38 @@ class _DetailState extends ConsumerState<_Detail> {
     return Scaffold(
       body: MapSheetLayout(
         initialSize: AppSizes.sheetHalf,
-        map: ItineraryMap(
-          itinerary: it,
-          highlighted: _highlight,
-          bottomPadding: height * AppSizes.sheetHalf,
-        ),
+        map: ref.watch(vectorMapsProvider)
+            ? RouteVectorMap(
+                parts: [
+                  for (final l in it.legs)
+                    RoutePart(
+                      l.path,
+                      legStyle(context, l).color,
+                      walk: l.type == LegType.walk,
+                    ),
+                ],
+                stops: [
+                  if (it.legs.isNotEmpty)
+                    (it.legs.first.from.position, cs.primary),
+                  for (final l in it.rides) ...[
+                    (l.from.position, legStyle(context, l).color),
+                    (l.to.position, legStyle(context, l).color),
+                  ],
+                ],
+                destination: it.legs.lastOrNull?.to.position,
+                highlighted: _highlight,
+                padding: EdgeInsets.fromLTRB(
+                  48,
+                  MediaQuery.paddingOf(context).top + 64,
+                  48,
+                  height * AppSizes.sheetHalf + 32,
+                ),
+              )
+            : ItineraryMap(
+                itinerary: it,
+                highlighted: _highlight,
+                bottomPadding: height * AppSizes.sheetHalf,
+              ),
         overlays: [
           Positioned(
             top: 0,
@@ -167,16 +193,17 @@ class _DetailState extends ConsumerState<_Detail> {
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Row(
                   children: [
-                    IconButton.filledTonal(
+                    IconButton.filled(
                       tooltip: 'Volver',
+                      style: IconButton.styleFrom(
+                        backgroundColor: cs.brightness == Brightness.dark
+                            ? cs.surfaceContainerHigh
+                            : cs.surfaceContainerLowest,
+                        foregroundColor: cs.onSurface,
+                        elevation: AppElevation.level2,
+                      ),
                       onPressed: () => context.pop(),
                       icon: const Icon(Icons.arrow_back),
-                    ),
-                    const Spacer(),
-                    IconButton.filledTonal(
-                      tooltip: 'Leyenda de modos',
-                      onPressed: () => showModeLegend(context),
-                      icon: const Icon(Icons.layers_outlined),
                     ),
                   ],
                 ),
@@ -217,9 +244,19 @@ class _DetailState extends ConsumerState<_Detail> {
                     if (reduced)
                       Icon(Icons.school, size: 18, color: cs.tertiary),
                     NumText(
-                      '${reduced ? 'Tarifa reducida' : 'Total'} ${Fmt.money(it.cost)} · '
-                      '${it.transfers == 0 ? 'sin transbordos' : Fmt.plural(it.transfers, 'transbordo', 'transbordos')} · '
-                      '${Fmt.distance(it.walkMeters)} a pie',
+                      [
+                        if (!it.isWalkOnly) ...[
+                          '${reduced ? 'Tarifa reducida' : 'Pagas'} '
+                              '${Fmt.money(it.cost)}',
+                          if (it.transfers > 0)
+                            Fmt.plural(
+                              it.transfers,
+                              'transbordo',
+                              'transbordos',
+                            ),
+                        ],
+                        '${Fmt.distance(it.walkMeters)} a pie',
+                      ].join(' · '),
                       style: tt.bodyLarge!.copyWith(
                         color: reduced ? cs.tertiary : null,
                       ),
@@ -235,23 +272,15 @@ class _DetailState extends ConsumerState<_Detail> {
               ],
             ),
           ),
-          const SectionHeader('Pasos'),
+          const SizedBox(height: AppSpacing.md),
           LegTimeline(
             itinerary: it,
-            originName: q.origin.name,
+            originName: q.origin.spoken,
             destinationName: q.destination.name,
             network: network,
             reportsByLine: byLine,
             onLegTap: (i) =>
                 _highlight.value = _highlight.value == i ? null : i,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.gutter),
-            child: Text(
-              'Toca un paso para verlo en el mapa. Tiempos estimados según '
-              'la frecuencia de cada línea.',
-              style: tt.bodySmall,
-            ),
           ),
         ],
         bottomBar: SizedBox(
@@ -265,95 +294,4 @@ class _DetailState extends ConsumerState<_Detail> {
       ),
     );
   }
-}
-
-/// Legend: icon + pattern + name for each mode (DESIGN.md S4).
-Future<void> showModeLegend(BuildContext context) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    isScrollControlled: true,
-    builder: (context) {
-      final tt = Theme.of(context).textTheme;
-      return SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.gutter,
-              ),
-              child: Text('Leyenda', style: tt.headlineSmall),
-            ),
-            for (final m in TransitModeStyle.modes)
-              Builder(
-                builder: (context) {
-                  final s = TransitModeStyle.resolve(context, m);
-                  return ListTile(
-                    leading: ModeIconCircle(style: s),
-                    title: Text(s.label),
-                    trailing: SizedBox(
-                      width: 64,
-                      height: 12,
-                      child: CustomPaint(painter: _PatternSample(s)),
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-/// Drawn `[start, end]` segments of a dash [pattern] over [width].
-///
-/// A null / empty pattern, or one whose lengths are not all positive and
-/// finite, draws a solid line (avoids an endless loop on 0-length dashes).
-/// A non-positive or non-finite [width] draws nothing.
-List<(double, double)> dashSegments(List<double>? pattern, double width) {
-  if (!width.isFinite || width <= 0) return const [];
-  if (pattern == null ||
-      pattern.isEmpty ||
-      pattern.any((d) => !d.isFinite || d <= 0)) {
-    return [(0, width)];
-  }
-  final out = <(double, double)>[];
-  var x = 0.0;
-  for (var i = 0; x < width; i++) {
-    final len = pattern[i % pattern.length];
-    if (i.isEven) out.add((x, math.min(x + len, width)));
-    x += len;
-  }
-  return out;
-}
-
-class _PatternSample extends CustomPainter {
-  _PatternSample(this.style);
-
-  final TransitModeStyle style;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = style.color
-      ..strokeWidth = style.strokeWidth
-      ..strokeCap = StrokeCap.butt;
-    final y = size.height / 2;
-    if (style.dotted) {
-      for (double x = 2; x < size.width; x += 8) {
-        canvas.drawCircle(Offset(x, y), style.strokeWidth / 2, p);
-      }
-      return;
-    }
-    for (final (a, b) in dashSegments(style.dashPattern, size.width)) {
-      canvas.drawLine(Offset(a, y), Offset(b, y), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PatternSample old) => old.style.mode != style.mode;
 }

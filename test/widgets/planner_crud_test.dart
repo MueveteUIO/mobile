@@ -185,7 +185,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Descartar'));
       await settle(tester);
-      expect(find.text('Planificar'), findsWidgets);
+      expect(find.text('Mis viajes'), findsWidgets);
       expect(c.read(savedPlacesProvider.notifier).byId('p1')!.label, 'Casa');
       await tearDownApp(tester);
     });

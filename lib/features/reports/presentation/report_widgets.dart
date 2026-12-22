@@ -106,9 +106,8 @@ class ReportChip extends ConsumerWidget {
         .read(reportsControllerProvider.notifier)
         .recentlyReported(type, lineId);
     final tt = Theme.of(context).textTheme;
-    final fg = done
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : s.onContainer;
+    final cs = Theme.of(context).colorScheme;
+    final fg = done ? cs.onSurfaceVariant : cs.onSurface;
     return Semantics(
       button: true,
       enabled: !done,
@@ -118,10 +117,12 @@ class ReportChip extends ConsumerWidget {
       child: SizedBox(
         width: width,
         child: Material(
-          color: done
-              ? Theme.of(context).colorScheme.surfaceContainerHigh
-              : s.container,
-          borderRadius: AppRadii.chip,
+          // A row of tinted blocks shouts; the icon carries the type.
+          color: done ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.chip,
+            side: BorderSide(color: cs.outlineVariant),
+          ),
           child: InkWell(
             borderRadius: AppRadii.chip,
             onTap: done ? null : onPressed,
@@ -135,7 +136,11 @@ class ReportChip extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(done ? Icons.check : s.icon, size: 24, color: fg),
+                    Icon(
+                      done ? Icons.check : s.icon,
+                      size: 24,
+                      color: done ? fg : s.color,
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Column(

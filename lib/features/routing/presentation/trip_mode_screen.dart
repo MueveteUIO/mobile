@@ -310,6 +310,14 @@ class _TripState extends ConsumerState<_Trip> {
                   legIndex: step?.legIndex,
                   step: _step,
                   position: () => _position,
+                  along: () {
+                    final live = _live;
+                    return live != null &&
+                            live.onRoute &&
+                            live.legIndex == step?.legIndex
+                        ? live.alongLeg
+                        : null;
+                  },
                   listenable: _moved,
                   bottomPadding: MediaQuery.sizeOf(context).height * 0.5,
                 )
@@ -461,7 +469,7 @@ class _TripState extends ConsumerState<_Trip> {
                   label: const Text('Te saliste de la ruta. Buscar otra'),
                 ),
               ),
-            if (!_done) ...[
+            if (lineId != null) ...[
               const SectionHeader('¿Cómo va tu bus?'),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -489,16 +497,13 @@ class _TripState extends ConsumerState<_Trip> {
                   ],
                 ),
               ),
-              if (kTripDemo)
-                SwitchListTile.adaptive(
-                  value: _simulate,
-                  onChanged: _setSimulate,
-                  title: const Text('Simular avance'),
-                  subtitle: const Text(
-                    'Demostración: avanza una parada cada 4 segundos.',
-                  ),
-                ),
             ],
+            if (kTripDemo && !_done)
+              SwitchListTile.adaptive(
+                value: _simulate,
+                onChanged: _setSimulate,
+                title: const Text('Simular avance'),
+              ),
             if (!_tracking)
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.gutter),
