@@ -153,6 +153,33 @@ class Itinerary {
   /// Concatenated geometry of all legs.
   List<LatLng> get fullPath => [for (final l in legs) ...l.path];
 
+  /// At least as good as [o] in time, money and transfers, and better in one.
+  bool dominates(Itinerary o) {
+    final c = (cost * 100).round(), oc = (o.cost * 100).round();
+    final d = duration.inSeconds, od = o.duration.inSeconds;
+    return transfers <= o.transfers &&
+        c <= oc &&
+        d <= od &&
+        (transfers < o.transfers || c < oc || d < od);
+  }
+
+  /// Whether both ride some line: if it is not running, both fail.
+  bool sharesLineWith(Itinerary o) {
+    final mine = {for (final l in lines) l.id};
+    return o.lines.any((l) => mine.contains(l.id));
+  }
+
+  /// The line whose absence makes this option the good one: set when another
+  /// of [options] beats it in everything but rides something else.
+  TransitLine? backupFor(List<Itinerary> options) {
+    for (final o in options) {
+      if (!identical(o, this) && o.rides.isNotEmpty && o.dominates(this)) {
+        return o.lines.first;
+      }
+    }
+    return null;
+  }
+
   /// Key identifying the sequence of lines (used for deduplication).
   String get signature =>
       isWalkOnly ? 'walk' : [for (final l in lines) l.id].join('>');

@@ -119,13 +119,17 @@ class DataSourcesScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.layers_outlined),
-              title: const Text('Teselas de tile.openstreetmap.org'),
-              subtitle: const Text(
-                'Uso de prototipo según la política de teselas de OSM',
-              ),
+              title: const Text('OpenFreeMap y © OpenMapTiles'),
+              subtitle: const Text('Mapa vectorial'),
+              onTap: () => _open(context, 'https://openfreemap.org'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.terrain_outlined),
+              title: const Text('Terrain Tiles de AWS Open Data'),
+              subtitle: const Text('Relieve, con datos de SRTM y otros'),
               onTap: () => _open(
                 context,
-                'https://operations.osmfoundation.org/policies/tiles/',
+                'https://registry.opendata.aws/terrain-tiles/',
               ),
             ),
             const SectionHeader('Lugares del buscador'),

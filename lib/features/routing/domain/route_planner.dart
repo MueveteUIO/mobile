@@ -417,15 +417,6 @@ class RaptorRoutePlanner implements RoutePlanner {
 
   List<Itinerary> _select(List<Itinerary> all, RouteCriterion criterion) {
     if (all.isEmpty) return all;
-    bool dominates(Itinerary a, Itinerary b) {
-      final ac = (a.cost * 100).round(), bc = (b.cost * 100).round();
-      final ad = a.duration.inSeconds, bd = b.duration.inSeconds;
-      return a.transfers <= b.transfers &&
-          ac <= bc &&
-          ad <= bd &&
-          (a.transfers < b.transfers || ac < bc || ad < bd);
-    }
-
     // Deduplicate by line sequence, keeping the best by criterion.
     final sorted = List.of(all);
     sortItineraries(sorted, criterion);
@@ -436,10 +427,11 @@ class RaptorRoutePlanner implements RoutePlanner {
     final candidates = unique.values.toList();
     final pareto = [
       for (final a in candidates)
-        if (!candidates.any((b) => !identical(a, b) && dominates(b, a))) a,
+        if (!candidates.any((b) => !identical(a, b) && b.dominates(a))) a,
     ];
     final result = [...pareto];
-    // Fill with reasonable non-dominated-by-much alternatives for variety.
+    // An option that loses on time, money and transfers is only worth showing
+    // as a plan B: it must not depend on a line of what beats it.
     if (config.alternativeSlack > 0 && result.length < config.maxResults) {
       final fastest = candidates
           .map((e) => e.duration.inSeconds)
@@ -447,9 +439,11 @@ class RaptorRoutePlanner implements RoutePlanner {
       final limit = fastest * config.alternativeSlack + 600;
       for (final it in candidates) {
         if (result.length >= config.maxResults) break;
-        if (!result.contains(it) && it.duration.inSeconds <= limit) {
-          result.add(it);
+        if (result.contains(it) || it.duration.inSeconds > limit) continue;
+        if (result.any((r) => r.dominates(it) && r.sharesLineWith(it))) {
+          continue;
         }
+        result.add(it);
       }
     }
     sortItineraries(result, criterion);

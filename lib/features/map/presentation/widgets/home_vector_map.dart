@@ -18,6 +18,7 @@ import '../../application/map_layers.dart';
 import '../../application/map_state.dart';
 import '../../traffic/traffic_model.dart';
 import '../../vector/home_layers.dart';
+import '../../vector/map_style.dart';
 import '../../vector/vector_map.dart';
 
 /// Drives a [HomeVectorMap] from the home screen: flights, the follow
@@ -272,7 +273,9 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
         imageScale,
       );
 
-      if (isVectorStyle(_style ?? '')) await addBuildings(map, dark: dark);
+      final own = isVectorStyle(_style ?? '');
+      // Routes and traffic run under the street names.
+      final names = own ? firstLabelLayer : null;
 
       // Traffic, right above the basemap.
       if (liveTrafficAvailable) {
@@ -333,6 +336,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
             only,
             ['get', 'free'],
           ],
+          belowLayerId: names,
           enableInteraction: false,
         );
         await map.addLineLayer(
@@ -357,6 +361,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
           ),
           minzoom: minzoom,
           filter: ['all', only, jam],
+          belowLayerId: names,
           enableInteraction: false,
         );
         await map.addLineLayer(
@@ -371,6 +376,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
           ),
           minzoom: minzoom,
           filter: ['all', only, jam],
+          belowLayerId: names,
           enableInteraction: false,
         );
         traffic.addAll([
@@ -408,6 +414,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
           '!',
           ['get', 'bus'],
         ],
+        belowLayerId: names,
         enableInteraction: false,
       );
       final lineIds = ['lines-casing'];
@@ -441,6 +448,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
               g,
             ],
           ],
+          belowLayerId: names,
           enableInteraction: false,
         );
         lineIds.add('lines-$g');
@@ -805,8 +813,12 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
           pulseColor: const Color(0xFF1A3E96),
         ),
         compassEnabled: false,
-        attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-        attributionButtonMargins: Point(12, widget.bottomInset + 12),
+        // The bottom belongs to the thumb; credits stay visible on top.
+        attributionButtonPosition: ml.AttributionButtonPosition.topRight,
+        attributionButtonMargins: Point(
+          12,
+          MediaQuery.paddingOf(context).top + 8,
+        ),
         minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
       ),
     );

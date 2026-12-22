@@ -18,7 +18,6 @@ class PlannerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final places = ref.watch(savedPlacesProvider);
     final trips = ref.watch(recurringTripsProvider);
-    final tt = Theme.of(context).textTheme;
     final missing = [
       for (final k in const [
         SavedPlaceKind.home,
@@ -28,7 +27,17 @@ class PlannerScreen extends ConsumerWidget {
         if (!places.any((p) => p.kind == k)) k,
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Planificar')),
+      appBar: AppBar(
+        title: const Text('Mis viajes'),
+        actions: [
+          IconButton(
+            tooltip: 'Ajustes',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/profile'),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/planner/trip/new'),
         icon: const Icon(Icons.add),
@@ -38,7 +47,7 @@ class PlannerScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 96),
           children: [
-            const SectionHeader('Mis lugares'),
+            const SectionHeader('Lugares', first: true),
             for (final p in places)
               ListTile(
                 leading: CircleAvatar(child: Icon(p.kind.icon)),
@@ -87,24 +96,14 @@ class PlannerScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            const SectionHeader('Viajes frecuentes'),
+            const SectionHeader('Viajes de cada semana'),
             if (trips.isEmpty)
               const EmptyState(
                 icon: Icons.event_repeat,
-                message:
-                    'Guarda los viajes que haces seguido y te diremos a qué '
-                    'hora salir para llegar a tiempo.',
+                message: 'Guarda un viaje y te decimos a qué hora salir.',
               )
             else
               for (final t in trips) _TripCard(trip: t),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: NumText(
-                'La hora sugerida incluye un margen de 10 min en hora pico '
-                '(06:30–08:30 y 17:00–19:30) y 5 min el resto del día.',
-                style: tt.bodySmall,
-              ),
-            ),
           ],
         ),
       ),

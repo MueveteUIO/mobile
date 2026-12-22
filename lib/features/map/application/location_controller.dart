@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../profile/application/settings_controller.dart';
 import 'location_filter.dart';
 
 /// Permission / service status as the UI needs it.
@@ -76,8 +78,28 @@ class GeolocatorLocationService implements LocationService {
   /// Android only: the rider declined Google's location-accuracy dialog,
   /// so the fused provider gives nothing. Fall back, like Google Maps, to
   /// the platform `LocationManager` (the GPS chip itself), which never
-  /// shows that dialog. Remembered for the app's lifetime.
-  bool _legacy = false;
+  /// shows that dialog. Remembered across launches: asking on every start
+  /// what somebody already declined is nagging.
+  late bool _legacy = _declinedRecently();
+
+  GeolocatorLocationService([this._prefs]);
+
+  final SharedPreferences? _prefs;
+
+  static const _declinedKey = 'location.accuracyDeclinedAt';
+  static const _askAgainAfter = Duration(days: 30);
+
+  bool _declinedRecently() {
+    final at = _prefs?.getInt(_declinedKey);
+    return at != null &&
+        DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at)) <
+            _askAgainAfter;
+  }
+
+  void _useGpsChip() {
+    _legacy = true;
+    _prefs?.setInt(_declinedKey, DateTime.now().millisecondsSinceEpoch);
+  }
 
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -141,7 +163,7 @@ class GeolocatorLocationService implements LocationService {
       p = await fix();
     } catch (_) {
       if (!_android || _legacy) rethrow;
-      _legacy = true;
+      _useGpsChip();
       p = await fix();
     }
     return LatLng(p.latitude, p.longitude);
@@ -179,7 +201,7 @@ class GeolocatorLocationService implements LocationService {
         return;
       } catch (_) {
         if (!_android) rethrow;
-        _legacy = true;
+        _useGpsChip();
       }
     }
     yield* fixes();
@@ -201,7 +223,7 @@ class GeolocatorLocationService implements LocationService {
 }
 
 final locationServiceProvider = Provider<LocationService>(
-  (ref) => GeolocatorLocationService(),
+  (ref) => GeolocatorLocationService(ref.watch(sharedPreferencesProvider)),
 );
 
 /// Current location state.

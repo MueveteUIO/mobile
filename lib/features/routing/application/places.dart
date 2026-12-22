@@ -59,9 +59,14 @@ class Place {
     kind: PlaceKind.mapPoint,
   );
 
+  static const _here = 'Tu ubicación';
+
   /// "Tu ubicación".
   factory Place.current(LatLng p) =>
-      Place(name: 'Tu ubicación', position: p, kind: PlaceKind.currentLocation);
+      Place(name: _here, position: p, kind: PlaceKind.currentLocation);
+
+  /// [name] inside a sentence: "Desde tu ubicación", "Desde El Recreo".
+  String get spoken => name == _here ? 'tu ubicación' : name;
 
   /// A transit stop.
   factory Place.stop(Stop s) => Place(

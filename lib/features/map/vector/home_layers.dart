@@ -18,10 +18,10 @@ import 'vector_map.dart';
 /// the widget only uploads these collections and styles them.
 
 /// Glyphs for the raster styles (cluster counts, labels), same as the
-/// OpenFreeMap vector styles.
+/// vector style.
 const _glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
-/// Style for [base]: the OpenFreeMap vector basemap for the normal map,
+/// Style for [base]: the app's vector basemap for the normal map,
 /// a one-source raster style for satellite, relief and transport, so every
 /// map type of the layers sheet keeps working on the vector engine.
 String homeStyle(MapBaseType base, {required bool dark}) {
@@ -54,7 +54,7 @@ String rasterStyle(UioTileStyle t) {
 }
 
 /// Whether [style] is the vector basemap (has OpenMapTiles buildings).
-bool isVectorStyle(String style) => style.startsWith('http');
+bool isVectorStyle(String style) => style.contains('"openmaptiles"');
 
 bool _isBus(TransitLine l) =>
     l.mode == TransitMode.busUrbano || l.mode == TransitMode.interparroquial;
@@ -89,7 +89,8 @@ Map<String, Object> homeLines(
 }) {
   final out = <Map<String, Object>>[];
   for (final l in lines) {
-    if (l.shape.length < 2) continue;
+    // Stops joined with straight strokes would cross parks and campuses.
+    if (!l.hasExplicitShape) continue;
     final s = TransitModeStyle.of(l.mode.styleKey, brightness: brightness);
     final strong = emphasized.contains(l.id);
     final bus = _isBus(l) && !strong;

@@ -105,7 +105,7 @@ void main() {
     );
     node.owner!.performAction(node.id, SemanticsAction.tap);
     await settle(tester);
-    expect(find.text('Lugares conocidos'), findsOneWidget);
+    expect(find.text('Hasta'), findsOneWidget);
     h.dispose();
     await tearDownApp(tester);
   });

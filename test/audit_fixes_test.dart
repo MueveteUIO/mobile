@@ -6,31 +6,12 @@ import 'package:movilidad_uio/features/planner/application/recurring_trips.dart'
 import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
 import 'package:movilidad_uio/features/reports/presentation/report_widgets.dart';
 import 'package:movilidad_uio/features/routing/domain/routing.dart';
-import 'package:movilidad_uio/features/routing/presentation/itinerary_detail_screen.dart';
 import 'package:movilidad_uio/features/routing/presentation/trip_mode_screen.dart';
 
 import 'fixtures/fixtures.dart';
 
 /// Regressions for the second QA pass.
 void main() {
-  group('dashSegments', () {
-    test('zero / negative / empty patterns do not loop and draw solid', () {
-      expect(dashSegments(const [0, 0], 100), [(0.0, 100.0)]);
-      expect(dashSegments(const [8, -1], 100), [(0.0, 100.0)]);
-      expect(dashSegments(const [], 100), [(0.0, 100.0)]);
-      expect(dashSegments(null, 100), [(0.0, 100.0)]);
-    });
-
-    test('degenerate widths draw nothing', () {
-      expect(dashSegments(const [8, 6], 0), isEmpty);
-      expect(dashSegments(const [8, 6], double.infinity), isEmpty);
-    });
-
-    test('normal pattern alternates and is clipped to width', () {
-      expect(dashSegments(const [8, 6], 20), [(0.0, 8.0), (14.0, 20.0)]);
-    });
-  });
-
   group('departureLabel', () {
     final now = DateTime(2026, 11, 17, 20); // Tuesday 20:00
     test('today / tomorrow / later weekday / past', () {

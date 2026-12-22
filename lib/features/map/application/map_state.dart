@@ -34,16 +34,26 @@ final mapFocusProvider = NotifierProvider<MapFocusController, LatLng>(
 /// A stop with its distance to the focus point.
 typedef NearbyStop = ({Stop stop, double meters, List<TransitLine> lines});
 
-/// Stops within 1 km of [mapFocusProvider] (max 8), with serving lines.
+/// Stops within 1 km of [mapFocusProvider] (max 6), nearest first. A stop
+/// whose lines all pass at a nearer one adds nothing and is left out.
 final nearbyStopsProvider = Provider<List<NearbyStop>?>((ref) {
   final index = ref.watch(stopIndexProvider);
   final network = ref.watch(transitNetworkProvider).value;
   if (index == null || network == null) return null;
   final focus = ref.watch(mapFocusProvider);
-  return [
-    for (final h in index.within(focus, 1000).take(8))
-      (stop: h.item, meters: h.distance, lines: network.linesAt(h.item.id)),
-  ];
+  final seen = <String>{};
+  final out = <NearbyStop>[];
+  for (final h in index.within(focus, 1000)) {
+    final lines = network.linesAt(h.item.id);
+    var adds = false;
+    for (final l in lines) {
+      if (seen.add(l.id)) adds = true;
+    }
+    if (!adds) continue;
+    out.add((stop: h.item, meters: h.distance, lines: lines));
+    if (out.length == 6) break;
+  }
+  return out;
 });
 
 /// Live reports around the focus point (3 km).

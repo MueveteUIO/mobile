@@ -58,6 +58,52 @@ void main() {
 
   const recreo = LatLng(-0.2526, -78.5222);
   const epn = LatLng(-0.2105, -78.4891);
+
+  test(
+    'every option earns its place: best at something, or a plan B',
+    () async {
+      const places = [
+        recreo,
+        epn,
+        LatLng(-0.2952, -78.5563), // Quitumbe
+        LatLng(-0.0976, -78.4259), // Carapungo
+        LatLng(-0.1760, -78.4790), // La Carolina
+        LatLng(-0.2830, -78.5480), // Quitumbe norte
+      ];
+      var backups = 0;
+      for (final a in places) {
+        for (final b in places) {
+          if (a == b) continue;
+          final options = await planner.plan(
+            origin: a,
+            destination: b,
+            departAt: DateTime(2026, 12, 14, 9),
+          );
+          for (final o in options) {
+            final better = options.where((x) => x.dominates(o));
+            expect(
+              better.any((x) => x.sharesLineWith(o)),
+              isFalse,
+              reason:
+                  '${o.signature} loses to ${better.map((x) => x.signature)}',
+            );
+            if (better.isNotEmpty) {
+              backups++;
+              final line = o.backupFor(options)!;
+              expect(o.lines.map((l) => l.id), isNot(contains(line.id)));
+            }
+          }
+        }
+      }
+      expect(backups, greaterThan(0));
+    },
+  );
+
+  test('routes rebuilt from their stops say so', () {
+    final guessed = network.lines.where((l) => l.shapeInferred);
+    expect(guessed.map((l) => l.id), contains('corr_ccn'));
+    expect(guessed.every((l) => l.hasExplicitShape), isTrue);
+  });
   // Tuesday 07:00, typical morning commute.
   final departAt = DateTime(2026, 11, 17, 7);
 

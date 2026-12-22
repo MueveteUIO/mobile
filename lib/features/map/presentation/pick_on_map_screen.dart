@@ -3,11 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../data/providers.dart';
 import '../application/location_controller.dart';
 import '../application/map_state.dart';
+import '../vector/vector_map.dart';
 import 'widgets/map_layers.dart';
 
 /// "Elegir en mapa": fixed center pin; pops with the chosen [LatLng].
@@ -27,6 +29,14 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen> {
       ref.read(locationControllerProvider).position ??
       ref.read(mapFocusProvider);
 
+  ml.MapLibreMapController? _vector;
+
+  /// The point under the pin.
+  LatLng get _chosen {
+    final t = _vector?.cameraPosition?.target;
+    return t == null ? _center : LatLng(t.latitude, t.longitude);
+  }
+
   @override
   void dispose() {
     _map.dispose();
@@ -41,13 +51,28 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: AppMap(
-              controller: _map,
-              initialCenter: _center,
-              initialZoom: 15,
-              onPositionChanged: (camera, _) => _center = camera.center,
-              children: const [_PickLines()],
-            ),
+            child: ref.watch(vectorMapsProvider)
+                ? ml.MapLibreMap(
+                    styleString: VectorStyle.of(
+                      dark: Theme.of(context).brightness == Brightness.dark,
+                    ),
+                    initialCameraPosition: ml.CameraPosition(
+                      target: toMl(_center),
+                      zoom: 15.5,
+                    ),
+                    trackCameraPosition: true,
+                    onMapCreated: (c) => _vector = c,
+                    compassEnabled: false,
+                    tiltGesturesEnabled: false,
+                    minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
+                  )
+                : AppMap(
+                    controller: _map,
+                    initialCenter: _center,
+                    initialZoom: 15,
+                    onPositionChanged: (camera, _) => _center = camera.center,
+                    children: const [_PickLines()],
+                  ),
           ),
           IgnorePointer(
             child: Center(
@@ -65,27 +90,13 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen> {
           Positioned(
             left: AppSpacing.gutter,
             right: AppSpacing.gutter,
-            top: AppSpacing.md,
-            child: Material(
-              color: cs.surfaceContainerLowest,
-              borderRadius: AppRadii.field,
-              elevation: AppElevation.level2,
-              child: const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Text('Mueve el mapa para ubicar el punto'),
-              ),
-            ),
-          ),
-          Positioned(
-            left: AppSpacing.gutter,
-            right: AppSpacing.gutter,
             bottom: AppSpacing.xxxl,
             child: SafeArea(
               top: false,
               child: FilledButton.icon(
-                onPressed: () => context.pop(_center),
+                onPressed: () => context.pop(_chosen),
                 icon: const Icon(Icons.check),
-                label: const Text('Confirmar este punto'),
+                label: const Text('Elegir este punto'),
               ),
             ),
           ),

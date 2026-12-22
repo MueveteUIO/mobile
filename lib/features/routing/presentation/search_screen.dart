@@ -11,7 +11,6 @@ import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/location_prompt.dart';
 import '../../map/traffic/road_network.dart';
 import '../../planner/application/saved_places.dart';
-import '../../profile/application/settings_controller.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
 
@@ -92,24 +91,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return chosen == null || chosen.name != _ctrl.text;
   }
 
+  /// Chooses [p] for the active field. With both ends known there is nothing
+  /// left to ask: the routes open at once.
   void _select(Place p) {
     final draft = ref.read(tripDraftProvider.notifier);
-    if (_active == _Field.origin) {
-      draft.setOrigin(p);
-      _originCtrl.text = p.name;
-      if (ref.read(tripDraftProvider).destination == null) {
-        _destFocus.requestFocus();
-      } else {
-        FocusScope.of(context).unfocus();
-      }
+    final origin = _active == _Field.origin;
+    origin ? draft.setOrigin(p) : draft.setDestination(p);
+    (origin ? _originCtrl : _destCtrl).text = p.name;
+    if (ref.read(tripDraftProvider).complete) {
+      // On the nodes: unfocusing the route's scope would remember the field
+      // and bring the keyboard back when the rider returns from the routes.
+      _originFocus.unfocus();
+      _destFocus.unfocus();
+      _submit();
     } else {
-      draft.setDestination(p);
-      _destCtrl.text = p.name;
-      if (ref.read(tripDraftProvider).origin == null) {
-        _originFocus.requestFocus();
-      } else {
-        FocusScope.of(context).unfocus();
-      }
+      (origin ? _destFocus : _originFocus).requestFocus();
     }
     setState(() {});
   }
@@ -186,10 +182,39 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final noGps = !ref.watch(
       locationControllerProvider.select((s) => s.granted),
     );
-    final tt = Theme.of(context).textTheme;
     final typing = _typing;
     return Scaffold(
-      appBar: AppBar(title: const Text('Planear viaje')),
+      appBar: AppBar(
+        actions: [
+          // Same ceiling as AppBar titles: the bar does not grow.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.34,
+            child: MenuAnchor(
+              builder: (context, menu, _) => TextButton.icon(
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                icon: const Icon(Icons.schedule),
+                label: NumText(
+                  draft.departAt == null
+                      ? 'Salir ahora'
+                      : 'Salir a las ${Fmt.time(draft.departAt!)}',
+                ),
+              ),
+              menuChildren: [
+                MenuItemButton(
+                  onPressed: () =>
+                      ref.read(tripDraftProvider.notifier).setDepartAt(null),
+                  child: const Text('Ahora'),
+                ),
+                MenuItemButton(
+                  onPressed: _pickTime,
+                  child: const Text('Elegir hora'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+      ),
       body: ReadableWidth(
         child: SafeArea(
           top: false,
@@ -201,7 +226,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.gutter,
+                        AppSpacing.sm,
+                        AppSpacing.xs,
+                        AppSpacing.sm,
+                      ),
                       child: _RouteFields(
                         originCtrl: _originCtrl,
                         destCtrl: _destCtrl,
@@ -215,67 +245,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                     ),
                     if (!typing) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.gutter,
+                      if (_active == _Field.origin || draft.origin == null)
+                        ListTile(
+                          leading: const Icon(Icons.my_location),
+                          title: const Text('Usar mi ubicación'),
+                          onTap: _useMyLocation,
                         ),
-                        child: Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.sm,
-                          children: [
-                            ActionChip(
-                              avatar: const Icon(Icons.my_location),
-                              label: const Text('Usar mi ubicación'),
-                              onPressed: _useMyLocation,
-                            ),
-                            ActionChip(
-                              avatar: const Icon(Icons.map_outlined),
-                              label: const Text('Elegir en mapa'),
-                              onPressed: _pickOnMap,
-                            ),
-                          ],
-                        ),
+                      ListTile(
+                        leading: const Icon(Icons.map_outlined),
+                        title: const Text('Elegir en el mapa'),
+                        onTap: _pickOnMap,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.gutter,
-                          AppSpacing.sm,
-                          AppSpacing.sm,
-                          0,
-                        ),
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: AppSpacing.sm,
-                          children: [
-                            Text('Salir:', style: tt.bodyLarge),
-                            MenuAnchor(
-                              builder: (context, menu, _) => TextButton.icon(
-                                onPressed: () =>
-                                    menu.isOpen ? menu.close() : menu.open(),
-                                icon: const Icon(Icons.schedule),
-                                label: Text(
-                                  draft.departAt == null
-                                      ? 'Ahora'
-                                      : 'A las ${Fmt.time(draft.departAt!)}',
-                                ),
-                              ),
-                              menuChildren: [
-                                MenuItemButton(
-                                  onPressed: () => ref
-                                      .read(tripDraftProvider.notifier)
-                                      .setDepartAt(null),
-                                  child: const Text('Ahora'),
-                                ),
-                                MenuItemButton(
-                                  onPressed: _pickTime,
-                                  child: const Text('Salir a las…'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const ReducedFareTile(dense: true),
                     ],
                     _Suggestions(
                       query: _ctrl.text,
@@ -285,7 +265,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ],
                 ),
               ),
-              if (!typing)
+              // Only after coming back with both ends chosen.
+              if (!typing && draft.complete)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.gutter,
@@ -296,7 +277,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: draft.complete ? _submit : null,
+                      onPressed: _submit,
                       child: const Text('Ver rutas'),
                     ),
                   ),
@@ -305,28 +286,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// "Tarifa reducida" switch bound to the profile setting (DESIGN.md › S11 · Perfil y ajustes).
-class ReducedFareTile extends ConsumerWidget {
-  const ReducedFareTile({super.key, this.dense = false});
-
-  final bool dense;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final on = ref.watch(settingsProvider.select((s) => s.reducedFare));
-    final cs = Theme.of(context).colorScheme;
-    return SwitchListTile.adaptive(
-      value: on,
-      onChanged: ref.read(settingsProvider.notifier).setReducedFare,
-      secondary: Icon(Icons.school, color: cs.tertiary),
-      title: const Text('Tarifa reducida'),
-      subtitle: dense
-          ? null
-          : const Text('Estudiantes, tercera edad y personas con discapacidad'),
     );
   }
 }
@@ -353,60 +312,52 @@ class _RouteFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: AppRadii.card,
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                TextField(
-                  controller: originCtrl,
-                  focusNode: originFocus,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (t) => onChanged(_Field.origin, t),
-                  decoration: InputDecoration(
-                    labelText: 'Desde',
-                    helperText: originHelp,
-                    prefixIcon: ExcludeSemantics(
-                      child: Icon(
-                        Icons.radio_button_unchecked,
-                        size: 16,
-                        color: cs.primary,
-                      ),
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            children: [
+              TextField(
+                controller: originCtrl,
+                focusNode: originFocus,
+                textInputAction: TextInputAction.next,
+                onChanged: (t) => onChanged(_Field.origin, t),
+                decoration: InputDecoration(
+                  labelText: 'Desde',
+                  helperText: originHelp,
+                  prefixIcon: ExcludeSemantics(
+                    child: Icon(
+                      Icons.radio_button_unchecked,
+                      size: 16,
+                      color: cs.primary,
                     ),
-                    suffixIcon: _clear(originCtrl, _Field.origin),
                   ),
+                  suffixIcon: _clear(originCtrl, _Field.origin),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  controller: destCtrl,
-                  focusNode: destFocus,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (t) => onChanged(_Field.destination, t),
-                  decoration: InputDecoration(
-                    labelText: 'Hasta',
-                    prefixIcon: ExcludeSemantics(
-                      child: Icon(Icons.location_on, color: cs.secondary),
-                    ),
-                    suffixIcon: _clear(destCtrl, _Field.destination),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: destCtrl,
+                focusNode: destFocus,
+                textInputAction: TextInputAction.search,
+                onChanged: (t) => onChanged(_Field.destination, t),
+                decoration: InputDecoration(
+                  labelText: 'Hasta',
+                  prefixIcon: ExcludeSemantics(
+                    child: Icon(Icons.location_on, color: cs.secondary),
                   ),
+                  suffixIcon: _clear(destCtrl, _Field.destination),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Intercambiar origen y destino',
-            onPressed: onSwap,
-            icon: const Icon(Icons.swap_vert),
-          ),
-        ],
-      ),
+        ),
+        IconButton(
+          tooltip: 'Intercambiar origen y destino',
+          onPressed: onSwap,
+          icon: const Icon(Icons.swap_vert),
+        ),
+      ],
     );
   }
 
@@ -452,7 +403,6 @@ class _Suggestions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (saved.isNotEmpty) ...[
-            const SectionHeader('Guardados'),
             for (final p in saved)
               _PlaceTile(
                 place: p.asPlace,
@@ -469,9 +419,10 @@ class _Suggestions extends ConsumerWidget {
                 onTap: () => onSelect(p),
               ),
           ],
-          const SectionHeader('Lugares conocidos'),
-          for (final p in kLandmarks.take(6))
-            _PlaceTile(place: p, onTap: () => onSelect(p)),
+          // Ideas for the first search only.
+          if (recents.isEmpty)
+            for (final p in kLandmarks.take(6))
+              _PlaceTile(place: p, onTap: () => onSelect(p)),
         ],
       );
     }
@@ -509,16 +460,14 @@ class _Suggestions extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(AppSpacing.gutter),
             child: Text(
-              'No encontramos «$q». Prueba con otro nombre, una parada o una '
-              'esquina, por ejemplo «Amazonas y Colón».',
+              'No encontramos «$q». Prueba con una esquina, como «Amazonas y '
+              'Colón».',
               style: Theme.of(context).textTheme.bodyLarge,
             ),
           )
-        else ...[
-          const SectionHeader('Lugares, paradas y esquinas'),
+        else
           for (final p in results)
             _PlaceTile(place: p, from: near, onTap: () => onSelect(p)),
-        ],
       ],
     );
   }

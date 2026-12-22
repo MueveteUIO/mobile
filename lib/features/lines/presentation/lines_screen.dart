@@ -204,12 +204,11 @@ class _LineTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: BadgeSlot(child: ModeBadge.line(line)),
-      title: Text(line.displayName),
+      // The badge already says which line it is.
+      title: Text(line.sign ?? lineEnds(line, network)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // The sign already names the ends; don't say it twice.
-          if (line.sign == null) Text(lineEnds(line, network)),
           NumText(lineServiceSummary(line)),
           if (!line.verified) ...[
             const SizedBox(height: 4),
@@ -217,7 +216,7 @@ class _LineTile extends StatelessWidget {
           ],
         ],
       ),
-      isThreeLine: line.sign == null || !line.verified,
+      isThreeLine: !line.verified,
       onTap: () => context.go('/lines/${Uri.encodeComponent(line.id)}'),
     );
   }

@@ -196,7 +196,7 @@ class _SheetHandle extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 48,
+          height: 32,
           child: Center(
             child: Container(
               width: 32,

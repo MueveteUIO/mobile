@@ -53,7 +53,7 @@ String _place(Stop s) => switch (s.id) {
 };
 
 /// Line label: "Metro L1".
-String lineLabel(TransitLine l) => l.displayName;
+String lineLabel(TransitLine l) => l.shortName;
 
 /// Splits an itinerary into steps (walk to X, board at Y, each stop passed).
 /// Works without GPS: the user (or a simulator) advances manually.
