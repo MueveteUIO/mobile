@@ -144,18 +144,46 @@ class TransitNetwork {
   /// Line lookup by id.
   final Map<String, TransitLine> lineById;
 
-  /// Fare for [mode]; falls back to the bus fare, then the first fare.
-  Fare? fareFor(TransitMode mode) {
-    Fare? find(TransitMode m) {
-      for (final f in fares) {
-        if (f.mode == m) return f;
-      }
-      return null;
-    }
-
-    return find(mode) ??
-        find(TransitMode.busUrbano) ??
+  /// Fare for [mode] on the day of [at] (default: today); falls back to the
+  /// bus fare, then to any fare.
+  Fare? fareFor(TransitMode mode, {DateTime? at}) {
+    final when = at ?? DateTime.now();
+    return _fareOf(mode, when) ??
+        _fareOf(TransitMode.busUrbano, when) ??
         (fares.isEmpty ? null : fares.first);
+  }
+
+  /// The version in force on [when]. When the dataset has a gap, the last one
+  /// that started before (an old price beats no price).
+  Fare? _fareOf(TransitMode mode, DateTime when) {
+    Fare? previous, first;
+    for (final f in fares) {
+      if (f.mode != mode) continue;
+      if (f.appliesOn(when)) return f;
+      first ??= f;
+      final from = f.validFrom;
+      if (from != null && from.isAfter(when)) continue;
+      final best = previous?.validFrom;
+      if (previous == null ||
+          (from != null && (best == null || from.isAfter(best)))) {
+        previous = f;
+      }
+    }
+    return previous ?? first;
+  }
+
+  /// The next announced price change for [mode] after [at], or null.
+  Fare? nextFareFor(TransitMode mode, {DateTime? at}) {
+    final when = at ?? DateTime.now();
+    final current = fareFor(mode, at: when);
+    Fare? next;
+    for (final f in fares) {
+      final from = f.validFrom;
+      if (f.mode != mode || from == null || !from.isAfter(when)) continue;
+      if (f.full == current?.full && f.reduced == current?.reduced) continue;
+      if (next == null || from.isBefore(next.validFrom!)) next = f;
+    }
+    return next;
   }
 
   /// Stops of [line] resolved to objects (in A→B order).

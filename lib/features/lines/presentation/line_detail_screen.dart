@@ -380,6 +380,7 @@ class _FaresTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fare = network.fareFor(line.mode);
+    final next = network.nextFareFor(line.mode);
     final tt = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
@@ -390,16 +391,22 @@ class _FaresTab extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.payments_outlined),
             title: const Text('Tarifa general'),
+            subtitle: fare.confirmed ? null : const Text('Por confirmar'),
             trailing: NumText(Fmt.money(fare.full), style: tt.titleMedium),
           ),
           ListTile(
             leading: const Icon(Icons.school_outlined),
             title: const Text('Tarifa reducida'),
-            subtitle: const Text(
-              'Estudiantes, tercera edad y personas con discapacidad',
-            ),
+            subtitle: const Text('Estudiantes y tercera edad'),
             trailing: NumText(Fmt.money(fare.reduced), style: tt.titleMedium),
           ),
+          if (next?.validFrom case final from?)
+            ListTile(
+              leading: const Icon(Icons.event_outlined),
+              title: Text('Desde el ${Fmt.dayMonth(from)}'),
+              subtitle: NumText('Reducida ${Fmt.money(next!.reduced)}'),
+              trailing: NumText(Fmt.money(next.full), style: tt.titleMedium),
+            ),
           if (fare.integratesWith.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.sync_alt),
@@ -408,11 +415,6 @@ class _FaresTab extends StatelessWidget {
                 'Transbordo sin pago adicional con: '
                 '${fare.integratesWith.map((m) => m.label).join(', ')}',
               ),
-            ),
-          if (fare.notes != null)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: Text(fare.notes!, style: tt.bodyMedium),
             ),
         ],
         _SourceFooter(line: line),

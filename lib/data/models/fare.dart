@@ -10,6 +10,9 @@ class Fare {
     double? reduced,
     this.notes,
     this.integratesWith = const [],
+    this.validFrom,
+    this.validUntil,
+    this.confirmed = true,
   }) : reduced = reduced ?? full;
 
   /// Parses a fare; returns `null` when `full` is missing.
@@ -25,7 +28,19 @@ class Fare {
         for (final m in jsonList(json['integratesWith']))
           TransitMode.fromJson(m),
       ],
+      validFrom: _day(json['validFrom']),
+      validUntil: _day(json['validUntil']),
+      confirmed: json['confirmed'] != false,
     );
+  }
+
+  /// Parses `YYYY-MM-DD` as a local calendar day (fares change at midnight
+  /// in Quito, not at a UTC instant).
+  static DateTime? _day(Object? raw) {
+    final parsed = DateTime.tryParse(jsonString(raw) ?? '');
+    return parsed == null
+        ? null
+        : DateTime(parsed.year, parsed.month, parsed.day);
   }
 
   /// Parses a fare or throws [FormatException].
@@ -60,4 +75,21 @@ class Fare {
     if (integratesWith.isNotEmpty)
       'integratesWith': [for (final m in integratesWith) m.key],
   };
+
+  /// First day this fare applies (inclusive); null = always applied.
+  final DateTime? validFrom;
+
+  /// Last day this fare applies (inclusive); null = no known end.
+  final DateTime? validUntil;
+
+  /// False while the amount has no official source; the UI must say so.
+  final bool confirmed;
+
+  /// Whether this fare applies on the calendar day of [at].
+  bool appliesOn(DateTime at) {
+    final day = DateTime(at.year, at.month, at.day);
+    final from = validFrom, until = validUntil;
+    return (from == null || !day.isBefore(from)) &&
+        (until == null || !day.isAfter(until));
+  }
 }
