@@ -8,6 +8,7 @@ import 'fare_policy.dart';
 import 'itinerary.dart';
 import 'network_graph.dart';
 import 'service_times.dart';
+import 'walking.dart';
 
 /// Multicriteria public-transport trip planner (see `docs/CALCULO.md`).
 abstract class RoutePlanner {
@@ -214,13 +215,45 @@ class RaptorRoutePlanner implements RoutePlanner {
     avoid: avoid,
   );
 
-  List<SpatialHit<int>> _accessStops(LatLng p) {
-    final hits = graph.index.within(p, config.maxAccessMeters);
-    if (hits.isNotEmpty) return hits;
-    return graph.index.nearest(
-      p,
-      k: 3,
-      maxRadiusMeters: config.fallbackAccessMeters,
+  /// The stops around [p] and the walk to each, given how to find walks up to
+  /// some metres ([WalkRouter.from] or [WalkRouter.into] of [p]).
+  ({Walks walks, Map<int, Walk> stops}) _accessStops(
+    LatLng p,
+    Walks Function(LatLng p, {required double reach}) find,
+  ) {
+    ({Walks walks, Map<int, Walk> stops}) reach(
+      List<SpatialHit<int>> hits,
+      double straight,
+    ) {
+      final walks = find(p, reach: straight * config.walkReachFactor);
+      return (
+        walks: walks,
+        stops: {
+          for (final h in hits)
+            h.item: ?walks.walk(graph.stops[h.item].position),
+        },
+      );
+    }
+
+    final near = reach(
+      graph.index.within(p, config.maxAccessMeters),
+      config.maxAccessMeters,
+    );
+    if (near.stops.isNotEmpty) return near;
+    // More than are kept: the nearest ones may be across a ravine.
+    final far = reach(
+      graph.index.nearest(
+        p,
+        k: 4 * config.fallbackAccessStops,
+        maxRadiusMeters: config.fallbackAccessMeters,
+      ),
+      config.fallbackAccessMeters,
+    );
+    final quickest = far.stops.entries.toList()
+      ..sort((a, b) => a.value.seconds.compareTo(b.value.seconds));
+    return (
+      walks: far.walks,
+      stops: Map.fromEntries(quickest.take(config.fallbackAccessStops)),
     );
   }
 
@@ -237,9 +270,8 @@ class RaptorRoutePlanner implements RoutePlanner {
     final n = graph.stops.length;
     final rounds = config.maxTransfers + 1;
     final journeys = <_Label>[];
-    final egress = <int, SpatialHit<int>>{
-      for (final h in _accessStops(destination)) h.item: h,
-    };
+    final access = _accessStops(origin, graph.walks.from);
+    final egress = _accessStops(destination, graph.walks.into);
     final best = List<List<_Label>?>.filled(n, null);
     var bag = <int, List<_Label>>{};
     var marked = <int>{};
@@ -250,22 +282,22 @@ class RaptorRoutePlanner implements RoutePlanner {
     bool tooLate(num t) => t > math.min(4 * 3600, bestArrival * 2 + 900);
 
     // Round 0: walk to access stops.
-    for (final h in _accessStops(origin)) {
+    for (final MapEntry(key: stop, value: walk) in access.stops.entries) {
       final l = _Label(
         kind: _Kind.access,
-        stop: h.item,
-        time: config.walkSeconds(h.distance),
+        stop: stop,
+        time: walk.seconds.round(),
         cost: 0,
         group: -1,
         paid: 0,
         rides: 0,
         parent: null,
-        walkMeters: config.walkMeters(h.distance),
+        walkMeters: walk.meters,
       );
-      final b = bag[h.item] ??= [];
-      if (_insert(b, best[h.item], l)) {
-        (best[h.item] ??= []).add(l);
-        marked.add(h.item);
+      final b = bag[stop] ??= [];
+      if (_insert(b, best[stop], l)) {
+        (best[stop] ??= []).add(l);
+        marked.add(stop);
       }
     }
 
@@ -399,12 +431,12 @@ class RaptorRoutePlanner implements RoutePlanner {
       // egress radius and reach the destination via a short walk to a stop
       // inside it (or a walk label may have dominated the ride label there).
       for (final s in {...improved, ...walked}) {
-        final h = egress[s];
-        if (h == null) continue;
+        final walk = egress.stops[s];
+        if (walk == null) continue;
         for (final l in current[s] ?? const <_Label>[]) {
           if (l.kind == _Kind.access) continue;
           journeys.add(l);
-          final total = l.time + config.walkSeconds(h.distance);
+          final total = l.time + walk.seconds.round();
           if (total < bestArrival) bestArrival = total.toDouble();
         }
       }
@@ -415,11 +447,14 @@ class RaptorRoutePlanner implements RoutePlanner {
 
     final itineraries = <Itinerary>[
       for (final j in journeys)
-        _build(j, origin, destination, egress[j.stop]!, depart, avoid),
+        _build(j, origin, destination, egress.stops[j.stop]!, depart, avoid),
       if (direct <= config.walkOnlyMaxMeters)
-        _walkOnly(origin, destination, depart),
+        ?_walkOnly(origin, destination, depart),
     ];
-    return _select(itineraries, criterion);
+    return [
+      for (final it in _select(itineraries, criterion))
+        _alongStreets(it, access.walks, egress.walks),
+    ];
   }
 
   List<Itinerary> _select(List<Itinerary> all, RouteCriterion criterion) {
@@ -460,17 +495,23 @@ class RaptorRoutePlanner implements RoutePlanner {
   Stop _point(String id, String name, LatLng p) =>
       Stop(id: id, name: name, position: p);
 
-  Itinerary _walkOnly(LatLng origin, LatLng destination, DateTime depart) {
-    final d = GeoUtils.haversine(origin, destination);
-    final secs = config.walkSeconds(d);
+  /// Null when the streets do not lead there within reach.
+  Itinerary? _walkOnly(LatLng origin, LatLng destination, DateTime depart) {
+    final walks = graph.walks.from(
+      origin,
+      reach: config.walkOnlyMaxMeters * config.walkReachFactor,
+    );
+    final walk = walks.walk(destination);
+    if (walk == null) return null;
     final leg = Leg(
       type: LegType.walk,
       from: _point('origin', 'Origen', origin),
       to: _point('destination', 'Destino', destination),
-      path: [origin, destination],
-      duration: Duration(seconds: secs),
+      path: walks.path(destination),
+      duration: Duration(seconds: walk.seconds.round()),
       startTime: depart,
-      distanceMeters: config.walkMeters(d),
+      distanceMeters: walk.meters,
+      climbMeters: walk.climb,
     );
     return Itinerary(
       legs: [leg],
@@ -482,11 +523,51 @@ class RaptorRoutePlanner implements RoutePlanner {
     );
   }
 
+  /// [it] with the streets of its walks. Left for the end because only the
+  /// chosen options need them.
+  Itinerary _alongStreets(Itinerary it, Walks access, Walks egress) {
+    if (it.isWalkOnly) return it;
+
+    // A walk goes through the stops of its path, one at a time.
+    Leg traced(Leg leg) {
+      final path = <LatLng>[];
+      var climb = 0.0;
+      for (var i = 0; i + 1 < leg.path.length; i++) {
+        final a = leg.path[i], b = leg.path[i + 1];
+        final starts = leg.from.id == 'origin' && i == 0;
+        final ends = leg.to.id == 'destination' && i + 2 == leg.path.length;
+        final walks = starts
+            ? access
+            : ends
+            ? egress
+            : graph.walks.from(
+                a,
+                reach: config.maxTransferMeters * config.walkReachFactor,
+              );
+        final other = ends && !starts ? a : b;
+        path.addAll(walks.path(other).skip(path.isEmpty ? 0 : 1));
+        climb += walks.walk(other)?.climb ?? 0;
+      }
+      return leg.walking(path, climb);
+    }
+
+    return Itinerary(
+      legs: [
+        for (final leg in it.legs) leg.type == LegType.walk ? traced(leg) : leg,
+      ],
+      duration: it.duration,
+      cost: it.cost,
+      transfers: it.transfers,
+      walkMeters: it.walkMeters,
+      departAt: it.departAt,
+    );
+  }
+
   Itinerary _build(
     _Label last,
     LatLng origin,
     LatLng destination,
-    SpatialHit<int> egress,
+    Walk egress,
     DateTime depart,
     Set<String> avoid,
   ) {
@@ -575,8 +656,8 @@ class RaptorRoutePlanner implements RoutePlanner {
           );
       }
     }
-    final egressSecs = config.walkSeconds(egress.distance);
-    final egressMeters = config.walkMeters(egress.distance);
+    final egressSecs = egress.seconds.round();
+    final egressMeters = egress.meters;
     walk += egressMeters;
     final lastStop = stops[last.stop];
     // A journey ending with a walking transfer is merged with the egress walk

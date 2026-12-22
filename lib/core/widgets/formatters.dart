@@ -54,12 +54,6 @@ abstract final class Fmt {
     return '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
   }
 
-  /// Walking minutes at 5 km/h with detour factor already included.
-  static int walkMinutes(double meters) {
-    final m = (meters / (5000 / 60)).round();
-    return m < 1 ? 1 : m;
-  }
-
   /// "hace 4 min", "hace un momento".
   static String ago(DateTime t, [DateTime? now]) {
     final diff = (now ?? DateTime.now()).difference(t);

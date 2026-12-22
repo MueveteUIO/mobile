@@ -7,3 +7,5 @@ export 'network_graph.dart';
 export 'route_planner.dart';
 export 'routing_providers.dart';
 export 'service_hours.dart';
+export 'street_graph.dart';
+export 'walking.dart';

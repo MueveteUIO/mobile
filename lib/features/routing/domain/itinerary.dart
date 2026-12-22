@@ -45,6 +45,7 @@ class Leg {
     this.cost = 0,
     this.alternatives = const [],
     this.towards,
+    this.climbMeters = 0,
   });
 
   /// Walk or ride.
@@ -63,7 +64,7 @@ class Leg {
   /// Stops passed without alighting (ride legs only), in travel order.
   final List<Stop> intermediate;
 
-  /// Geometry to draw (shape sub-polyline for rides, straight for walks).
+  /// Geometry to draw: the vehicle's path, or the streets walked.
   final List<LatLng> path;
 
   /// Total leg duration, **including** [wait] for ride legs.
@@ -75,7 +76,7 @@ class Leg {
   /// When the leg starts (arrival at [from]).
   final DateTime startTime;
 
-  /// Distance in meters (walking distance includes the detour factor).
+  /// Distance in meters, along the streets.
   final double distanceMeters;
 
   /// Fare paid when boarding this leg (after integration discounts).
@@ -89,6 +90,25 @@ class Leg {
 
   /// Where the vehicle ends its run (ride legs): the direction to take.
   final Stop? towards;
+
+  /// Metres climbed on foot (what goes down is not subtracted).
+  final double climbMeters;
+
+  /// Whether the climb is worth a warning: a slope somebody notices, above
+  /// what the terrain model gets wrong on flat ground.
+  bool get isUphill => climbMeters >= 15 && climbMeters >= distanceMeters * .03;
+
+  /// This walk along the streets of [path], climbing [climb] metres.
+  Leg walking(List<LatLng> path, double climb) => Leg(
+    type: type,
+    from: from,
+    to: to,
+    path: path,
+    duration: duration,
+    startTime: startTime,
+    distanceMeters: distanceMeters,
+    climbMeters: climb,
+  );
 
   /// Time spent moving (duration − wait).
   Duration get inMotion => duration - wait;

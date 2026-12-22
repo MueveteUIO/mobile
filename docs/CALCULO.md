@@ -16,6 +16,31 @@ sola búsqueda, y ordenar no vuelve a calcular.
 El precio usa la tarifa vigente **el día del viaje**: una búsqueda para el 2 de
 enero de 2027 ya cobra 0,40.
 
+## Caminar
+
+`walking.dart` · Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
+
+Las 217.070 calles alrededor de las paradas van en la app con su altura
+([de dónde salen](https://github.com/MueveteUIO/database/blob/main/docs/INVESTIGACION.md)).
+La velocidad depende de la pendiente $s$ de cada tramo, y en llano son 5 km/h:
+
+$$v = 5\,e^{-3{,}5\,(|s + 0{,}05| - 0{,}05)}$$
+
+Una bajada suave se camina más rápido que el llano; una cuesta del 10 %, a
+3,5 km/h. Las gradas van a 0,5 m/s subiendo y 0,6 bajando.
+
+Tres decisiones, que son criterio y no medición:
+
+- **Elegir no es medir.** Una autopista sin vereda pesa 1,4 veces y una calle
+  privada 4 veces al elegir el camino, pero el tiempo que ves es el real.
+- **Cruzar la avenida.** El mapa no tiene todos los cruces peatonales. Si el otro
+  lado está a menos de 100 m y el mapa manda a dar una vuelta de más del doble,
+  se cuenta el cruce directo más un minuto. Nunca por encima de una autopista.
+- **Si no hay camino, no hay parada.** Una parada al otro lado de una quebrada no
+  se ofrece aunque esté a 300 m en línea recta.
+
+Sin el archivo de calles, la línea recta por 1,3.
+
 ## La espera
 
 `service_times.dart` · Osuna y Newell, 1972.
@@ -76,5 +101,6 @@ ruta sin esa línea.
 - Delling, Pajor, Werneck. *Round-Based Public Transit Routing*. ALENEX 2012.
 - Newson, Krumm. *Hidden Markov Map Matching Through Noise and Sparseness*. ACM GIS 2009.
 - Osuna, Newell. *Control Strategies for an Idealized Public Transportation System*. Transportation Science, 1972.
+- Tobler. *Three Presentations on Geographical Analysis and Modeling*. NCGIA 93-1, 1993.
 - McFadden. *Conditional Logit Analysis of Qualitative Choice Behavior*. 1974.
 - [OpenTripPlanner 2](https://docs.opentripplanner.org/)

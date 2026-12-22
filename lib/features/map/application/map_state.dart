@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/geo.dart';
 import '../../../data/providers.dart';
+import '../../routing/domain/routing.dart';
 
 /// Spatial index of stops (built once per network).
 final stopIndexProvider = Provider<SpatialIndex<Stop>?>((ref) {
@@ -31,26 +32,47 @@ final mapFocusProvider = NotifierProvider<MapFocusController, LatLng>(
   MapFocusController.new,
 );
 
-/// A stop with its distance to the focus point.
-typedef NearbyStop = ({Stop stop, double meters, List<TransitLine> lines});
+/// Stops within 1 km of a point and the walk to each, quickest first. A stop
+/// no street leads to is left out; until the streets are read, walks are
+/// estimated.
+final stopsOnFootProvider = Provider.autoDispose
+    .family<List<({Stop stop, Walk walk})>?, LatLng>((ref, point) {
+      final index = ref.watch(stopIndexProvider);
+      if (index == null) return null;
+      const config = RoutingConfig();
+      final router = ref.watch(
+        networkGraphProvider.select((g) => g.value?.walks),
+      );
+      final walks = (router ?? config.straightWalks).from(
+        point,
+        reach: config.maxAccessMeters * config.walkReachFactor,
+      );
+      return [
+        for (final h in index.within(point, config.maxAccessMeters))
+          if (walks.walk(h.item.position) case final walk?)
+            (stop: h.item, walk: walk),
+      ]..sort((a, b) => a.walk.seconds.compareTo(b.walk.seconds));
+    });
 
-/// Stops within 1 km of [mapFocusProvider] (max 6), nearest first. A stop
+/// A stop, the walk to it from the focus point and the lines there.
+typedef NearbyStop = ({Stop stop, Walk walk, List<TransitLine> lines});
+
+/// Stops around [mapFocusProvider] (max 6), quickest to reach first. A stop
 /// whose lines all pass at a nearer one adds nothing and is left out.
 final nearbyStopsProvider = Provider<List<NearbyStop>?>((ref) {
-  final index = ref.watch(stopIndexProvider);
   final network = ref.watch(transitNetworkProvider).value;
-  if (index == null || network == null) return null;
-  final focus = ref.watch(mapFocusProvider);
+  final stops = ref.watch(stopsOnFootProvider(ref.watch(mapFocusProvider)));
+  if (stops == null || network == null) return null;
   final seen = <String>{};
   final out = <NearbyStop>[];
-  for (final h in index.within(focus, 1000)) {
-    final lines = network.linesAt(h.item.id);
+  for (final (:stop, :walk) in stops) {
+    final lines = network.linesAt(stop.id);
     var adds = false;
     for (final l in lines) {
       if (seen.add(l.id)) adds = true;
     }
     if (!adds) continue;
-    out.add((stop: h.item, meters: h.distance, lines: lines));
+    out.add((stop: stop, walk: walk, lines: lines));
     if (out.length == 6) break;
   }
   return out;

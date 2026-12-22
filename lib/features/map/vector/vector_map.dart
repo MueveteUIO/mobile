@@ -259,6 +259,48 @@ Future<Uint8List> markerPng({
   return bytes!.buffer.asUint8List();
 }
 
+/// Draws the walks of [source] (its features with `walk`) as a trail of round
+/// dots in [color], cased so that they read over any street. Dots and not a
+/// `line-dasharray`, which MapLibre stretches into ovals between zoom levels.
+Future<void> addWalkDots(
+  ml.MapLibreMapController map,
+  String source,
+  String layerId, {
+  required Color color,
+  required Color casing,
+  Object opacity = 1.0,
+  String? belowLayerId,
+}) async {
+  const size = 9.0;
+  final rec = ui.PictureRecorder();
+  const center = Offset(size / 2, size / 2);
+  Canvas(rec)
+    ..scale(imageScale)
+    ..drawCircle(center, size / 2, Paint()..color = casing)
+    ..drawCircle(center, size / 2 - 1.5, Paint()..color = color);
+  final px = (size * imageScale).ceil();
+  final img = await rec.endRecording().toImage(px, px);
+  final png = await img.toByteData(format: ui.ImageByteFormat.png);
+  img.dispose();
+  await map.addImage(layerId, png!.buffer.asUint8List(), false, imageScale);
+  await map.addSymbolLayer(
+    source,
+    layerId,
+    ml.SymbolLayerProperties(
+      symbolPlacement: 'line',
+      symbolSpacing: size + 3,
+      iconImage: layerId,
+      iconOpacity: opacity,
+      iconPitchAlignment: 'map',
+      iconRotationAlignment: 'map',
+      iconAllowOverlap: true,
+      iconIgnorePlacement: true,
+    ),
+    filter: const ['get', 'walk'],
+    belowLayerId: belowLayerId,
+  );
+}
+
 ml.LatLng toMl(LatLng p) => ml.LatLng(p.latitude, p.longitude);
 
 /// Bounds of [pts] for `CameraUpdate.newLatLngBounds`.

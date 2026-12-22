@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
 import 'package:muevete_uio/data/providers.dart';
@@ -17,6 +18,7 @@ import 'package:muevete_uio/features/reports/application/reports_controller.dart
 import 'package:muevete_uio/features/reports/presentation/report_widgets.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
 
@@ -239,6 +241,49 @@ void main() {
       expect(find.byType(LegTimeline), findsOneWidget);
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
+    });
+
+    testWidgets('a walk says how much it climbs only when it is felt', (
+      tester,
+    ) async {
+      Itinerary walk(double climb) {
+        Stop at(double lat) =>
+            Stop(id: '$lat', name: '$lat', position: LatLng(lat, -78.5));
+        final leg = Leg(
+          type: LegType.walk,
+          from: at(-.21),
+          to: at(-.215),
+          path: const [],
+          duration: const Duration(minutes: 10),
+          startTime: DateTime(2026, 12, 22),
+          distanceMeters: 600,
+        ).walking(const [LatLng(-.21, -78.5), LatLng(-.215, -78.5)], climb);
+        return Itinerary(
+          legs: [leg],
+          duration: leg.duration,
+          cost: 0,
+          transfers: 0,
+          walkMeters: 600,
+          departAt: leg.startTime,
+        );
+      }
+
+      Future<void> show(double climb) => tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: LegTimeline(
+              itinerary: walk(climb),
+              originName: 'tu casa',
+              destinationName: 'la loma',
+            ),
+          ),
+        ),
+      );
+      await show(60);
+      expect(find.textContaining('Subes 60 m'), findsOneWidget);
+      await show(12);
+      expect(find.textContaining('Subes'), findsNothing);
     });
 
     testWidgets('trip mode advances manually', (tester) async {

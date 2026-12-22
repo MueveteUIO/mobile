@@ -14,6 +14,7 @@ import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart'
     show mapTilesEnabledProvider;
 import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/domain/routing_providers.dart';
 import 'package:muevete_uio/features/tracking/application/trip_alerts.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -189,6 +190,7 @@ Future<ProviderContainer> pumpApp(
         if (clock != null) clockProvider.overrideWithValue(clock),
         mapTilesEnabledProvider.overrideWithValue(false),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
+        streetsSourceProvider.overrideWithValue(() async => null),
         // Widget tests search landmarks and the mini network only.
         placesSourceProvider.overrideWithValue(
           () async => ('{"places":[]}', null),

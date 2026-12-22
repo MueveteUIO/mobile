@@ -22,7 +22,7 @@ String _legColor(Leg leg, Brightness b) => cssHex(
 
 /// What trip mode draws, split by the rider's position: legs already done
 /// and the traveled part of the current leg in grey, the rest in each
-/// line's color (walks dashed), plus the stops where the rider boards and
+/// line's color (walks dotted), plus the stops where the rider boards and
 /// gets off. Pure, so it is tested without the map engine.
 @visibleForTesting
 ({Map<String, Object> done, Map<String, Object> ahead, double? bearing})
@@ -190,16 +190,12 @@ class _TripVectorMapState extends State<TripVectorMap> {
         ['get', 'walk'],
       ],
     );
-    await map.addLineLayer(
+    await addWalkDots(
+      map,
       'trip-ahead',
       'trip-ahead-walk',
-      const ml.LineLayerProperties(
-        lineColor: ['get', 'color'],
-        lineWidth: 4,
-        lineDasharray: [0.5, 2],
-        lineCap: 'round',
-      ),
-      filter: ['get', 'walk'],
+      color: TransitModeStyle.of('walk', brightness: brightness).color,
+      casing: dark ? const Color(0xFF14161C) : Colors.white,
     );
     await map.addGeoJsonSource(
       'trip-stops',
