@@ -8,50 +8,49 @@ adaptive
 
 ## Users
 
-Pasajeros diarios del transporte público de Quito (Metro, Trolebús, Ecovía, corredores, buses urbanos, alimentadores e interparroquiales). Los estudiantes universitarios son parte de este grupo, no un segmento aparte. Usan la app en la calle o dentro de un bus en movimiento: con una mano, a pleno sol de altura, con prisa y a veces sin señal. Su trabajo: saber cómo llegar, qué bus tomar, cuándo pasa y cómo está el tráfico, y avisar a otros de lo que pasa.
+Pasajeros diarios del transporte público de Quito. Dos situaciones mandan:
+
+- **Quien recorre la ciudad a diario** y necesita saber qué buses hay, cuándo pasa el suyo y, si no pasa, por dónde irse.
+- **Quien acaba de llegar**, muchas veces estudiante de otra provincia, que solo tiene para el bus y no conoce ni los nombres de los paraderos.
+
+La usan en la calle o dentro de un bus: con una mano, a pleno sol, con prisa y a veces sin señal.
 
 ## Product Purpose
 
-MuéveteUIO planifica viajes en el transporte público de Quito (Calderón – Guamaní), muestra líneas y paradas en un mapa, estima el tráfico de las avenidas principales y recoge reportes de la comunidad (bus lleno, demora, desvío, tráfico, accidente, vía cerrada, inseguridad). El objetivo ahora es publicarla para usuarios reales. Éxito: un pasajero llega a su destino eligiendo la ruta correcta sin preguntar a nadie, y confía en lo que la app le dice.
+Di a dónde vas y te dice qué bus tomar, cuánto cuesta y si está pasando. Éxito: un pasajero llega por la ruta correcta sin preguntar a nadie, y vuelve a confiar en la app mañana.
 
 ## Positioning
 
-Red de transporte de Quito 2026 completa y offline (dataset propio con tarifas 2026, transbordos y caso de prueba El Recreo → EPN), combinada con reportes comunitarios estilo Waze y una estimación de tráfico honesta para una ciudad sin datos abiertos de tráfico en tiempo real. Habla en español de Ecuador.
-
-## Operating Context
-
-- Uso en movimiento: parada de bus, dentro del bus, caminando; sol fuerte, una mano, conexión intermitente.
-- Mapa como pantalla principal con hoja inferior; navegación inferior con Mapa, Líneas, Planificar y Perfil.
-- Reportes anónimos de 1 toque, deshacibles, que caducan a los 30 minutos.
+Google Maps y Waze resuelven el carro. Aquí el bus es el centro: rutas de barrio con su nombre popular, el precio exacto del viaje el día que viajas, y un plan B cuando el bus no aparece. Aprende de cada viaje en el propio teléfono y funciona sin señal.
 
 ## Capabilities and Constraints
 
-- Flutter 3.47 / Dart 3.13, Riverpod 3, go_router, flutter_map 8 (teselas OSM, Esri, OpenTopoMap, ÖPNVKarte; sin API keys), Firebase Auth + Firestore.
-- Planificador de rutas propio sobre el dataset offline (`assets/data/`). Vías principales de OpenStreetMap al 17-nov-2026.
-- Tráfico: estimado por defecto (patrón horario + tipo de vía + reportes); en vivo solo con `--dart-define=TOMTOM_KEY`. La UI debe decir siempre cuál de los dos es.
-- Entrega actual: APK Android. iOS es objetivo, aún no compilado ni probado.
-- Pendiente: desplegar `firestore.rules` con los nuevos tipos de reporte.
+- Red de 110 líneas y 899 paradas dentro de la app; 18 líneas están verificadas y 8 recorridos son estimados. Se actualiza sola cuando hay API.
+- Desde el 1 de enero de 2027 el pasaje urbano pasa a USD 0,40. Lo que aún no tiene fuente (Metro 2027, tarifa por discapacidad) se muestra «Por confirmar».
+- Quito no publica GPS de buses ni GTFS. «¿Está pasando?» sale de lo que cuentan los pasajeros, con al menos dos testigos.
+- El tráfico es una estimación por hora y vía, y la app lo dice.
+- Android. iOS comparte el código, pero no se ha compilado ni probado.
 
 ## Brand Commitments
 
-- Nombre `MuéveteUIO`, siempre con tilde (`mueveteuio` donde no se permiten tildes).
-- Tono cercano quiteño ("¡Gracias, pana!"), español de Ecuador, sin jerga técnica.
-- Honestidad de datos: lo aproximado se rotula "aprox." o "estimado"; líneas no verificadas muestran "Dato aproximado".
-- Reportes sin nombres ni fotos de personas.
+- Nombre `MuéveteUIO`, siempre con tilde (`mueveteuio` donde no se permiten).
+- Español de Ecuador, cercano y sin jerga. Una frase corta gana a una explicación.
+- Lo aproximado se dice: «~», «estimado», «Por confirmar».
+- Avisos sin nombres ni fotos de personas. Nunca datos ni pasajeros inventados.
 
 ## Evidence on Hand
 
-- Dataset de red, tarifas y fuentes: `assets/data/`, `docs/RESEARCH.md` (fuentes consultadas 16/17-nov-2026).
-- No hay usuarios, testimonios ni métricas de uso reales todavía; no inventarlos.
+- La red y sus fuentes están en el repositorio `database`.
+- Todavía no hay usuarios, testimonios ni métricas reales; no inventarlos.
 
 ## Product Principles
 
-1. Legible bajo el sol, con una mano, en un bus en movimiento.
-2. Una decisión por pantalla: ¿a dónde?, ¿cuál ruta?, ¿qué hago ahora?
-3. Funciona sin señal; dice con claridad qué es en vivo y qué es estimado.
-4. La comunidad ayuda con respeto: reportar en 1 toque, deshacer siempre.
-5. Ligera en gama media: nada que ralentice el mapa.
+1. Una pregunta por pantalla: ¿a dónde?, ¿cuál ruta?, ¿qué hago ahora?
+2. El mapa manda; los botones aparecen cuando sirven.
+3. Si algo falla en la calle, ofrece otra salida antes que una disculpa.
+4. Sin señal también funciona.
+5. Ligera en teléfonos de gama media.
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA como mínimo: texto principal ≥ 6:1, objetivos táctiles ≥ 48 dp (44 pt en iOS), el color nunca va solo, soporte de texto grande hasta 200 %, lector de pantalla (TalkBack/VoiceOver) y reducir movimiento.
+WCAG 2.2 AA como mínimo: texto principal ≥ 6:1, objetivos táctiles ≥ 48 dp (44 pt en iOS), el color nunca va solo, texto hasta 200 %, lector de pantalla y reducir movimiento.
