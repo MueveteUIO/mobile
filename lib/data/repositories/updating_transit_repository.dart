@@ -26,6 +26,7 @@ class UpdatingTransitRepository implements TransitRepository {
   final Future<Object?> Function(String?) writeEtag;
 
   Future<TransitNetwork>? _cache;
+  Future<bool>? _updating;
 
   Future<File> _file() async => File('${(await folder()).path}/network.json');
 
@@ -70,8 +71,12 @@ class UpdatingTransitRepository implements TransitRepository {
     return 0;
   }
 
-  /// Downloads a newer network, if any, for the next start.
-  Future<bool> update(TransitNetwork current) async {
+  /// Downloads a newer network, if any, for the next start. One at a time:
+  /// two would write over the same file.
+  Future<bool> update(TransitNetwork current) =>
+      _updating ??= _update(current).whenComplete(() => _updating = null);
+
+  Future<bool> _update(TransitNetwork current) async {
     try {
       final f = await _file();
       final news = await api.network(f.existsSync() ? readEtag() : null);

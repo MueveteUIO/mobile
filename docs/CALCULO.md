@@ -45,6 +45,14 @@ El horario cuenta como unos metros ya observados y cada tramo real se suma. Lo
 viejo se desvanece, así que un trancón se nota en un par de minutos y se olvida
 cuando pasa.
 
+En la parada, lo que falta de espera es $(H - w)/2$ si ya esperaste $w$: baja
+mientras esperas, pero un bus atrasado nunca aparece como «ya llega». Antes del
+primer bus del día, se cuenta desde que empieza el servicio.
+
+Estar en la parada no es haberse subido. La app te da por embarcado cuando
+avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
+400 m a cualquier velocidad.
+
 ## Lo que aprende
 
 `learning.dart`, en el teléfono.

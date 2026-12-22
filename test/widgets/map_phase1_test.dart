@@ -166,6 +166,40 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('reaching the stop starts the wait, not the ride', (
+    tester,
+  ) async {
+    final fixes = StreamController<LocationFix>();
+    addTearDown(fixes.close);
+    final c = await pumpApp(
+      tester,
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: _epn,
+        fixes: fixes.stream,
+      ),
+    );
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final ride = it.legs.firstWhere((l) => l.line != null);
+    for (var s = 0; s < 5; s++) {
+      fixes.add(
+        LocationFix(
+          ride.from.position,
+          accuracy: 5,
+          time: DateTime(2026, 1, 1, 0, 0, s),
+        ),
+      );
+      await _frames(tester, 2);
+    }
+    expect(find.textContaining('Toma '), findsOneWidget);
+    expect(find.text('Ya me subí'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
   testWidgets('one fix mid-ride catches up from the walk to the right stop', (
     tester,
   ) async {

@@ -65,8 +65,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              Text(
-                'Desde ${query.origin.spoken}',
+              NumText(
+                [
+                  'Desde ${query.origin.spoken}',
+                  if (query.departAt case final at?) 'sales ${Fmt.time(at)}',
+                ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tt.bodyMedium!.copyWith(

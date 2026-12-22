@@ -106,8 +106,13 @@ class TripPlan {
       ? 'Camina ${Fmt.distance(leg.distanceMeters)} hasta ${_place(leg.to)}'
       : 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}';
 
-  /// Instruction for step [index]; `index >= length` means arrived.
-  TripInstruction instruction(int index) {
+  /// Instruction for step [index]; `index >= length` means arrived. With GPS,
+  /// [metersLeft] and [timeLeft] are what is left of the leg.
+  TripInstruction instruction(
+    int index, {
+    double? metersLeft,
+    Duration? timeLeft,
+  }) {
     if (index >= steps.length) {
       return TripInstruction(
         title: '¡Llegaste!',
@@ -122,7 +127,8 @@ class TripPlan {
         return TripInstruction(
           title: 'Camina hasta ${_place(leg.to)}',
           subtitle:
-              '${Fmt.distance(leg.distanceMeters)} · ~${Fmt.minutes(leg.duration)} min',
+              '${Fmt.distance(metersLeft ?? leg.distanceMeters)} · '
+              '~${Fmt.minutes(timeLeft ?? leg.duration)} min',
           actionLabel: leg.to.id == 'destination'
               ? 'Ya llegué'
               : 'Llegué a ${leg.to.name}',
@@ -139,7 +145,10 @@ class TripPlan {
         final n = step.remainingInLeg;
         final perStop =
             leg.inMotion.inSeconds / (leg.stopCount == 0 ? 1 : leg.stopCount);
-        final mins = (perStop * n / 60).round().clamp(1, 999);
+        final mins = ((timeLeft?.inSeconds ?? perStop * n) / 60).round().clamp(
+          1,
+          999,
+        );
         return TripInstruction(
           title: 'Bájate en ${leg.to.name}',
           subtitle: n == 1
