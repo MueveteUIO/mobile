@@ -1,0 +1,171 @@
+import 'dart:convert';
+
+import 'fare.dart';
+import 'json_utils.dart';
+import 'stop.dart';
+import 'transit_line.dart';
+import 'transit_mode.dart';
+
+/// A data source cited by the dataset.
+class DataSource {
+  /// Creates a source.
+  const DataSource({required this.name, this.url, this.accessed});
+
+  /// Parses a source object.
+  factory DataSource.fromJson(Map<String, Object?> json) => DataSource(
+    name: jsonString(json['name']) ?? 'Fuente',
+    url: jsonString(json['url']),
+    accessed: jsonString(json['accessed']),
+  );
+
+  /// Name.
+  final String name;
+
+  /// URL.
+  final String? url;
+
+  /// Access date (ISO).
+  final String? accessed;
+}
+
+/// Dataset metadata.
+class NetworkMeta {
+  /// Creates metadata.
+  const NetworkMeta({
+    this.version = '0',
+    this.generatedAt,
+    this.coverage,
+    this.currency = 'USD',
+    this.sources = const [],
+    this.disclaimer,
+  });
+
+  /// Parses metadata (all fields optional).
+  factory NetworkMeta.fromJson(Map<String, Object?>? json) {
+    if (json == null) return const NetworkMeta();
+    return NetworkMeta(
+      version: jsonString(json['version']) ?? '0',
+      generatedAt: jsonString(json['generatedAt']),
+      coverage: jsonString(json['coverage']),
+      currency: jsonString(json['currency']) ?? 'USD',
+      sources: [
+        for (final s in jsonList(json['sources']))
+          if (jsonMap(s) case final m?) DataSource.fromJson(m),
+      ],
+      disclaimer: jsonString(json['disclaimer']),
+    );
+  }
+
+  /// Dataset version.
+  final String version;
+
+  /// Generation date (ISO).
+  final String? generatedAt;
+
+  /// Coverage description.
+  final String? coverage;
+
+  /// Currency code.
+  final String currency;
+
+  /// Cited sources.
+  final List<DataSource> sources;
+
+  /// Legal / accuracy disclaimer.
+  final String? disclaimer;
+}
+
+/// The whole offline transit dataset (`assets/data/transit_uio.json`).
+class TransitNetwork {
+  /// Creates a network and builds lookup maps.
+  TransitNetwork({
+    this.meta = const NetworkMeta(),
+    this.fares = const [],
+    this.stops = const [],
+    this.lines = const [],
+  }) : stopById = {for (final s in stops) s.id: s},
+       lineById = {for (final l in lines) l.id: l};
+
+  /// Parses the dataset. Invalid stops / lines / fares are skipped, and
+  /// lines with fewer than two valid stops are dropped.
+  factory TransitNetwork.fromJson(Map<String, Object?> json) {
+    final stops = <Stop>[];
+    final seen = <String>{};
+    for (final raw in jsonList(json['stops'])) {
+      final m = jsonMap(raw);
+      final stop = m == null ? null : Stop.tryFromJson(m);
+      if (stop != null && seen.add(stop.id)) stops.add(stop);
+    }
+    final stopsById = {for (final s in stops) s.id: s};
+    final lines = <TransitLine>[];
+    for (final raw in jsonList(json['lines'])) {
+      final m = jsonMap(raw);
+      final line = m == null
+          ? null
+          : TransitLine.tryFromJson(m, stopsById: stopsById);
+      if (line != null && line.stopIds.length >= 2) lines.add(line);
+    }
+    return TransitNetwork(
+      meta: NetworkMeta.fromJson(jsonMap(json['meta'])),
+      fares: [
+        for (final raw in jsonList(json['fares']))
+          if (jsonMap(raw) case final m?) ?Fare.tryFromJson(m),
+      ],
+      stops: stops,
+      lines: lines,
+    );
+  }
+
+  /// Parses a JSON string (top-level function friendly for `compute`).
+  static TransitNetwork parse(String source) {
+    final decoded = jsonDecode(source);
+    final map = jsonMap(decoded);
+    if (map == null) {
+      throw const FormatException('transit_uio.json debe ser un objeto');
+    }
+    return TransitNetwork.fromJson(map);
+  }
+
+  /// Metadata.
+  final NetworkMeta meta;
+
+  /// Fares by mode.
+  final List<Fare> fares;
+
+  /// All stops.
+  final List<Stop> stops;
+
+  /// All lines.
+  final List<TransitLine> lines;
+
+  /// Stop lookup by id.
+  final Map<String, Stop> stopById;
+
+  /// Line lookup by id.
+  final Map<String, TransitLine> lineById;
+
+  /// Fare for [mode]; falls back to the bus fare, then the first fare.
+  Fare? fareFor(TransitMode mode) {
+    Fare? find(TransitMode m) {
+      for (final f in fares) {
+        if (f.mode == m) return f;
+      }
+      return null;
+    }
+
+    return find(mode) ??
+        find(TransitMode.busUrbano) ??
+        (fares.isEmpty ? null : fares.first);
+  }
+
+  /// Stops of [line] resolved to objects (in A→B order).
+  List<Stop> stopsOf(TransitLine line) => [
+    for (final id in line.stopIds) ?stopById[id],
+  ];
+
+  /// Lines serving the stop with id [stopId].
+  List<TransitLine> linesAt(String stopId) => [
+    for (final l in lines)
+      if (l.stopIds.contains(stopId)) l,
+  ];
+}

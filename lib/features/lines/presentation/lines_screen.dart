@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/widgets.dart';
+import '../../../data/providers.dart';
+import '../../planner/application/saved_places.dart';
+
+/// "Quitumbe – El Labrador" (both ways) or "Quitumbe → El Labrador".
+///
+/// Plain typographic dash: the ↔ glyph falls back to a color emoji.
+String lineEnds(TransitLine line, TransitNetwork network) {
+  if (line.stopIds.isEmpty) return line.name;
+  final a = network.stopById[line.stopIds.first]?.name ?? '';
+  final b = network.stopById[line.stopIds.last]?.name ?? '';
+  return line.oneWay ? '$a → $b' : '$a – $b';
+}
+
+/// "05:30–23:00 · cada 4–8 min".
+String lineServiceSummary(TransitLine line) {
+  final w = line.schedule.weekday;
+  final hours = w == null
+      ? 'Sin servicio entre semana'
+      : '${w.startLabel}–${w.endLabel}';
+  return '$hours · ${Fmt.headway(line.headway.peakMin, line.headway.offPeakMin)}';
+}
+
+/// S7 · Lines explorer.
+class LinesScreen extends ConsumerStatefulWidget {
+  const LinesScreen({super.key});
+
+  @override
+  ConsumerState<LinesScreen> createState() => _LinesScreenState();
+}
+
+class _LinesScreenState extends ConsumerState<LinesScreen> {
+  final _search = TextEditingController();
+  TransitMode? _mode;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _matches(TransitLine l, TransitNetwork n, String q) {
+    if (q.isEmpty) return true;
+    if (normalizeForSearch(l.code).contains(q) ||
+        normalizeForSearch(l.name).contains(q) ||
+        normalizeForSearch(l.popularName ?? '').contains(q) ||
+        normalizeForSearch(l.badge ?? '').contains(q) ||
+        normalizeForSearch(l.sign ?? '').contains(q)) {
+      return true;
+    }
+    for (final id in l.stopIds) {
+      final s = n.stopById[id];
+      if (s != null && normalizeForSearch(s.name).contains(q)) return true;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final net = ref.watch(transitNetworkProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Líneas')),
+      body: ReadableWidth(
+        child: net.when(
+          loading: () => const SingleChildScrollView(
+            child: SkeletonList(count: 8, height: 72, label: 'Cargando líneas'),
+          ),
+          error: (_, _) => Center(
+            child: ErrorState(
+              message: 'No pudimos leer los datos de líneas.',
+              onRetry: () => ref.invalidate(transitNetworkProvider),
+            ),
+          ),
+          data: (network) => _list(context, network),
+        ),
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context, TransitNetwork network) {
+    final q = normalizeForSearch(_search.text);
+    final favorites = ref.watch(favoriteLinesProvider);
+    final modes = [
+      for (final m in TransitMode.values)
+        if (network.lines.any((l) => l.mode == m)) m,
+    ];
+    final filtered = [
+      for (final l in network.lines)
+        if ((_mode == null || l.mode == _mode) && _matches(l, network, q)) l,
+    ];
+    final favs = [
+      for (final l in filtered)
+        if (favorites.contains(l.id)) l,
+    ];
+    final children = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter,
+          AppSpacing.sm,
+          AppSpacing.gutter,
+          AppSpacing.sm,
+        ),
+        child: TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Busca línea, código o parada',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Borrar búsqueda',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(_search.clear),
+                  ),
+          ),
+        ),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: FilterChip(
+                label: const Text('Todas'),
+                selected: _mode == null,
+                onSelected: (_) => setState(() => _mode = null),
+              ),
+            ),
+            for (final m in modes)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                child: Builder(
+                  builder: (context) {
+                    final s = m.style(context);
+                    return FilterChip(
+                      avatar: _mode == m ? null : Icon(s.icon, color: s.color),
+                      label: Text(m.label),
+                      selected: _mode == m,
+                      onSelected: (v) => setState(() => _mode = v ? m : null),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+    if (filtered.isEmpty) {
+      children.add(
+        EmptyState(
+          message: _mode == null
+              ? 'No hay líneas que coincidan con «${_search.text}».'
+              : 'No hay líneas de ${_mode!.label} que coincidan con «${_search.text}».',
+          actionLabel: 'Quitar filtros',
+          onAction: () => setState(() {
+            _mode = null;
+            _search.clear();
+          }),
+        ),
+      );
+    } else {
+      if (favs.isNotEmpty) {
+        children.add(const SectionHeader('Favoritas'));
+        children.addAll([
+          for (final l in favs) _LineTile(line: l, network: network),
+        ]);
+      }
+      for (final m in modes) {
+        final group = [
+          for (final l in filtered)
+            if (l.mode == m) l,
+        ];
+        if (group.isEmpty) continue;
+        children.add(SectionHeader(m.label));
+        children.addAll([
+          for (final l in group) _LineTile(line: l, network: network),
+        ]);
+      }
+    }
+    // Builder: the tiles (100+ lines) are only built when scrolled into view.
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      itemCount: children.length,
+      itemBuilder: (context, i) => children[i],
+    );
+  }
+}
+
+class _LineTile extends StatelessWidget {
+  const _LineTile({required this.line, required this.network});
+
+  final TransitLine line;
+  final TransitNetwork network;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: BadgeSlot(child: ModeBadge.line(line)),
+      title: Text(line.displayName),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The sign already names the ends; don't say it twice.
+          if (line.sign == null) Text(lineEnds(line, network)),
+          NumText(lineServiceSummary(line)),
+          if (!line.verified) ...[
+            const SizedBox(height: 4),
+            const ApproxDataChip(),
+          ],
+        ],
+      ),
+      isThreeLine: line.sign == null || !line.verified,
+      onTap: () => context.go('/lines/${Uri.encodeComponent(line.id)}'),
+    );
+  }
+}

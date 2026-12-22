@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuéveteUIO · Pantallas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700;800&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0&display=block" rel="stylesheet">
+<link rel="stylesheet" href="app-ui.css">
+<style>
+  :root { color-scheme: light; }
+  body {
+    margin: 0;
+    background: #E4E8F0;
+    font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+    color: #191C22;
+  }
+  header { padding: 48px 56px 8px; max-width: 72ch; }
+  h1 { font: 800 56px/0.95 "Barlow Condensed", sans-serif; margin: 0 0 10px; color: #1C4396; }
+  header p { margin: 0; font-size: 17px; line-height: 1.5; color: #434750; }
+  .board { display: flex; flex-wrap: wrap; gap: 48px 40px; padding: 40px 56px 72px; }
+  figure { margin: 0; width: 360px; }
+  figcaption { margin-top: 16px; font-size: 15px; line-height: 1.4; color: #434750; }
+  figcaption b { display: block; font: 700 22px/1.1 "Barlow Condensed", sans-serif; color: #191C22; }
+  /* ?solo=home renders one phone on a transparent page for PNG export */
+  body.solo { background: transparent; }
+  body.solo header, body.solo figcaption { display: none; }
+  body.solo .board { padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MuéveteUIO · pantallas</h1>
+  <p>Rediseño Quito 2026: azul y rojo de la bandera, sol equinoccial y piedra andesita. Barlow Condensed para letreros y cifras, Atkinson Hyperlegible para leer en movimiento. Los mapas usan el dataset real de la app.</p>
+</header>
+<main class="board" id="board"></main>
+<script src="geo.js"></script>
+<script src="screens.js"></script>
+<script>
+  const solo = new URLSearchParams(location.search).get('solo');
+  const board = document.getElementById('board');
+  if (solo) document.body.classList.add('solo');
+  for (const name of UIO.screens) {
+    if (solo && name !== solo) continue;
+    const [t, d] = UIO.captions[name];
+    const f = document.createElement('figure');
+    f.innerHTML = `<div class="phone" data-screen="${name}"></div><figcaption><b>${t}</b>${d}</figcaption>`;
+    board.appendChild(f);
+  }
+  document.fonts.ready.then(() => { UIO.renderAll(); document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+import 'dart:ui' show Color;
+
+import 'package:latlong2/latlong.dart';
+
+import 'json_utils.dart';
+import 'schedule.dart';
+import 'stop.dart';
+import 'transit_mode.dart';
+
+/// A transit line (metro, BRT or bus route).
+class TransitLine {
+  /// Creates a line.
+  const TransitLine({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.mode,
+    required this.stopIds,
+    required this.shape,
+    this.operator,
+    this.popularName,
+    this.badge,
+    this.sign,
+    this.colorValue = 0xFF607D8B,
+    this.oneWay = false,
+    this.hasExplicitShape = true,
+    this.avgSpeedKmh = 18,
+    this.headway = const Headway(peakMin: 10, offPeakMin: 15),
+    this.schedule = Schedule.always,
+    this.verified = false,
+    this.source,
+    this.lastVerified,
+  });
+
+  /// Parses a line. When `shape` is missing or has fewer than two points the
+  /// stop coordinates (looked up in [stopsById]) are joined instead.
+  /// Unknown stop ids are dropped. Returns `null` if `id` is missing.
+  static TransitLine? tryFromJson(
+    Map<String, Object?> json, {
+    Map<String, Stop> stopsById = const {},
+  }) {
+    final id = jsonString(json['id']);
+    if (id == null || id.isEmpty) return null;
+    final rawStopIds = jsonStringList(json['stopIds'] ?? json['stops']);
+    final stopIds = stopsById.isEmpty
+        ? rawStopIds
+        : [
+            for (final s in rawStopIds)
+              if (stopsById.containsKey(s)) s,
+          ];
+    var shape = [for (final p in jsonList(json['shape'])) ?jsonLatLng(p)];
+    final explicit = shape.length >= 2;
+    if (!explicit) {
+      shape = [for (final s in stopIds) ?stopsById[s]?.position];
+    }
+    final speed = jsonDouble(json['avgSpeedKmh']);
+    return TransitLine(
+      id: id,
+      code: jsonString(json['code']) ?? id,
+      name: jsonString(json['name']) ?? id,
+      mode: TransitMode.fromJson(json['mode']),
+      operator: jsonString(json['operator']),
+      popularName: jsonString(json['popularName']),
+      badge: jsonString(json['badge']),
+      sign: jsonString(json['sign']),
+      colorValue: parseColor(jsonString(json['color'])) ?? 0xFF607D8B,
+      stopIds: stopIds,
+      oneWay: jsonBool(json['oneWay']) ?? false,
+      shape: shape,
+      hasExplicitShape: explicit,
+      avgSpeedKmh: (speed == null || speed <= 0) ? 18 : speed,
+      headway: Headway.fromJson(json['headwayMin'] ?? json['headway']),
+      schedule: Schedule.fromJson(json['schedule']),
+      verified: jsonBool(json['verified']) ?? false,
+      source: jsonString(json['source']),
+      lastVerified: jsonString(json['lastVerified']),
+    );
+  }
+
+  /// Parses a line or throws [FormatException].
+  factory TransitLine.fromJson(
+    Map<String, Object?> json, {
+    Map<String, Stop> stopsById = const {},
+  }) =>
+      tryFromJson(json, stopsById: stopsById) ??
+      (throw FormatException('Línea inválida: $json'));
+
+  /// Parses `#RRGGBB` / `#AARRGGBB` into an ARGB int.
+  static int? parseColor(String? hex) {
+    if (hex == null) return null;
+    var h = hex.trim().replaceFirst('#', '').replaceFirst('0x', '');
+    if (h.length == 3) h = h.split('').map((c) => '$c$c').join();
+    if (h.length == 6) h = 'FF$h';
+    if (h.length != 8) return null;
+    return int.tryParse(h, radix: 16);
+  }
+
+  /// Stable id, e.g. `metro_l1`.
+  final String id;
+
+  /// Short code shown on badges ("L1", "E", "C4").
+  final String code;
+
+  /// Full name.
+  final String name;
+
+  /// Transport mode.
+  final TransitMode mode;
+
+  /// Operator, if known.
+  final String? operator;
+
+  /// Name riders use: the company painted on the bus ("Guadalajara",
+  /// "CATAR") or the system ("Trole", "Ecovía").
+  final String? popularName;
+
+  /// Short chip label when it differs from [code] (buses: company plus a
+  /// differentiator, e.g. "CATAR Marín").
+  final String? badge;
+
+  /// Windshield sign (letrero): "Pueblo Blanco – Asamblea".
+  final String? sign;
+
+  /// Label for badges/chips: [badge] for buses, otherwise the official code.
+  String get badgeLabel => badge ?? code;
+
+  /// Rider-facing name: "Guadalajara · Pueblo Blanco – Asamblea",
+  /// "Trole C4 · Quitumbe – La Colón"; falls back to mode + code.
+  String get displayName {
+    final head = badge ?? '${popularName ?? mode.label} $code';
+    return sign == null ? head : '$head · $sign';
+  }
+
+  /// ARGB color value.
+  final int colorValue;
+
+  /// Ordered stop ids (direction A→B).
+  final List<String> stopIds;
+
+  /// If false the line also runs B→A over the same stops.
+  final bool oneWay;
+
+  /// Polyline (A→B). Falls back to stop coordinates when absent.
+  final List<LatLng> shape;
+
+  /// Whether [shape] came from the dataset (false = joined stop coordinates).
+  final bool hasExplicitShape;
+
+  /// Average commercial speed, km/h (includes dwell time).
+  final double avgSpeedKmh;
+
+  /// Peak / off-peak headways.
+  final Headway headway;
+
+  /// Weekly operating hours.
+  final Schedule schedule;
+
+  /// False when the data is approximate / pending field verification.
+  final bool verified;
+
+  /// Source URL.
+  final String? source;
+
+  /// Date of last verification (ISO string).
+  final String? lastVerified;
+
+  /// Line color.
+  Color get color => Color(colorValue);
+
+  /// Whether the line is in service at [time].
+  bool isOperating(DateTime time) => schedule.isOperating(time);
+
+  /// Serializes to the dataset schema.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'code': code,
+    'name': name,
+    'mode': mode.key,
+    if (operator != null) 'operator': operator,
+    'color':
+        '#${(colorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
+    'stopIds': stopIds,
+    'oneWay': oneWay,
+    if (hasExplicitShape)
+      'shape': [
+        for (final p in shape) [p.latitude, p.longitude],
+      ],
+    'avgSpeedKmh': avgSpeedKmh,
+    'headwayMin': headway.toJson(),
+    'schedule': schedule.toJson(),
+    'verified': verified,
+    if (source != null) 'source': source,
+    if (lastVerified != null) 'lastVerified': lastVerified,
+  };
+
+  @override
+  bool operator ==(Object other) => other is TransitLine && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'TransitLine($id)';
+}

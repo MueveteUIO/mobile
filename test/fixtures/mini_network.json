@@ -1,0 +1,123 @@
+{
+  "meta": {
+    "version": "test.1",
+    "generatedAt": "2026-11-16",
+    "coverage": "El Recreo – EPN (fixture de pruebas)",
+    "currency": "USD",
+    "sources": [{ "name": "Fixture manual", "url": "https://example.org", "accessed": "2026-11-16" }],
+    "disclaimer": "Datos ficticios aproximados sólo para pruebas."
+  },
+  "fares": [
+    { "mode": "metro", "full": 0.45, "reduced": 0.22, "notes": "Sin integración tarifaria con Metrobus-Q en este fixture." },
+    { "mode": "trolebus", "full": 0.35, "reduced": 0.17, "notes": "Integración gratuita con Ecovía y alimentadores en estaciones de transferencia." },
+    { "mode": "ecovia", "full": 0.35, "reduced": 0.17, "integratesWith": ["trolebus"] },
+    { "mode": "bus_urbano", "full": 0.35, "reduced": 0.17 },
+    { "mode": "metro", "notes": "fila inválida sin precio: debe ignorarse" }
+  ],
+  "stops": [
+    { "id": "metro_el_recreo", "name": "El Recreo", "lat": -0.2522, "lng": -78.5225, "modes": ["metro"], "parish": "La Magdalena" },
+    { "id": "metro_la_magdalena", "name": "La Magdalena", "lat": -0.2380, "lng": -78.5235, "modes": ["metro"] },
+    { "id": "metro_san_francisco", "name": "San Francisco", "lat": -0.2203, "lng": -78.5145, "modes": ["metro"] },
+    { "id": "metro_la_alameda", "name": "La Alameda", "lat": -0.2135, "lng": -78.5040, "modes": ["metro"] },
+    { "id": "metro_el_ejido", "name": "El Ejido", "lat": -0.2090, "lng": -78.4975, "modes": ["metro"] },
+    { "id": "metro_universidad_central", "name": "Universidad Central", "lat": -0.1995, "lng": -78.5035, "modes": ["metro"] },
+
+    { "id": "trole_el_recreo", "name": "El Recreo (Trole)", "lat": -0.2530, "lng": -78.5212, "modes": ["trolebus"] },
+    { "id": "trole_villaflora", "name": "Villaflora", "lat": -0.2440, "lng": -78.5180, "modes": ["trolebus"] },
+    { "id": "trole_chimbacalle", "name": "Chimbacalle", "lat": -0.2350, "lng": -78.5150, "modes": ["trolebus"] },
+    { "id": "trole_recoleta", "name": "Recoleta", "lat": -0.2290, "lng": -78.5130, "modes": ["trolebus"] },
+    { "id": "trole_cumanda", "name": "Cumandá", "lat": -0.2240, "lng": -78.5115, "modes": ["trolebus"] },
+    { "id": "trole_plaza_grande", "name": "Plaza Grande", "lat": -0.2200, "lng": -78.5125, "modes": ["trolebus"] },
+    { "id": "trole_la_alameda", "name": "La Alameda (Trole)", "lat": -0.2140, "lng": -78.5030, "modes": ["trolebus"] },
+    { "id": "trole_el_ejido", "name": "El Ejido (Trole)", "lat": -0.2080, "lng": -78.5000, "modes": ["trolebus"] },
+
+    { "id": "ecovia_la_marin", "name": "La Marín", "lat": -0.2195, "lng": -78.5110, "modes": ["ecovia"] },
+    { "id": "ecovia_manuela_canizares", "name": "Manuela Cañizares", "lat": -0.2155, "lng": -78.4985, "modes": ["ecovia"] },
+    { "id": "ecovia_casa_cultura", "name": "Casa de la Cultura", "lat": -0.2095, "lng": -78.4935, "modes": ["ecovia"] },
+    { "id": "ecovia_baca_ortiz", "name": "Baca Ortiz", "lat": -0.2040, "lng": -78.4905, "modes": ["ecovia"] },
+
+    { "id": "bus_recreo", "name": "CC El Recreo (bus)", "lat": -0.2515, "lng": -78.5230, "modes": ["bus_urbano"] },
+    { "id": "bus_villaflora", "name": "Villaflora (bus)", "lat": -0.2430, "lng": -78.5170, "modes": ["bus_urbano"] },
+    { "id": "bus_el_trebol", "name": "El Trébol", "lat": -0.2300, "lng": -78.5050, "modes": ["bus_urbano"] },
+    { "id": "bus_la_vicentina", "name": "La Vicentina", "lat": -0.2200, "lng": -78.4930, "modes": ["bus_urbano"] },
+    { "id": "bus_epn", "name": "EPN – Ladrón de Guevara", "lat": -0.2110, "lng": -78.4880, "modes": ["bus_urbano"] },
+
+    { "id": "broken_stop", "name": "Sin coordenadas" },
+    { "name": "Sin id", "lat": -0.2, "lng": -78.5 }
+  ],
+  "lines": [
+    {
+      "id": "metro_l1",
+      "code": "L1",
+      "name": "Metro de Quito Línea 1",
+      "mode": "metro",
+      "operator": "EPMMQ",
+      "color": "#E30613",
+      "stopIds": ["metro_el_recreo", "metro_la_magdalena", "metro_san_francisco", "metro_la_alameda", "metro_el_ejido", "metro_universidad_central"],
+      "oneWay": false,
+      "shape": [
+        [-0.2522, -78.5225], [-0.2450, -78.5232], [-0.2380, -78.5235], [-0.2290, -78.5195],
+        [-0.2203, -78.5145], [-0.2170, -78.5090], [-0.2135, -78.5040], [-0.2110, -78.5005],
+        [-0.2090, -78.4975], [-0.2040, -78.5005], [-0.1995, -78.5035]
+      ],
+      "avgSpeedKmh": 35,
+      "headwayMin": { "peak": 4, "offPeak": 8 },
+      "schedule": {
+        "weekday": { "start": "05:30", "end": "23:00" },
+        "saturday": { "start": "06:00", "end": "22:00" },
+        "sunday": { "start": "07:00", "end": "21:00" }
+      },
+      "verified": true,
+      "source": "https://example.org/metro",
+      "lastVerified": "2026-11-16"
+    },
+    {
+      "id": "trole_c1",
+      "code": "C1",
+      "name": "Trolebús El Recreo – El Ejido",
+      "mode": "trolebus",
+      "color": "#1565C0",
+      "stopIds": ["trole_el_recreo", "trole_villaflora", "trole_chimbacalle", "trole_recoleta", "trole_cumanda", "trole_plaza_grande", "trole_la_alameda", "trole_el_ejido"],
+      "avgSpeedKmh": 18,
+      "headwayMin": { "peak": 5, "offPeak": 10 },
+      "schedule": {
+        "weekday": { "start": "05:00", "end": "00:00" },
+        "saturday": { "start": "06:00", "end": "22:00" },
+        "sunday": { "start": "06:00", "end": "22:00" }
+      },
+      "verified": true
+    },
+    {
+      "id": "ecovia_e1",
+      "code": "E",
+      "name": "Ecovía La Marín – Río Coca",
+      "mode": "ecovia",
+      "color": "#2E7D32",
+      "stopIds": ["ecovia_la_marin", "ecovia_manuela_canizares", "ecovia_casa_cultura", "ecovia_baca_ortiz", "stop_que_no_existe"],
+      "avgSpeedKmh": 20,
+      "headwayMin": { "peak": 5, "offPeak": 10 },
+      "schedule": {
+        "weekday": { "start": "05:00", "end": "22:30" }
+      },
+      "verified": false
+    },
+    {
+      "id": "bus_recreo_floresta",
+      "code": "B12",
+      "name": "Recreo – La Floresta",
+      "mode": "bus_urbano",
+      "color": "F9A825",
+      "stopIds": ["bus_recreo", "bus_villaflora", "bus_el_trebol", "bus_la_vicentina", "bus_epn"],
+      "avgSpeedKmh": 16,
+      "headwayMin": { "peak": 8, "offPeak": 15 },
+      "schedule": {
+        "weekday": { "start": "06:00", "end": "20:00" },
+        "saturday": { "start": "06:00", "end": "19:00" },
+        "sunday": null
+      },
+      "verified": false
+    },
+    { "id": "linea_vacia", "name": "Sin paradas válidas", "mode": "nave_espacial", "stopIds": ["broken_stop"] },
+    { "name": "sin id" }
+  ]
+}

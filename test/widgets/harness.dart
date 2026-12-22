@@ -1,0 +1,245 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:movilidad_uio/app.dart';
+import 'package:movilidad_uio/data/providers.dart';
+import 'package:movilidad_uio/features/map/application/compass.dart';
+import 'package:movilidad_uio/features/map/application/location_controller.dart';
+import 'package:movilidad_uio/features/map/traffic/road_network.dart';
+import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
+import 'package:movilidad_uio/features/routing/application/places.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../fixtures/fixtures.dart';
+
+/// Location service fake with a fixed status / position.
+class FakeLocationService implements LocationService {
+  FakeLocationService({
+    this.current_ = LocationStatus.denied,
+    this.position,
+    this.failTracking = false,
+    this.failCurrent = false,
+    this.fixes,
+  });
+
+  /// Live fixes to emit (trip-mode and follow tests); empty by default.
+  final Stream<LocationFix>? fixes;
+
+  LocationStatus current_;
+  final LatLng? position;
+  int requests = 0;
+
+  /// The fix stream errors (Android "No thanks" on the accuracy dialog).
+  bool failTracking;
+  int trackingStarts = 0;
+
+  /// The one-shot fix throws (also Android's "No thanks").
+  bool failCurrent;
+
+  /// A stream was opened while a one-shot fix was still pending: on
+  /// Android that stacks two system location dialogs.
+  bool overlapped = false;
+  bool _locating = false;
+  bool _streaming = false;
+
+  @override
+  Future<LocationStatus> status() async => current_;
+
+  @override
+  Future<LocationStatus> request() async {
+    requests++;
+    return current_;
+  }
+
+  @override
+  Future<LatLng?> current() async {
+    if (_streaming) overlapped = true;
+    _locating = true;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    _locating = false;
+    if (failCurrent) throw StateError('location accuracy declined');
+    return current_ == LocationStatus.granted ? position : null;
+  }
+
+  @override
+  Future<LatLng?> lastKnown() async =>
+      current_ == LocationStatus.granted ? position : null;
+
+  @override
+  Stream<LocationFix> watchFix() {
+    trackingStarts++;
+    if (_locating) overlapped = true;
+    final source = failTracking
+        ? Stream<LocationFix>.error(StateError('location services disabled'))
+        : (fixes ?? const Stream<LocationFix>.empty());
+    // Open (and asking the OS) from listen until cancel; an empty
+    // stream stands for a GPS that is on but has not fixed yet.
+    StreamSubscription<LocationFix>? sub;
+    late final StreamController<LocationFix> out;
+    out = StreamController<LocationFix>(
+      onListen: () {
+        _streaming = true;
+        sub = source.listen(out.add, onError: out.addError);
+      },
+      onCancel: () {
+        _streaming = false;
+        return sub?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Future<void> openLocationSettings() async {}
+}
+
+/// Compass fake: no sensor unless a test feeds headings.
+class FakeCompassService implements CompassService {
+  FakeCompassService([this.stream]);
+
+  final Stream<double>? stream;
+
+  @override
+  Stream<double> headings() => stream ?? const Stream.empty();
+}
+
+/// Repository that always fails (dataset missing / invalid).
+class FailingTransitRepository implements TransitRepository {
+  @override
+  Future<TransitNetwork> load() =>
+      Future.error(const FormatException('transit_uio.json inválido'));
+}
+
+/// Pumps the full app with test overrides and returns its container.
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  String? location,
+  bool onboarded = true,
+  Map<String, Object> prefs = const {},
+  double textScale = 1,
+  Size size = const Size(360, 800),
+  ThemeMode? themeMode,
+  LocationService? locationService,
+  CompassService? compass,
+  TransitRepository? repository,
+}) async {
+  tester.view.physicalSize = size * 3;
+  tester.view.devicePixelRatio = 3;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+  SharedPreferences.setMockInitialValues({
+    'settings.onboardingDone': onboarded,
+    if (themeMode != null) 'settings.themeMode': themeMode.name,
+    ...prefs,
+  });
+  final sp = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(sp),
+        transitRepositoryProvider.overrideWithValue(
+          repository ?? StaticTransitRepository(miniNetwork()),
+        ),
+        simulateReportsProvider.overrideWithValue(false),
+        mapTilesEnabledProvider.overrideWithValue(false),
+        roadNetworkProvider.overrideWith((ref) async => testRoads),
+        // Widget tests search landmarks and the mini network only.
+        placesSourceProvider.overrideWithValue(
+          () async => ('{"places":[]}', null),
+        ),
+        locationServiceProvider.overrideWithValue(
+          locationService ?? FakeLocationService(),
+        ),
+        compassServiceProvider.overrideWithValue(
+          compass ?? FakeCompassService(),
+        ),
+      ],
+      retry: (_, _) => null,
+      child: const MuevemeApp(),
+    ),
+  );
+  await settle(tester);
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(MuevemeApp)),
+  );
+  if (location != null) {
+    container.read(routerProvider).go(location);
+    await settle(tester);
+  }
+  return container;
+}
+
+/// Pumps frames for a bounded time (maps/sheets may keep ticking).
+Future<void> settle(WidgetTester tester, [int frames = 30]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Unmounts the app and flushes pending timers (debounces, undo window).
+Future<void> tearDownApp(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 10));
+}
+
+/// Fails the test when any overflow / layout exception was reported.
+void expectNoLayoutErrors(WidgetTester tester) {
+  final errors = <Object>[];
+  Object? e;
+  while ((e = tester.takeException()) != null) {
+    errors.add(e!);
+  }
+  expect(errors, isEmpty, reason: errors.join('\n'));
+}
+
+/// Navigates with the app router.
+Future<void> goTo(WidgetTester tester, ProviderContainer c, String loc) async {
+  c.read(routerProvider).go(loc);
+  await settle(tester);
+}
+
+/// Pushes with the app router.
+Future<void> pushTo(
+  WidgetTester tester,
+  ProviderContainer c,
+  String loc,
+) async {
+  unawaited(c.read(routerProvider).push(loc));
+  await settle(tester);
+}
+
+/// Current router location.
+String currentLocation(ProviderContainer c) =>
+    c.read(routerProvider).routerDelegate.currentConfiguration.uri.toString();
+
+/// Two avenues around El Recreo for traffic-layer widget tests.
+final RoadNetwork testRoads = RoadNetwork(
+  version: '2026-11-17',
+  attribution: 'OpenStreetMap',
+  segments: [
+    RoadSegment(
+      id: 0,
+      name: 'Avenida Pedro Vicente Maldonado',
+      roadClass: RoadClass.trunk,
+      oneway: false,
+      weight: 1.25,
+      points: const [LatLng(-0.250, -78.523), LatLng(-0.255, -78.524)],
+    ),
+    RoadSegment(
+      id: 1,
+      name: 'Avenida Napo',
+      roadClass: RoadClass.primary,
+      oneway: false,
+      weight: 1.06,
+      points: const [LatLng(-0.240, -78.515), LatLng(-0.245, -78.517)],
+    ),
+  ],
+);

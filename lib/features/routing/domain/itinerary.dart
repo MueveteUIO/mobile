@@ -1,0 +1,159 @@
+import 'package:latlong2/latlong.dart';
+
+import '../../../data/models/models.dart';
+
+/// Criterion used to sort the itineraries returned by a `RoutePlanner`.
+enum RouteCriterion {
+  /// Fewest vehicles / transfers ("menos transbordos").
+  fewestTransfers('Menos transbordos'),
+
+  /// Lowest total fare ("más barato").
+  cheapest('Más barato'),
+
+  /// Shortest total travel time ("más rápido").
+  fastest('Más rápido');
+
+  const RouteCriterion(this.label);
+
+  /// Spanish display label.
+  final String label;
+}
+
+/// Kind of [Leg].
+enum LegType {
+  /// Walking (access, egress or transfer).
+  walk,
+
+  /// Riding a transit line.
+  ride,
+}
+
+/// One segment of an [Itinerary].
+class Leg {
+  /// Creates a leg.
+  const Leg({
+    required this.type,
+    required this.from,
+    required this.to,
+    required this.path,
+    required this.duration,
+    required this.startTime,
+    this.line,
+    this.intermediate = const [],
+    this.wait = Duration.zero,
+    this.distanceMeters = 0,
+    this.cost = 0,
+    this.alternatives = const [],
+  });
+
+  /// Walk or ride.
+  final LegType type;
+
+  /// Line ridden (only for [LegType.ride]).
+  final TransitLine? line;
+
+  /// Start point. For the first / last walk legs this is a synthetic stop
+  /// with id `origin` / `destination`.
+  final Stop from;
+
+  /// End point.
+  final Stop to;
+
+  /// Stops passed without alighting (ride legs only), in travel order.
+  final List<Stop> intermediate;
+
+  /// Geometry to draw (shape sub-polyline for rides, straight for walks).
+  final List<LatLng> path;
+
+  /// Total leg duration, **including** [wait] for ride legs.
+  final Duration duration;
+
+  /// Expected wait at the boarding stop (headway / 2); zero for walks.
+  final Duration wait;
+
+  /// When the leg starts (arrival at [from]).
+  final DateTime startTime;
+
+  /// Distance in meters (walking distance includes the detour factor).
+  final double distanceMeters;
+
+  /// Fare paid when boarding this leg (after integration discounts).
+  final double cost;
+
+  /// Other lines of the same mode that also go from [from] to [to] (ride
+  /// legs). In Quito several companies share a corridor (Alborada and
+  /// Quiteño Libre both run Comité del Pueblo – La Marín), so riders take
+  /// whichever comes first.
+  final List<TransitLine> alternatives;
+
+  /// Time spent moving (duration − wait).
+  Duration get inMotion => duration - wait;
+
+  /// When the leg ends.
+  DateTime get endTime => startTime.add(duration);
+
+  /// Number of stops travelled (ride legs).
+  int get stopCount => type == LegType.ride ? intermediate.length + 1 : 0;
+}
+
+/// A complete door-to-door trip option.
+class Itinerary {
+  /// Creates an itinerary.
+  const Itinerary({
+    required this.legs,
+    required this.duration,
+    required this.cost,
+    required this.transfers,
+    required this.walkMeters,
+    required this.departAt,
+  });
+
+  /// Ordered legs.
+  final List<Leg> legs;
+
+  /// Door-to-door duration including walks and waits.
+  final Duration duration;
+
+  /// Total fare (USD).
+  final double cost;
+
+  /// Number of transfers between vehicles (rides − 1, min 0).
+  final int transfers;
+
+  /// Total walking distance in meters.
+  final double walkMeters;
+
+  /// Departure time from the origin.
+  final DateTime departAt;
+
+  /// Arrival time at the destination.
+  DateTime get arriveAt => departAt.add(duration);
+
+  /// Ride legs only.
+  Iterable<Leg> get rides => legs.where((l) => l.type == LegType.ride);
+
+  /// Number of vehicles boarded.
+  int get rideCount => rides.length;
+
+  /// True for a walking-only trip.
+  bool get isWalkOnly => rideCount == 0;
+
+  /// Lines used, in order.
+  List<TransitLine> get lines => [for (final l in rides) l.line!];
+
+  /// Modes used, in order.
+  List<TransitMode> get modes => [for (final l in lines) l.mode];
+
+  /// Whether any line used is flagged as not verified in the dataset.
+  bool get usesUnverifiedData => lines.any((l) => !l.verified);
+
+  /// Total waiting time.
+  Duration get totalWait => legs.fold(Duration.zero, (acc, l) => acc + l.wait);
+
+  /// Concatenated geometry of all legs.
+  List<LatLng> get fullPath => [for (final l in legs) ...l.path];
+
+  /// Key identifying the sequence of lines (used for deduplication).
+  String get signature =>
+      isWalkOnly ? 'walk' : [for (final l in lines) l.id].join('>');
+}

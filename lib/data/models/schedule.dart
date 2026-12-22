@@ -1,0 +1,165 @@
+import 'json_utils.dart';
+
+/// Daily service window, in minutes from midnight. `end` may be past 24 h
+/// (e.g. 00:30 → 1470) when service crosses midnight.
+class ServiceWindow {
+  /// Creates a window.
+  const ServiceWindow({required this.startMinute, required this.endMinute});
+
+  /// Parses `{start: "05:30", end: "23:00"}`; `null` when invalid.
+  static ServiceWindow? tryFromJson(Object? json) {
+    final map = jsonMap(json);
+    if (map == null) return null;
+    final start = parseClock(jsonString(map['start']));
+    var end = parseClock(jsonString(map['end']));
+    if (start == null || end == null) return null;
+    if (end <= start) end += 24 * 60; // crosses midnight
+    return ServiceWindow(startMinute: start, endMinute: end);
+  }
+
+  /// Parses "HH:mm" into minutes from midnight.
+  static int? parseClock(String? s) {
+    if (s == null) return null;
+    final m = RegExp(r'^\s*(\d{1,2}):(\d{2})').firstMatch(s);
+    if (m == null) return null;
+    final h = int.parse(m.group(1)!);
+    final min = int.parse(m.group(2)!);
+    if (h > 24 || min > 59) return null;
+    return h * 60 + min;
+  }
+
+  /// Start, minutes from midnight.
+  final int startMinute;
+
+  /// End, minutes from midnight (may exceed 1440).
+  final int endMinute;
+
+  /// Whether [minuteOfDay] (0..1439) falls inside this window on its own day.
+  bool contains(int minuteOfDay) =>
+      minuteOfDay >= startMinute && minuteOfDay <= endMinute;
+
+  String _fmt(int m) =>
+      '${((m ~/ 60) % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+
+  /// "05:30" style start.
+  String get startLabel => _fmt(startMinute);
+
+  /// "23:00" style end.
+  String get endLabel => _fmt(endMinute);
+
+  /// Serializes to JSON.
+  Map<String, Object?> toJson() => {'start': startLabel, 'end': endLabel};
+}
+
+/// Weekly operating schedule of a line.
+///
+/// Parsing rules (tolerant): a missing day falls back to `weekday`; an
+/// explicit `null` day means **no service** that day. A missing schedule
+/// (see [Schedule.always]) means the line always operates.
+class Schedule {
+  /// Creates a schedule.
+  const Schedule({this.weekday, this.saturday, this.sunday});
+
+  /// A schedule that never restricts service (used when data is missing).
+  static const Schedule always = Schedule(
+    weekday: ServiceWindow(startMinute: 0, endMinute: 1440),
+    saturday: ServiceWindow(startMinute: 0, endMinute: 1440),
+    sunday: ServiceWindow(startMinute: 0, endMinute: 1440),
+  );
+
+  /// Parses the schedule object; returns [Schedule.always] if not an object.
+  factory Schedule.fromJson(Object? json) {
+    final map = jsonMap(json);
+    if (map == null) return always;
+    final weekday = ServiceWindow.tryFromJson(map['weekday']);
+    ServiceWindow? day(String key) =>
+        map.containsKey(key) ? ServiceWindow.tryFromJson(map[key]) : weekday;
+    return Schedule(
+      weekday: weekday,
+      saturday: day('saturday'),
+      sunday: day('sunday'),
+    );
+  }
+
+  /// Monday–Friday window (`null` = no service).
+  final ServiceWindow? weekday;
+
+  /// Saturday window (`null` = no service).
+  final ServiceWindow? saturday;
+
+  /// Sunday / holiday window (`null` = no service).
+  final ServiceWindow? sunday;
+
+  /// Window applying to the calendar day of [date].
+  ServiceWindow? windowFor(DateTime date) => switch (date.weekday) {
+    DateTime.saturday => saturday,
+    DateTime.sunday => sunday,
+    _ => weekday,
+  };
+
+  /// Whether the line operates at [time], including service that started
+  /// the previous day and runs past midnight.
+  bool isOperating(DateTime time) {
+    final minute = time.hour * 60 + time.minute;
+    final today = windowFor(time);
+    if (today != null && today.contains(minute)) return true;
+    final yesterday = windowFor(time.subtract(const Duration(days: 1)));
+    return yesterday != null &&
+        yesterday.endMinute > 1440 &&
+        minute + 1440 <= yesterday.endMinute;
+  }
+
+  /// Serializes to JSON (explicit nulls for days without service).
+  Map<String, Object?> toJson() => {
+    'weekday': weekday?.toJson(),
+    'saturday': saturday?.toJson(),
+    'sunday': sunday?.toJson(),
+  };
+}
+
+/// Headway (minutes between vehicles) at peak and off-peak hours.
+class Headway {
+  /// Creates a headway.
+  const Headway({required this.peakMin, required this.offPeakMin});
+
+  /// Parses `{peak: 4, offPeak: 8}` or a single number; defaults 10/15.
+  factory Headway.fromJson(Object? json) {
+    final single = jsonDouble(json);
+    if (single != null) return Headway(peakMin: single, offPeakMin: single);
+    final map = jsonMap(json) ?? const {};
+    final peak = jsonDouble(map['peak']);
+    final off = jsonDouble(map['offPeak'] ?? map['off_peak']);
+    return Headway(
+      peakMin: peak ?? off ?? 10,
+      offPeakMin: off ?? (peak != null ? peak * 2 : 15),
+    );
+  }
+
+  /// Weekday morning peak window (minutes): 06:00–09:00.
+  static const (int, int) morningPeak = (6 * 60, 9 * 60);
+
+  /// Weekday evening peak window (minutes): 16:30–19:30.
+  static const (int, int) eveningPeak = (16 * 60 + 30, 19 * 60 + 30);
+
+  /// Whether [time] is a weekday peak hour in Quito.
+  static bool isPeak(DateTime time) {
+    if (time.weekday == DateTime.saturday || time.weekday == DateTime.sunday) {
+      return false;
+    }
+    final m = time.hour * 60 + time.minute;
+    return (m >= morningPeak.$1 && m < morningPeak.$2) ||
+        (m >= eveningPeak.$1 && m < eveningPeak.$2);
+  }
+
+  /// Peak headway in minutes.
+  final double peakMin;
+
+  /// Off-peak headway in minutes.
+  final double offPeakMin;
+
+  /// Headway in minutes applicable at [time].
+  double minutesAt(DateTime time) => isPeak(time) ? peakMin : offPeakMin;
+
+  /// Serializes to JSON.
+  Map<String, Object?> toJson() => {'peak': peakMin, 'offPeak': offPeakMin};
+}
