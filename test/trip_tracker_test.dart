@@ -83,6 +83,65 @@ void main() {
     expect(far, lessThan(near));
   });
 
+  group('on foot', () {
+    /// 600 m north at 5 km/h.
+    Itinerary walk() {
+      final from = namedStop('a', metres(0, 0));
+      final to = namedStop('b', metres(0, 600));
+      final leg = Leg(
+        type: LegType.walk,
+        from: from,
+        to: to,
+        path: [from.position, to.position],
+        duration: const Duration(seconds: 432),
+        startTime: tripStart,
+        distanceMeters: 600,
+      );
+      return Itinerary(
+        legs: [leg],
+        duration: leg.duration,
+        cost: 0,
+        transfers: 0,
+        walkMeters: 600,
+        departAt: tripStart,
+      );
+    }
+
+    /// Feeds a fix every 2 s; [north] says how far the rider is at a second.
+    TripUpdate follow(double Function(int s) north, int seconds) {
+      final rnd = math.Random(5);
+      final t = TripTracker(walk());
+      late TripUpdate u;
+      for (var s = 0; s <= seconds; s += 2) {
+        u = t.add(
+          metres(rnd.nextDouble() * 10 - 5, north(s) + rnd.nextDouble() * 10),
+          accuracy: 8,
+          at: tripStart.add(Duration(seconds: s)),
+        )!;
+      }
+      return u;
+    }
+
+    double left(TripUpdate u) => u.timeLeftInLeg.inSeconds.toDouble();
+
+    test('not setting off yet does not make the walk longer', () {
+      expect(left(follow((_) => 0, 540)), closeTo(432, 15));
+    });
+
+    test('nor does a stop on the way', () {
+      // Halfway there, then ten minutes in a shop.
+      final u = follow((s) => math.min(300, s * 1.39), 216 + 600);
+      expect(left(u), closeTo(216, 30));
+    });
+
+    test('walking slowly does', () {
+      // Halfway at both speeds; the plan still weighs more than 300 m.
+      final planned = left(follow((s) => s * 1.39, 216));
+      final slow = left(follow((s) => s * 0.7, 428));
+      expect(slow, greaterThan(planned * 1.1));
+    });
+  });
+
   group('at the stop', () {
     TripTracker tracker([Itinerary? trip]) =>
         TripTracker(trip ?? straightTrip());

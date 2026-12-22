@@ -63,10 +63,11 @@ final nearbyStopsProvider = Provider<List<NearbyStop>?>((ref) {
   final network = ref.watch(transitNetworkProvider).value;
   final stops = ref.watch(stopsOnFootProvider(ref.watch(mapFocusProvider)));
   if (stops == null || network == null) return null;
+  final now = DateTime.now();
   final seen = <String>{};
   final out = <NearbyStop>[];
   for (final (:stop, :walk) in stops) {
-    final lines = network.linesAt(stop.id);
+    final lines = network.linesToCatchAt(stop.id, now);
     var adds = false;
     for (final l in lines) {
       if (seen.add(l.id)) adds = true;

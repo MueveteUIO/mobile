@@ -29,13 +29,14 @@ class StopSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final network = ref.watch(transitNetworkProvider).value;
-    final lines = network?.linesAt(stop.id) ?? const <TransitLine>[];
     final reports = ref.watch(
       nearbyReportsProvider(NearbyQuery(stop.position, radiusM: 300)),
     );
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
+    final lines =
+        network?.linesToCatchAt(stop.id, now) ?? const <TransitLine>[];
     final router = GoRouter.of(context);
     return DraggableScrollableSheet(
       expand: false,
