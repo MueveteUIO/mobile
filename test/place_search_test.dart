@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/features/map/traffic/road_network.dart';
@@ -177,10 +178,29 @@ void main() {
         '"group":"transporte","lat":-0.2379,"lng":-78.5254,"opened":"2026-11-23","approx":true,'
         '"aliases":["Estacionamiento Magdalena"]}]}';
 
+    test('leaves out a business that repeats a known place', () {
+      final index = buildPoiIndex((
+        pois:
+            '{"categories":["Universidad"],"groups":["educacion"],"places":['
+            '["EPN",0,-21020,-7848900,"",80],["EPN",0,-30000,-7855000,"",80]]}',
+        curated: null,
+        known:
+            '{"kinds":[["Universidad","educacion"]],"places":['
+            '["Escuela Politécnica Nacional",0,-21000,-7848900,100,"centro de Quito","EPN"]]}',
+        now: DateTime(2026, 12, 22),
+      ));
+      final r = index.search(queryTokens('epn'));
+      expect(r.first.place.name, 'Escuela Politécnica Nacional');
+      expect(r.first.place.subtitle, 'Universidad · centro de Quito');
+      // The other one is kilometres away: not the same place.
+      expect(r.map((h) => h.place.position.latitude), [-0.21, -0.3]);
+    });
+
     test('parses the compact asset and the curated openings', () {
       final index = buildPoiIndex((
         pois: pois,
         curated: curated,
+        known: null,
         now: DateTime(2026, 11, 19),
       ));
       expect(index.length, 2);
@@ -219,6 +239,7 @@ void main() {
       index = buildPoiIndex((
         pois: File('assets/data/places_uio.json').readAsStringSync(),
         curated: File('assets/data/places_curated_uio.json').readAsStringSync(),
+        known: File('assets/data/known_uio.json').readAsStringSync(),
         now: DateTime(2026, 11, 19),
       ));
       roads = RoadNetwork.parse(
@@ -251,6 +272,44 @@ void main() {
       expect(a, isNotEmpty);
       // 6 queries, including the worst case (one letter).
       expect(sw.elapsedMilliseconds, lessThan(1500));
+    });
+
+    test('places people name in Quito come first', () {
+      const wanted = {
+        'quicentro norte': 'Quicentro Shopping',
+        'ciudad comercial el recreo': 'Centro Comercial El Recreo',
+        'cci': 'Centro Comercial Iñaquito',
+        'aeropuerto': 'Aeropuerto de Quito',
+        'tumbaco': 'Tumbaco',
+        'conocoto': 'Conocoto',
+        'sangolqui': 'Sangolquí',
+        'calderon': 'Calderón',
+        'la bota': 'La Bota',
+        'san francisco': 'Plaza San Francisco',
+        'plaza de la independencia': 'Plaza Grande',
+        'panecillo': 'El Panecillo',
+        'mitad del mundo': 'Mitad del Mundo',
+        'hospital carlos andrade marin': 'Hospital Carlos Andrade Marín',
+        'hospital militar': 'Hospital Militar',
+        'epn': 'Escuela Politécnica Nacional',
+        'espe': 'Universidad de las Fuerzas Armadas (ESPE)',
+        'ups sur': 'Universidad Salesiana, campus Sur',
+        'la marin': 'Playón de La Marín',
+        'rio coca': 'Terminal Río Coca',
+        'mercado central': 'Mercado Central',
+      };
+      const centre = LatLng(-0.19, -78.49);
+      expect({
+        for (final q in wanted.keys)
+          q: searchPlaces(q, near: centre, pois: index).firstOrNull?.name,
+      }, wanted);
+    });
+
+    test('says where a neighbourhood is', () {
+      final p = searchPlaces('solanda', pois: index).first;
+      expect(p.kind, PlaceKind.landmark);
+      expect(p.subtitle, 'Sector · sur de Quito');
+      expect(p.icon, Icons.location_city_outlined);
     });
 
     test('corner on the main road network', () {

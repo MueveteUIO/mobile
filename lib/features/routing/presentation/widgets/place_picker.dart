@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/providers.dart';
 import '../../../map/presentation/widgets/location_prompt.dart';
+import '../../../map/traffic/road_network.dart' show roadNetworkProvider;
 import '../../application/places.dart';
 
 /// Full-screen dialog to choose a place (search, GPS, or pick on map).
@@ -62,6 +63,7 @@ class _PlacePickerState extends ConsumerState<_PlacePicker> {
       q,
       network: network,
       pois: ref.watch(placeIndexProvider).value,
+      roads: ref.watch(roadNetworkProvider).value,
       limit: 20,
     );
     final shown = q.trim().isEmpty ? [for (final l in kLandmarks) l] : results;

@@ -48,7 +48,8 @@ class Place {
   /// Modes (stops only).
   final List<TransitMode> modes;
 
-  /// Category group of a [PlaceKind.poi] (comida, salud, ...): its icon.
+  /// Category group of a known place or a [PlaceKind.poi] (barrio, comida,
+  /// salud, ...): its icon.
   final String? group;
 
   /// Point picked on the map.
@@ -82,11 +83,11 @@ class Place {
   IconData get icon => switch (kind) {
     PlaceKind.currentLocation => Icons.my_location,
     PlaceKind.stop => Icons.directions_bus_outlined,
-    PlaceKind.landmark => Icons.place_outlined,
     PlaceKind.saved => Icons.star_outline,
     PlaceKind.mapPoint => Icons.push_pin_outlined,
     PlaceKind.intersection => Icons.signpost_outlined,
-    PlaceKind.poi => switch (group) {
+    PlaceKind.landmark || PlaceKind.poi => switch (group) {
+      'barrio' => Icons.location_city_outlined,
       'comida' => Icons.restaurant,
       'compras' => Icons.storefront_outlined,
       'salud' => Icons.local_hospital_outlined,
@@ -159,7 +160,8 @@ class Place {
   int get hashCode => Object.hash(name, position, kind);
 }
 
-/// Built-in landmarks (approximate coordinates, WGS84).
+/// First ideas for somebody who has not searched yet (approximate
+/// coordinates, WGS84). Known places at large are in known_uio.json.
 const List<Place> kLandmarks = [
   Place(
     name: 'CC El Recreo',
@@ -293,8 +295,8 @@ List<TransitLine> searchLines(
   ].take(limit).toList();
 }
 
-/// "Where to?" autocomplete over saved places, landmarks, stops, Quito's
-/// points of interest ([pois]) and street corners ("Amazonas y Colón",
+/// "Where to?" autocomplete over saved places, stops, Quito's known places
+/// and businesses ([pois]) and street corners ("Amazonas y Colón",
 /// resolved on [roads] or from business addresses).
 ///
 /// Word-prefix matching with typo tolerance (see [PlaceIndex]); ranking =
@@ -318,7 +320,9 @@ List<Place> searchPlaces(
       PlaceHit(c, 10),
     if (saved.isNotEmpty)
       ...PlaceIndex.build(saved).search(tokens, near: near, bias: 0.5),
-    ..._landmarkIndex.search(tokens, near: near, bias: 0.25, limit: limit),
+    // Until the known places load; they include all of these.
+    if (pois == null || !pois.hasKnown)
+      ..._landmarkIndex.search(tokens, near: near, limit: limit),
     if (network != null)
       ..._stopIndex(network)
           .search(tokens, near: near, bias: 0.1, limit: limit),
