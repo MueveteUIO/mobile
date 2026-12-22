@@ -12,6 +12,14 @@ abstract final class Fmt {
   /// 24 h clock for a [TimeOfDay].
   static String timeOfDay(TimeOfDay t) => '${_two(t.hour)}:${_two(t.minute)}';
 
+  static const _months = [
+    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', //
+    'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+  ];
+
+  /// "1 de enero".
+  static String dayMonth(DateTime d) => '${d.day} de ${_months[d.month - 1]}';
+
   /// USD with decimal point, as used in Ecuador: "$0.45".
   static String money(double v) => '\$${v.toStringAsFixed(2)}';
 

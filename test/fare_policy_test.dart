@@ -17,7 +17,12 @@ void main() {
     final network = TransitNetwork.parse(
       File('assets/data/transit_uio.json').readAsStringSync(),
     );
-    fares = {for (final f in network.fares) f.mode: f};
+    // The 2026 prices; fare_versions_test.dart covers the 2027 change.
+    final day = DateTime(2026, 12);
+    fares = {
+      for (final f in network.fares)
+        if (f.appliesOn(day)) f.mode: f,
+    };
     policy = FarePolicy.fromFares(network.fares);
   });
 

@@ -280,7 +280,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       for (final MapEntry(key: pi, value: start) in queue.entries) {
         final pattern = graph.patterns[pi];
         final line = pattern.line;
-        final fare = graph.network.fareFor(line.mode);
+        final fare = graph.network.fareFor(line.mode, at: depart);
         final routeBag = <_Ride>[];
         for (var pos = start; pos < pattern.stops.length; pos++) {
           final s = pattern.stops[pos];
