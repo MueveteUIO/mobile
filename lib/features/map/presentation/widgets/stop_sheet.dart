@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/providers.dart';
+import '../../../lines/presentation/lines_screen.dart';
 import '../../../reports/presentation/report_widgets.dart';
 import '../../../routing/application/places.dart';
 import '../../../routing/application/route_query.dart';
@@ -99,15 +100,12 @@ class StopSheet extends ConsumerWidget {
               child: Text('No hay líneas registradas en esta parada.'),
             ),
           for (final l in lines)
-            ListTile(
-              leading: BadgeSlot(child: ModeBadge.line(l)),
-              title: Text(l.shortName),
-              subtitle: NumText(
-                l.isOperating(now)
-                    ? 'Cada ~${l.headway.minutesAt(now).round()} min'
-                    : 'Ya no pasa a esta hora',
-              ),
-              trailing: const Icon(Icons.chevron_right),
+            LineTile(
+              line: l,
+              network: network!,
+              detail: l.isOperating(now)
+                  ? 'Cada ~${l.headway.minutesAt(now).round()} min'
+                  : 'Ya no pasa a esta hora',
               onTap: () {
                 Navigator.of(context).pop();
                 router.go('/lines/${Uri.encodeComponent(l.id)}');
@@ -118,7 +116,7 @@ class StopSheet extends ConsumerWidget {
             data: (list) => list.isEmpty
                 ? const []
                 : [
-                    const SectionHeader('Está pasando'),
+                    const SectionHeader('Avisos'),
                     for (final r in list.take(6))
                       ReportTile(
                         report: r,

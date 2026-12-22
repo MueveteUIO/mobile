@@ -1173,7 +1173,7 @@ class _NearbyReports extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('Está pasando'),
+        const SectionHeader('Avisos'),
         for (final a in alerts.take(2)) AlertTile(a),
         for (final r in list.take(3))
           ReportTile(

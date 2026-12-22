@@ -89,7 +89,6 @@ class _LayersSheet extends ConsumerWidget {
                     width: w,
                     icon: Icons.route_outlined,
                     label: 'Líneas',
-                    caption: 'Rutas de la red',
                     value: layers.lines,
                     onChanged: (v) => toggle(ctl.setLines, v),
                   ),
@@ -97,7 +96,6 @@ class _LayersSheet extends ConsumerWidget {
                     width: w,
                     icon: Icons.signpost_outlined,
                     label: 'Paradas',
-                    caption: 'Metro y buses',
                     value: layers.stops,
                     onChanged: (v) => toggle(ctl.setStops, v),
                   ),
@@ -105,7 +103,6 @@ class _LayersSheet extends ConsumerWidget {
                     width: w,
                     icon: Icons.campaign_outlined,
                     label: 'Reportes',
-                    caption: 'De la comunidad',
                     value: layers.reports,
                     onChanged: (v) => toggle(ctl.setReports, v),
                   ),
@@ -231,7 +228,7 @@ class _DetailTile extends StatelessWidget {
     required this.width,
     required this.icon,
     required this.label,
-    required this.caption,
+    this.caption,
     required this.value,
     required this.onChanged,
   });
@@ -239,7 +236,7 @@ class _DetailTile extends StatelessWidget {
   final double width;
   final IconData icon;
   final String label;
-  final String caption;
+  final String? caption;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -251,7 +248,7 @@ class _DetailTile extends StatelessWidget {
     return Semantics(
       toggled: value,
       button: true,
-      label: '$label, $caption',
+      label: [label, ?caption].join(', '),
       excludeSemantics: true,
       onTap: () => onChanged(!value),
       child: SizedBox(
@@ -282,14 +279,15 @@ class _DetailTile extends StatelessWidget {
                             label,
                             style: tt.labelLarge!.copyWith(color: fg),
                           ),
-                          Text(
-                            caption,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: tt.bodySmall!.copyWith(
-                              color: value ? fg : cs.onSurfaceVariant,
+                          if (caption case final caption?)
+                            Text(
+                              caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.bodySmall!.copyWith(
+                                color: value ? fg : cs.onSurfaceVariant,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),

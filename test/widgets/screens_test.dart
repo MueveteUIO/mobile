@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,12 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:movilidad_uio/core/theme/app_theme.dart';
 import 'package:movilidad_uio/core/widgets/widgets.dart';
 import 'package:movilidad_uio/data/models/models.dart';
+import 'package:movilidad_uio/data/repositories/transit_repository.dart';
 import 'package:movilidad_uio/features/map/application/location_controller.dart';
 import 'package:movilidad_uio/features/map/application/map_layers.dart';
 import 'package:movilidad_uio/features/map/traffic/traffic_layer.dart';
 import 'package:movilidad_uio/features/profile/application/settings_controller.dart';
 import 'package:movilidad_uio/features/profile/presentation/data_sources_screen.dart';
 import 'package:movilidad_uio/features/reports/application/reports_controller.dart';
+import 'package:movilidad_uio/features/reports/presentation/report_widgets.dart';
 import 'package:movilidad_uio/features/routing/application/places.dart';
 import 'package:movilidad_uio/features/routing/application/route_query.dart';
 import 'package:movilidad_uio/features/routing/presentation/widgets/leg_timeline.dart';
@@ -130,9 +133,9 @@ void main() {
       await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
       await settle(tester, 10);
       expect(find.text('¿Qué está pasando?'), findsOneWidget);
-      // The emergency card closes the sheet, below the report grid.
+      // Real help stays at hand, below the report grid.
       expect(find.textContaining('911', skipOffstage: false), findsWidgets);
-      await tester.tap(find.text('Demora').last);
+      await tester.tap(find.text('Bus lleno').last);
       await settle(tester, 5);
       expect(find.textContaining('¡Gracias, pana!'), findsOneWidget);
       expect(c.read(reportsControllerProvider).pending, hasLength(1));
@@ -487,14 +490,40 @@ void main() {
       await tearDownApp(tester);
     });
 
-    testWidgets('report sheet groups bus and road reports', (tester) async {
+    testWidgets('"No pasa" asks which line where several stop', (tester) async {
+      final net = miniNetwork();
+      final metro = net.lineById['metro_l1']!;
+      final json = miniNetworkJson().replaceAll('"metro_l1"', '"otra"');
+      final stop = net.stopsOf(metro).first;
+      final c = await pumpApp(
+        tester,
+        repository: StaticTransitRepository(
+          TransitNetwork(
+            stops: net.stops,
+            lines: [metro, TransitNetwork.parse(json).lineById['otra']!],
+          ),
+        ),
+      );
+      final context = tester.element(find.byType(NavigationBar));
+      unawaited(showReportSheet(context, position: stop.position));
+      await settle(tester, 10);
+      await tester.tap(find.text('No pasa'));
+      await settle(tester, 5);
+      expect(find.text('¿Cuál es la que no pasa?'), findsOneWidget);
+      expect(c.read(reportsControllerProvider).pending, isEmpty);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('"No pasa" asks how long the rider has waited', (tester) async {
       await pumpApp(tester);
       await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
       await settle(tester, 10);
-      expect(find.text('Tu bus'), findsOneWidget);
-      expect(find.text('En la vía'), findsOneWidget);
       expect(find.bySemanticsLabel('Reportar Accidente'), findsOneWidget);
       expect(find.bySemanticsLabel('Reportar Vía cerrada'), findsOneWidget);
+      await tester.tap(find.text('No pasa'));
+      await settle(tester, 5);
+      // Only one line stops here, so there is nothing else to ask.
+      expect(find.text('¿Cuánto llevas esperando?'), findsOneWidget);
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });

@@ -16,6 +16,7 @@ import '../../live/domain/line_status.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/map_layers.dart';
 import '../../map/vector/vector_map.dart';
+import '../../planner/application/recurring_trips.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
@@ -150,7 +151,7 @@ class _TripState extends ConsumerState<_Trip> {
     final waiting = !_done && _plan.steps[_step].kind == TripStepKind.board;
     _waitTick?.cancel();
     _waitTick = null;
-    _waitingSince = waiting ? DateTime.now() : null;
+    _waitingSince = waiting ? ref.read(clockProvider)() : null;
     if (waiting) {
       _waitTick = Timer.periodic(const Duration(seconds: 30), (_) {
         if (mounted) setState(() {});
@@ -350,7 +351,7 @@ class _TripState extends ConsumerState<_Trip> {
     final line = leg?.line;
     final waited = _waitingSince == null
         ? 0
-        : DateTime.now().difference(_waitingSince!).inMinutes;
+        : ref.read(clockProvider)().difference(_waitingSince!).inMinutes;
     final reports = ref.watch(reportsRepositoryProvider);
     return PopScope(
       onPopInvokedWithResult: (_, _) =>

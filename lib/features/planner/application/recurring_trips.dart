@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../routing/application/places.dart';
 import '../../routing/domain/routing.dart';
 
-/// Injectable clock (tests override it).
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+export '../../../core/clock.dart';
 
 /// Spanish one-letter day labels, Monday first (L M X J V S D).
 const List<String> kDayLetters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
