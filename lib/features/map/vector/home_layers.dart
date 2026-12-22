@@ -99,7 +99,7 @@ Map<String, Object> homeLines(
         : bus
         ? (emphasized.isEmpty ? 0.35 : 0.25)
         : (emphasized.isNotEmpty ? 0.45 : 0.75);
-    final f = Geo.line(smoothShape(l.shape), {
+    final paint = {
       'color': cssHex(s.color.toARGB32()),
       'w': bus
           ? 1.5
@@ -109,8 +109,15 @@ Map<String, Object> homeLines(
       'strong': strong,
       'g': dashGroup(s),
       'z': strong ? 2 : (bus ? 0 : 1),
-    });
-    if (f != null) out.add(f);
+    };
+    for (final path in [
+      l.shape,
+      // The stop near the rider may be on the way back only.
+      if (strong && l.hasOwnReturn) l.returnShape,
+    ]) {
+      final f = Geo.line(smoothShape(path), paint);
+      if (f != null) out.add(f);
+    }
   }
   return Geo.collection(out);
 }

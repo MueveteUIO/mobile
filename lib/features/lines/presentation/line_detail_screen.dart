@@ -59,14 +59,24 @@ class LineDetailScreen extends ConsumerWidget {
   }
 }
 
-class _LineDetail extends ConsumerWidget {
+class _LineDetail extends ConsumerStatefulWidget {
   const _LineDetail({required this.line, required this.network});
 
   final TransitLine line;
   final TransitNetwork network;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LineDetail> createState() => _LineDetailState();
+}
+
+class _LineDetailState extends ConsumerState<_LineDetail> {
+  /// Which way the map and the stops show.
+  bool _back = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.line;
+    final network = widget.network;
     final fav = ref.watch(
       favoriteLinesProvider.select((s) => s.contains(line.id)),
     );
@@ -110,7 +120,7 @@ class _LineDetail extends ConsumerWidget {
             SliverToBoxAdapter(
               child: SizedBox(
                 height: mapHeight,
-                child: _ShapeMap(line: line, network: network),
+                child: _ShapeMap(line: line, network: network, back: _back),
               ),
             ),
             SliverToBoxAdapter(
@@ -168,7 +178,12 @@ class _LineDetail extends ConsumerWidget {
           ],
           body: TabBarView(
             children: [
-              _StopsTab(line: line, network: network),
+              _StopsTab(
+                line: line,
+                network: network,
+                back: _back,
+                onTurn: (back) => setState(() => _back = back),
+              ),
               _ScheduleTab(line: line),
               _FaresTab(line: line, network: network),
             ],
@@ -180,19 +195,23 @@ class _LineDetail extends ConsumerWidget {
 }
 
 class _ShapeMap extends ConsumerWidget {
-  const _ShapeMap({required this.line, required this.network});
+  const _ShapeMap({
+    required this.line,
+    required this.network,
+    required this.back,
+  });
 
   final TransitLine line;
   final TransitNetwork network;
+  final bool back;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stops = network.stopsOf(line);
+    final stops = network.stopsOf(line, back: back);
     final style = line.mode.style(context);
     final cs = Theme.of(context).colorScheme;
-    final pts = line.shape.isNotEmpty
-        ? line.shape
-        : [for (final s in stops) s.position];
+    final shape = line.shapeOf(back: back);
+    final pts = shape.isNotEmpty ? shape : [for (final s in stops) s.position];
     final label = 'Mapa del recorrido de ${line.displayName}';
     if (ref.watch(vectorMapsProvider)) {
       return Semantics(
@@ -221,7 +240,11 @@ class _ShapeMap extends ConsumerWidget {
               initialZoom: fit.zoom,
               interactive: false,
               children: [
-                ModeLinesLayer(lines: [line], highlightedLineId: line.id),
+                ModeLinesLayer(
+                  lines: [line],
+                  highlightedLineId: line.id,
+                  back: back,
+                ),
                 MarkerLayer(
                   markers: [
                     for (final s in stops)
@@ -248,25 +271,22 @@ class _ShapeMap extends ConsumerWidget {
   }
 }
 
-class _StopsTab extends StatefulWidget {
-  const _StopsTab({required this.line, required this.network});
+class _StopsTab extends StatelessWidget {
+  const _StopsTab({
+    required this.line,
+    required this.network,
+    required this.back,
+    required this.onTurn,
+  });
 
   final TransitLine line;
   final TransitNetwork network;
-
-  @override
-  State<_StopsTab> createState() => _StopsTabState();
-}
-
-class _StopsTabState extends State<_StopsTab> {
-  bool _reverse = false;
+  final bool back;
+  final ValueChanged<bool> onTurn;
 
   @override
   Widget build(BuildContext context) {
-    final line = widget.line;
-    final network = widget.network;
-    var stops = network.stopsOf(line);
-    if (_reverse) stops = stops.reversed.toList();
+    final stops = network.stopsOf(line, back: back);
     final style = line.mode.style(context);
     final tt = Theme.of(context).textTheme;
     if (stops.isEmpty) {
@@ -288,13 +308,26 @@ class _StopsTabState extends State<_StopsTab> {
                 ),
                 ButtonSegment(
                   value: true,
-                  label: Text('Hacia ${network.stopsOf(line).first.name}'),
+                  label: Text(
+                    'Hacia ${network.stopsOf(line, back: true).last.name}',
+                  ),
                 ),
               ],
-              selected: {_reverse},
+              selected: {back},
               showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _reverse = s.first),
+              onSelectionChanged: (s) => onTurn(s.first),
             ),
+          ),
+        // The Metro comes back on its own track; a bus may not.
+        if (back && !line.hasOwnReturn && line.mode != TransitMode.metro)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              0,
+              AppSpacing.gutter,
+              AppSpacing.sm,
+            ),
+            child: ApproxDataChip(text: 'Vuelta estimada'),
           ),
         for (var i = 0; i < stops.length; i++)
           Builder(
@@ -303,7 +336,7 @@ class _StopsTabState extends State<_StopsTab> {
               final others = [
                 for (final l in network.linesAt(s.id))
                   if (l.id != line.id) l,
-              ];
+              ]..sort((a, b) => a.mode.index.compareTo(b.mode.index));
               return ListTile(
                 leading: SizedBox(
                   width: 24,
@@ -329,7 +362,14 @@ class _StopsTabState extends State<_StopsTab> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text('Conexión:', style: tt.bodySmall),
-                            for (final o in others) ModeBadge.line(o),
+                            for (final o in others.take(4)) ModeBadge.line(o),
+                            // Up to 36 share a stop downtown: the stop's own
+                            // sheet lists them all.
+                            if (others.length > 4)
+                              NumText(
+                                '+${others.length - 4}',
+                                style: tt.bodySmall!,
+                              ),
                           ],
                         ),
                       ),

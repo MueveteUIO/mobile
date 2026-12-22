@@ -7,18 +7,6 @@ import '../../../../data/models/models.dart';
 import '../../domain/routing.dart';
 import 'itinerary_map.dart';
 
-/// Terminal stop name in the direction of travel of [leg].
-String? directionOf(Leg leg, TransitNetwork? network) {
-  final line = leg.line;
-  if (line == null || network == null || line.stopIds.isEmpty) return null;
-  final a = line.stopIds.indexOf(leg.from.id);
-  final b = line.stopIds.indexOf(leg.to.id);
-  final id = (a >= 0 && b >= 0 && b < a)
-      ? line.stopIds.first
-      : line.stopIds.last;
-  return network.stopById[id]?.name;
-}
-
 String _placeName(Stop s, String originName, String destinationName) =>
     switch (s.id) {
       'origin' => originName,
@@ -33,7 +21,6 @@ class LegTimeline extends StatelessWidget {
     required this.itinerary,
     required this.originName,
     required this.destinationName,
-    this.network,
     this.reportsByLine = const {},
     this.onLegTap,
     this.currentLeg,
@@ -42,7 +29,6 @@ class LegTimeline extends StatelessWidget {
   final Itinerary itinerary;
   final String originName;
   final String destinationName;
-  final TransitNetwork? network;
   final Map<String, List<UserReport>> reportsByLine;
   final ValueChanged<int>? onLegTap;
   final int? currentLeg;
@@ -86,7 +72,7 @@ class LegTimeline extends StatelessWidget {
         );
       } else {
         final line = leg.line!;
-        final dir = directionOf(leg, network);
+        final dir = leg.towards?.name;
         final headway = line.headway.minutesAt(leg.startTime).round();
         final reports = reportsByLine[line.id] ?? const <UserReport>[];
         row = _Row(

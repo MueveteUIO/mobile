@@ -186,14 +186,21 @@ class TransitNetwork {
     return next;
   }
 
-  /// Stops of [line] resolved to objects (in A→B order).
-  List<Stop> stopsOf(TransitLine line) => [
-    for (final id in line.stopIds) ?stopById[id],
+  /// Stops of [line] in travel order, there or [back].
+  List<Stop> stopsOf(TransitLine line, {bool back = false}) => [
+    for (final id in line.stopIdsOf(back: back)) ?stopById[id],
   ];
 
-  /// Lines serving the stop with id [stopId].
-  List<TransitLine> linesAt(String stopId) => [
-    for (final l in lines)
-      if (l.stopIds.contains(stopId)) l,
-  ];
+  /// Lines serving the stop with id [stopId], in either direction.
+  List<TransitLine> linesAt(String stopId) => _linesByStop[stopId] ?? const [];
+
+  late final Map<String, List<TransitLine>> _linesByStop = () {
+    final out = <String, List<TransitLine>>{};
+    for (final l in lines) {
+      for (final id in {...l.stopIds, ...l.returnStopIds}) {
+        (out[id] ??= []).add(l);
+      }
+    }
+    return out;
+  }();
 }

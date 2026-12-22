@@ -267,6 +267,88 @@ void main() {
     expect(found, greaterThan(5));
     expect(worst, lessThan(300));
   });
+
+  group('A line that comes back along other streets', () {
+    // There along the south pavement, back along the north one, 300 m apart.
+    Map<String, Object> stop(String id, double lat, double lng) => {
+      'id': id,
+      'name': id,
+      'lat': lat,
+      'lng': lng,
+      'modes': ['bus_urbano'],
+    };
+    Map<String, Object> bus(String id) => {
+      'id': id,
+      'mode': 'bus_urbano',
+      'code': id,
+      'name': id,
+      'stopIds': ['a', 'b', 'c'],
+      'shape': [
+        [-0.200, -78.500],
+        [-0.200, -78.460],
+      ],
+      'returnStopIds': ['c2', 'b2', 'a2'],
+      'returnShape': [
+        [-0.197, -78.460],
+        [-0.197, -78.500],
+      ],
+    };
+    final net = TransitNetwork.fromJson({
+      'stops': [
+        stop('a', -0.200, -78.500),
+        stop('b', -0.200, -78.480),
+        stop('c', -0.200, -78.460),
+        stop('a2', -0.197, -78.500),
+        stop('b2', -0.197, -78.480),
+        stop('c2', -0.197, -78.460),
+      ],
+      'lines': [bus('one'), bus('two')],
+    });
+    final planner = RaptorRoutePlanner.fromNetwork(net);
+    Leg ride(String from, String to, {Set<String> avoid = const {}}) => planner
+        .planSync(
+          origin: net.stopById[from]!.position,
+          destination: net.stopById[to]!.position,
+          departAt: monday(10),
+          avoid: avoid,
+        )
+        .expand((i) => i.legs)
+        .firstWhere((l) => l.type == LegType.ride);
+
+    test('boards, rides and heads the right way in each direction', () {
+      final there = ride('a', 'c');
+      expect(there.from.id, 'a');
+      expect(there.towards!.id, 'c');
+      expect(there.path.every((p) => p.latitude == -0.200), isTrue);
+      final back = ride('c2', 'a2');
+      expect(back.from.id, 'c2');
+      expect(back.intermediate.single.id, 'b2');
+      expect(back.towards!.id, 'a2');
+      expect(back.path.every((p) => (p.latitude + 0.197).abs() < 1e-6), isTrue);
+    });
+
+    test('its return stops know the line, and saving it keeps them', () {
+      expect(net.linesAt('b2').map((l) => l.id), ['one', 'two']);
+      final line = net.lines.first;
+      final again = TransitLine.fromJson(line.toJson());
+      expect(again.returnStopIds, line.returnStopIds);
+      expect(again.returnShape, line.returnShape);
+    });
+
+    test('half a return is no return', () {
+      final half = TransitLine.fromJson({...bus('x'), 'returnShape': []});
+      expect(half.hasOwnReturn, isFalse);
+      expect(half.stopIdsOf(back: true), ['c', 'b', 'a']);
+    });
+
+    test('a line to avoid does not shorten the wait', () {
+      final both = ride('a', 'c');
+      final alone = ride('a', 'c', avoid: {'two'});
+      expect(both.alternatives, hasLength(1));
+      expect(alone.alternatives, isEmpty);
+      expect(alone.wait, greaterThan(both.wait));
+    });
+  });
 }
 
 /// Grid-like synthetic city: N–S and E–W lines over a Quito-sized area.

@@ -138,7 +138,6 @@ class _DetailState extends ConsumerState<_Detail> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final reduced = ref.watch(settingsProvider.select((s) => s.reducedFare));
-    final network = ref.watch(transitNetworkProvider).value;
     final reports =
         ref.watch(nearbyReportsProvider(routeReportsQuery(q))).value ??
         const <UserReport>[];
@@ -277,7 +276,6 @@ class _DetailState extends ConsumerState<_Detail> {
             itinerary: it,
             originName: q.origin.spoken,
             destinationName: q.destination.name,
-            network: network,
             reportsByLine: byLine,
             onLegTap: (i) =>
                 _highlight.value = _highlight.value == i ? null : i,

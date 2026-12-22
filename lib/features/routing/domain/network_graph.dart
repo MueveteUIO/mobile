@@ -186,13 +186,17 @@ class NetworkGraph {
     }
 
     for (final line in network.lines) {
-      final idx = [for (final id in line.stopIds) ?stopIndex[id]];
-      final shape = line.shape.length >= 2
-          ? line.shape
-          : [for (final i in idx) stops[i].position];
-      addPattern(line, idx, shape, false);
-      if (!line.oneWay) {
-        addPattern(line, idx.reversed.toList(), shape.reversed.toList(), true);
+      for (final back in [false, if (!line.oneWay) true]) {
+        final idx = [
+          for (final id in line.stopIdsOf(back: back)) ?stopIndex[id],
+        ];
+        final shape = line.shapeOf(back: back);
+        addPattern(
+          line,
+          idx,
+          shape.length >= 2 ? shape : [for (final i in idx) stops[i].position],
+          back,
+        );
       }
     }
 

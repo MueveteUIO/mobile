@@ -23,7 +23,7 @@ void main() {
     expect(network.lines.length, greaterThan(10));
     final stopIds = network.stops.map((s) => s.id).toSet();
     for (final line in network.lines) {
-      for (final id in line.stopIds) {
+      for (final id in line.stopIds.followedBy(line.returnStopIds)) {
         expect(stopIds, contains(id), reason: 'line ${line.id} -> $id');
       }
     }
@@ -112,11 +112,13 @@ void main() {
     },
   );
 
-  test('routes rebuilt from their stops say so', () {
-    final guessed = network.lines.where((l) => l.shapeInferred);
-    expect(guessed.map((l) => l.id), contains('corr_ccn'));
-    expect(guessed.every((l) => l.hasExplicitShape), isTrue);
+  test('every line has a surveyed path, and most their own way back', () {
+    expect(network.lines.where((l) => !l.hasExplicitShape), isEmpty);
+    expect(network.lines.where((l) => l.shapeInferred), isEmpty);
+    final own = network.lines.where((l) => l.hasOwnReturn).length;
+    expect(own, greaterThan(network.lines.length * 0.8));
   });
+
   // Tuesday 07:00, typical morning commute.
   final departAt = DateTime(2026, 11, 17, 7);
 
