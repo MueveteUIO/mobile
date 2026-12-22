@@ -8,8 +8,10 @@ updates:
   - package-ecosystem: pub
     directory: /
     schedule: { interval: weekly }
+    groups: { pub: { patterns: ["*"], update-types: [minor, patch] } }
     cooldown: { default-days: 7 }
   - package-ecosystem: gradle
     directory: /android
     schedule: { interval: monthly }
+    groups: { gradle: { patterns: ["*"], update-types: [minor, patch] } }
     cooldown: { default-days: 7 }
