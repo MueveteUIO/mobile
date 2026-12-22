@@ -21,7 +21,7 @@ void main() {
     final net = TransitNetwork.parse(first!.json);
     expect(net.lines.length, greaterThan(80));
     expect(net.lineById['metro_l1']!.shape, isNotEmpty);
-    expect(net.lines.where((l) => l.shapeInferred), isNotEmpty);
+    expect(net.lines.where((l) => l.hasOwnReturn), isNotEmpty);
     expect(await api.network(first.etag), isNull);
   }, skip: skip);
 
