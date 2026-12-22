@@ -125,7 +125,7 @@ CC El Recreo (≈ -0.2526, -78.5222) → Escuela Politécnica Nacional, Ladrón 
 
 `assets/data/transit_uio.json`: **110 líneas, 899 paradas**. Metro L1, Trole, Ecovía, corredores y alimentadores curados a mano; **85 rutas de buses urbanos privados** de 40 operadoras (84 tomadas de OpenStreetMap, más la 144 de 7 de Mayo).
 
-Pipeline (`tools/dataset/`):
+Pipeline (`database/tools/`):
 1. `select_osm_routes.py osm_bus_tags_2026-11-17.json <osm_dir>`: una relación por empresa + número de ruta. Se queda con el sentido de trazado más completo y descarta las rutas con menos de 3 km mapeados. Escribe `osm_routes.json`.
 2. `mkmeta.py <meta.json>`: metadatos más nombres populares (`names_uio.py`: empresa, distintivo, letrero, tildes restauradas; overrides curados Alborada, Guadalajara y CATAR).
 3. `build.py <osm_dir> <meta.json> <out.json>`, luego `fix_stop_order.py`, `add_popular_names.py` y `check.py`.
@@ -139,7 +139,7 @@ Las relaciones completas se descargan de `https://api.openstreetmap.org/api/0.6/
   etiquetas Esri), Relieve (OpenTopoMap) y Transporte (ÖPNVKarte). Ninguno requiere
   API key. ÖPNVKarte no envía cabeceras CORS: en la build web su miniatura no carga
   (en Android sí).
-- **Vías**: `assets/data/roads_uio.json` generado por `tools/dataset/build_roads.py`
+- **Vías**: `assets/data/roads_uio.json` generado por `database/tools/build_roads.py`
   desde OpenStreetMap (Overpass, 17-nov-2026, ODbL): 5 759 tramos troncales,
   primarios, secundarios y enlaces, simplificados a 8 m.
 - **Tráfico** (`features/map/traffic/`):

@@ -52,7 +52,7 @@ enum TrafficLevel {
 ///    (rush hours 06:30-09:00 and 17:00-19:30);
 /// 2. the road's class and whether it is a known bottleneck corridor
 ///    (Simón Bolívar, Mariscal Sucre, 10 de Agosto, Interoceánica...), set
-///    in tools/dataset/build_roads.py;
+///    in database/tools/build_roads.py;
 /// 3. deterministic per-road variation, so neighbouring roads differ;
 /// 4. live rider reports (tráfico, accidente, vía cerrada) from the
 ///    community, which override the estimate around them (Waze model).
