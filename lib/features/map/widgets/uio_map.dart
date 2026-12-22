@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/geo/quito_bounds.dart';
+import 'map_credits.dart';
 
 /// Strava-style quiet basemap: OSM tiles desaturated to 30 % and lifted
 /// slightly, so the colored transit lines are the only saturated thing on
@@ -263,28 +263,17 @@ class UioMap extends StatelessWidget {
         ],
         ...overlayLayers,
         ...children,
-        RichAttributionWidget(
-          popupBackgroundColor: attributionBackground,
-          showFlutterMapAttribution: false,
-          alignment: AttributionAlignment.bottomLeft,
-          attributions: [
-            TextSourceAttribution(
-              tileStyle.attribution,
-              onTap: () => launchUrl(
-                tileStyle.attributionUrl,
-                mode: LaunchMode.externalApplication,
-              ),
-            ),
+        MapCredits(
+          background: attributionBackground,
+          credits: [
+            (label: tileStyle.attribution, url: tileStyle.attributionUrl),
             if (tileStyle != UioTileStyle.osm &&
                 tileStyle != UioTileStyle.osmDark)
-              TextSourceAttribution(
-                'Datos de vías y líneas: OpenStreetMap',
-                onTap: () => launchUrl(
-                  osmCopyright,
-                  mode: LaunchMode.externalApplication,
-                ),
+              (
+                label: 'Datos de vías y líneas: OpenStreetMap',
+                url: osmCopyright,
               ),
-            for (final a in extraAttributions) TextSourceAttribution(a),
+            for (final a in extraAttributions) (label: a, url: null),
           ],
         ),
       ],
