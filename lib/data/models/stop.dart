@@ -20,7 +20,16 @@ class Stop {
     caseSensitive: false,
   );
 
-  static final RegExp _code = RegExp(r'^(NA|\d+)$');
+  static final RegExp _unnamed = RegExp(
+    r'^(?:NA|\d+|unknown|sin nombre|parada(?: sin nombre| de bus| buse?s?)?)$',
+    caseSensitive: false,
+  );
+
+  /// The "Y" of a corner, not the one in "La Y" or "Y de Puembo".
+  static final RegExp _corner = RegExp(
+    r'(?<!\bla|,) Y (?=\S)',
+    caseSensitive: false,
+  );
   static final RegExp _heading = RegExp(r'\s+[NSEO]-([NSEO])$');
   static final RegExp _article = RegExp(r'^De (?=(Las|Los|La) )');
   static const _toward = {'N': 'norte', 'S': 'sur', 'E': 'este', 'O': 'oeste'};
@@ -28,15 +37,16 @@ class Stop {
   /// Turns OSM's "Parada s/n – Iñaquito" (sin nombre) into plain Spanish:
   /// "Parada en Iñaquito", or "Parada sin nombre" without a parish.
   ///
-  /// A name that is only a code ("NA", "6") counts as no name, and the
+  /// A name that says nothing ("NA", "6", "Unknown") counts as no name, and the
   /// surveyor's "S-N" becomes where that bus goes: "hacia el norte". A
   /// leading "De" ("De Las Universidades") is left over from "Parada de…".
   static String readableName(String raw, [String? parish]) {
     final name = raw.trim();
     final m = _sn.firstMatch(name);
-    if (m == null && !_code.hasMatch(name)) {
+    if (m == null && !_unnamed.hasMatch(name)) {
       return name
           .replaceFirst(_article, '')
+          .replaceAll(_corner, ' y ')
           .replaceFirstMapped(
             _heading,
             (h) => ' hacia el ${_toward[h.group(1)!.toUpperCase()]}',
