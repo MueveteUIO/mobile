@@ -51,6 +51,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: { contents: read }
+    # A phone in Quito: the app reads the local clock, the API the one in Quito.
+    env: { TZ: America/Guayaquil }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: mobile, persist-credentials: false }
