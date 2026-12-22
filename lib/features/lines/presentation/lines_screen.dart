@@ -54,7 +54,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
         normalizeForSearch(l.sign ?? '').contains(q)) {
       return true;
     }
-    for (final id in l.stopIds) {
+    for (final id in l.stopIds.followedBy(l.returnStopIds)) {
       final s = n.stopById[id];
       if (s != null && normalizeForSearch(s.name).contains(q)) return true;
     }

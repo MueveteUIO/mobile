@@ -44,6 +44,7 @@ class Leg {
     this.distanceMeters = 0,
     this.cost = 0,
     this.alternatives = const [],
+    this.towards,
   });
 
   /// Walk or ride.
@@ -85,6 +86,9 @@ class Leg {
   /// Quiteño Libre both run Comité del Pueblo – La Marín), so riders take
   /// whichever comes first.
   final List<TransitLine> alternatives;
+
+  /// Where the vehicle ends its run (ride legs): the direction to take.
+  final Stop? towards;
 
   /// Time spent moving (duration − wait).
   Duration get inMotion => duration - wait;

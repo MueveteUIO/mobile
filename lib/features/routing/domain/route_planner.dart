@@ -540,7 +540,8 @@ class RaptorRoutePlanner implements RoutePlanner {
                 p,
                 p.stops[l.boardPos],
                 p.stops[l.alightPos],
-                within: 60, // the same stop, so the rider sees them all come avoid: avoid,
+                within: 60, // the same stop: the rider sees them all come
+                avoid: avoid,
               ),
             ])
               times.waitSeconds(line, start),
@@ -563,6 +564,7 @@ class RaptorRoutePlanner implements RoutePlanner {
               startTime: start,
               distanceMeters: p.rideMeters(l.boardPos, l.alightPos),
               cost: l.legCost,
+              towards: stops[p.stops.last],
               alternatives: _alternatives(
                 p,
                 p.stops[l.boardPos],

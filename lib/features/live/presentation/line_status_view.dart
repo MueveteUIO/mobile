@@ -76,7 +76,10 @@ class LineStatusView extends ConsumerWidget {
     Stop? stop;
     if (here != null && status.state != ServiceState.closed) {
       var best = 250.0;
-      for (final s in network.stopsOf(line)) {
+      for (final s
+          in network
+              .stopsOf(line)
+              .followedBy(network.stopsOf(line, back: true))) {
         final d = GeoUtils.haversine(here, s.position);
         if (d < best) (best, stop) = (d, s);
       }

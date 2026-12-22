@@ -17,6 +17,8 @@ class TransitLine {
     required this.mode,
     required this.stopIds,
     required this.shape,
+    this.returnStopIds = const [],
+    this.returnShape = const [],
     this.operator,
     this.popularName,
     this.badge,
@@ -42,14 +44,19 @@ class TransitLine {
   }) {
     final id = jsonString(json['id']);
     if (id == null || id.isEmpty) return null;
-    final rawStopIds = jsonStringList(json['stopIds'] ?? json['stops']);
-    final stopIds = stopsById.isEmpty
-        ? rawStopIds
-        : [
-            for (final s in rawStopIds)
-              if (stopsById.containsKey(s)) s,
-          ];
-    var shape = [for (final p in jsonList(json['shape'])) ?jsonLatLng(p)];
+    List<String> known(Object? raw) => [
+      for (final s in jsonStringList(raw))
+        if (stopsById.isEmpty || stopsById.containsKey(s)) s,
+    ];
+    List<LatLng> points(Object? raw) => [
+      for (final p in jsonList(raw)) ?jsonLatLng(p),
+    ];
+    final stopIds = known(json['stopIds'] ?? json['stops']);
+    final returnStopIds = known(json['returnStopIds']);
+    final returnShape = points(json['returnShape']);
+    // Half a return is no return: the way there, backwards, is a better guess.
+    final ownReturn = returnStopIds.length >= 2 && returnShape.length >= 2;
+    var shape = points(json['shape']);
     final explicit = shape.length >= 2;
     if (!explicit) {
       shape = [for (final s in stopIds) ?stopsById[s]?.position];
@@ -66,6 +73,8 @@ class TransitLine {
       sign: jsonString(json['sign']),
       colorValue: parseColor(jsonString(json['color'])) ?? 0xFF607D8B,
       stopIds: stopIds,
+      returnStopIds: ownReturn ? returnStopIds : const [],
+      returnShape: ownReturn ? returnShape : const [],
       oneWay: jsonBool(json['oneWay']) ?? false,
       shape: shape,
       hasExplicitShape: explicit,
@@ -139,8 +148,33 @@ class TransitLine {
   /// Ordered stop ids (direction A→B).
   final List<String> stopIds;
 
-  /// If false the line also runs B→A over the same stops.
+  /// If false the line also runs B→A: over [returnStopIds] when somebody
+  /// mapped them, otherwise back over the same stops.
   final bool oneWay;
+
+  /// Ordered stop ids of the way back (B→A); empty when nobody mapped it.
+  final List<String> returnStopIds;
+
+  /// Polyline of the way back (B→A); empty like [returnStopIds].
+  final List<LatLng> returnShape;
+
+  /// Whether the way back has its own streets and stops. In Quito most do:
+  /// the centre is one-way streets, and across an avenue is another stop.
+  bool get hasOwnReturn => returnStopIds.isNotEmpty;
+
+  /// Stop ids in travel order, there or [back].
+  List<String> stopIdsOf({required bool back}) => !back
+      ? stopIds
+      : hasOwnReturn
+      ? returnStopIds
+      : stopIds.reversed.toList();
+
+  /// Polyline in travel order, there or [back].
+  List<LatLng> shapeOf({required bool back}) => !back
+      ? shape
+      : hasOwnReturn
+      ? returnShape
+      : shape.reversed.toList();
 
   /// Polyline (A→B). Falls back to stop coordinates when absent.
   final List<LatLng> shape;
@@ -148,8 +182,8 @@ class TransitLine {
   /// Whether [shape] came from the dataset (false = joined stop coordinates).
   final bool hasExplicitShape;
 
-  /// The route was rebuilt from its stops over the street network
-  /// (database/tools/fill_shapes.py): likely, not surveyed.
+  /// The route was rebuilt from its stops over the street network: likely,
+  /// not surveyed.
   final bool shapeInferred;
 
   /// Average commercial speed, km/h (includes dwell time).
@@ -194,6 +228,12 @@ class TransitLine {
       'shape': [
         for (final p in shape) [p.latitude, p.longitude],
       ],
+    if (hasOwnReturn) ...{
+      'returnStopIds': returnStopIds,
+      'returnShape': [
+        for (final p in returnShape) [p.latitude, p.longitude],
+      ],
+    },
     if (shapeInferred) 'shapeInferred': true,
     'avgSpeedKmh': avgSpeedKmh,
     'headwayMin': headway.toJson(),

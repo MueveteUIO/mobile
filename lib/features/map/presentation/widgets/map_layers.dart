@@ -118,10 +118,14 @@ class ModeLinesLayer extends StatelessWidget {
     this.dim = false,
     this.busMinZoom,
     this.emphasized = const {},
+    this.back = false,
   });
 
   final List<TransitLine> lines;
   final String? highlightedLineId;
+
+  /// The highlighted line is seen on its way back.
+  final bool back;
 
   /// Lines drawn at full color and weight over a faint network (home map:
   /// the lines that stop near you). Everything else recedes.
@@ -144,7 +148,7 @@ class ModeLinesLayer extends StatelessWidget {
     final casing = AppSemanticColors.of(context).mapCasing;
     final brightness = Theme.of(context).brightness;
     final polylines = <Polyline>[];
-    Polyline build(TransitLine l, {required bool strong}) {
+    Polyline build(TransitLine l, {required bool strong, bool back = false}) {
       final s = TransitModeStyle.of(l.mode.styleKey, brightness: brightness);
       final alpha = strong
           ? 1.0
@@ -152,7 +156,7 @@ class ModeLinesLayer extends StatelessWidget {
                 ? 0.3
                 : (emphasized.isNotEmpty ? 0.45 : 0.75));
       return Polyline(
-        points: smoothShape(l.shape),
+        points: smoothShape(l.shapeOf(back: back)),
         color: s.color.withValues(alpha: alpha),
         strokeWidth: strong ? s.strokeWidth : math.max(3, s.strokeWidth - 2),
         borderStrokeWidth: strong ? 2 : 1,
@@ -164,7 +168,7 @@ class ModeLinesLayer extends StatelessWidget {
     Polyline halo(TransitLine l) {
       final s = TransitModeStyle.of(l.mode.styleKey, brightness: brightness);
       return Polyline(
-        points: smoothShape(l.shape),
+        points: smoothShape(l.shapeOf(back: back)),
         color: s.color.withValues(alpha: 0.22),
         strokeWidth: s.strokeWidth + 12,
       );
@@ -200,11 +204,13 @@ class ModeLinesLayer extends StatelessWidget {
     }
     for (final l in strongOnes) {
       polylines.add(build(l, strong: true));
+      // The stop near the rider may be on the way back only.
+      if (l.hasOwnReturn) polylines.add(build(l, strong: true, back: true));
     }
     if (top != null) {
       polylines
         ..add(halo(top))
-        ..add(build(top, strong: true));
+        ..add(build(top, strong: true, back: back));
     }
     return PolylineLayer(polylines: polylines);
   }
