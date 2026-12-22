@@ -45,8 +45,18 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(FlutterMap), findsOneWidget);
-    expect(find.byType(RichAttributionWidget), findsOneWidget);
     expect(find.bySemanticsLabel('Parada El Recreo'), findsOneWidget);
+
+    expect(find.textContaining('OpenStreetMap'), findsNothing);
+    final credits = find.widgetWithIcon(IconButton, Icons.info_outline);
+    expect(find.byTooltip('Créditos del mapa'), findsOneWidget);
+    expect(tester.getSize(credits).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(credits);
+    await tester.pump();
+    expect(find.textContaining('© OpenStreetMap'), findsOneWidget);
+    await tester.drag(find.byType(FlutterMap), const Offset(80, 80));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('OpenStreetMap'), findsNothing);
   });
 
   testWidgets('AnimatedRoutePolyline animates progressively', (tester) async {
