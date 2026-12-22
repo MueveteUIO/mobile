@@ -21,6 +21,7 @@ saber: si la línea está pasando, los avisos y los tiempos de otros pasajeros.
 | `lib/data` | Modelos, cliente de la API y repositorios |
 | `lib/features/routing` | Motor de rutas, tarifas, buscador, resultados y modo viaje |
 | `lib/features/tracking` | Posición sobre la ruta y hora de llegada |
+| `lib/features/qa` | Grabar un viaje real y repetirlo contra el código. Solo con `MUEVETE_QA` |
 | `lib/features/live` | «¿Está pasando?», avisos y tiempos de la comunidad |
 | `lib/features/map` | Estilo del mapa, capas, ubicación y tráfico estimado |
 | `lib/features/{lines,planner,profile,reports,onboarding}` | El resto de pantallas |
@@ -38,6 +39,12 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
 - **MapLibre para el mapa.** El estilo se construye en `map_style.dart`, así que
   todas las vistas son el mismo mapa y se puede probar. `flutter_map` queda para
   los tipos satélite y relieve, y para las pruebas.
+- **Mapbox, no.** Sus rutas cubren auto, a pie y bicicleta, no bus. Sus términos
+  prohíben guardar las respuestas y usarlas para entrenar modelos, y aquí todo
+  funciona sin señal y aprende de los viajes. MapLibre nació de su misma librería.
+- **El viaje sigue con la pantalla apagada.** Un servicio en primer plano, con su
+  notificación visible, lee el GPS solo desde «Iniciar viaje» hasta que llegas.
+  Los avisos de bajada son notificaciones locales, sin servidor de por medio.
 - **Sin votos en los avisos.** Confirmar es avisar también: un testigo más.
 - **Sin cuentas.** La API recibe un identificador de instalación al azar que
   convierte en otro distinto cada día. Las consultas van redondeadas a 1 km.
@@ -50,5 +57,6 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
 | --- | --- |
 | Motor, seguimiento, tarifas y aprendizaje | `test/*_test.dart` |
 | La red real: rutas conocidas de Quito | `test/real_dataset_test.dart` |
+| Un viaje grabado en la calle | `tool/qa report` |
 | Pantallas, también con texto al 200 % | `test/widgets/` |
 | La app contra la API y la base reales | `test/e2e/`, con `MUEVETE_API_URL` |

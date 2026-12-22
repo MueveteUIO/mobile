@@ -81,6 +81,25 @@ def vector(ink=None, size=108):
     )
 
 
+def status_icon():
+    """24 dp, one ink and no margin: Android tints it in the status bar."""
+    body = "".join(
+        f'        <path android:fillType="evenOdd" android:fillColor="#FFFFFF"\n'
+        f'            android:pathData="{path(g)}" />\n'
+        for name, g, _ in shapes()
+        if name != "stop"
+    )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tool/brand.py. -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="24dp" android:height="24dp"\n'
+        '    android:viewportWidth="70" android:viewportHeight="70">\n'
+        '    <group android:translateX="-18.75" android:translateY="-17">\n'
+        f"{body}    </group>\n</vector>\n"
+    )
+
+
 def raster(size, zoom=1.0, radius=0.0):
     """The icon on blue. [zoom] fills more of a square that nobody will mask."""
     ss = 8 if size < 200 else 4
@@ -121,6 +140,7 @@ def main():
     write(f"{res}/drawable/ic_launcher_foreground.xml", vector())
     write(f"{res}/drawable/ic_launcher_monochrome.xml", vector(ink="#FFFFFF"))
     write(f"{res}/drawable/splash_mark.xml", vector(size=240))
+    write(f"{res}/drawable/ic_stat_trip.xml", status_icon())
     # Launchers before Android 8 do not know adaptive icons.
     for name, f in [("m", 1), ("h", 1.5), ("xh", 2), ("xxh", 3), ("xxxh", 4)]:
         write(f"{res}/mipmap-{name}dpi/ic_launcher.png", raster(int(48 * f), 1.35))

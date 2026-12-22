@@ -1,0 +1,173 @@
+// Recording a trip and replaying it: the report must say what happened.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
+import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
+import 'package:muevete_uio/features/qa/application/qa_recorder.dart';
+import 'package:muevete_uio/features/qa/application/qa_report.dart';
+import 'package:muevete_uio/features/qa/domain/trip_recording.dart';
+import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
+
+import 'fixtures/fixtures.dart';
+import 'fixtures/straight_trip.dart';
+import 'widgets/harness.dart' show FakeLocationService;
+
+DateTime _at(int s) => tripStart.add(Duration(seconds: s));
+
+QaFix _fix(int s, double north) => QaFix(
+  _at(s),
+  position: metres(0, north),
+  accuracy: 8,
+  speed: 8,
+  heading: 0,
+  time: _at(s),
+);
+
+/// The rider got on at second 20, off at second 395, and the bus rode at
+/// 8 m/s in between. No GPS from [lostFrom] to [lostTo].
+TripRecording _ride({int lostFrom = 0, int lostTo = 0}) => TripRecording([
+  QaStart(
+    tripStart,
+    title: 'Casa a Trabajo',
+    trip: straightTrip(line: miniNetwork().lines.first),
+  ),
+  for (var s = 0; s < 20; s++) _fix(s, 0),
+  QaMarked(_at(20), mark: QaMark.boarded),
+  for (var s = 20; s <= 395; s++)
+    if (s < lostFrom || s >= lostTo) _fix(s, (s - 20) * 8.0),
+  QaMarked(_at(395), mark: QaMark.alighted),
+]);
+
+void main() {
+  test('a recording survives the file, and a line cut in half', () {
+    final trip = straightTrip(line: miniNetwork().lines.first);
+    final written = [
+      QaStart(tripStart, title: 'A a B', build: 'abc1234', trip: trip),
+      _fix(1, 0),
+      QaStep(_at(2), to: 1, by: StepBy.rider),
+      QaMarked(_at(3), mark: QaMark.note, text: 'Iba lleno'),
+      QaScreen(_at(4), on: false),
+    ];
+    final file = [
+      for (final e in written) jsonEncode(e.toJson()),
+      '{"e":"fix","at":17',
+    ].join('\n');
+    final read = TripRecording.parse(file);
+    expect(
+      [for (final e in read.events) jsonEncode(e.toJson())],
+      [for (final e in written) jsonEncode(e.toJson())],
+    );
+    final line = read.start!.trip!.legs.first.line!;
+    expect(line.displayName, trip.legs.first.line!.displayName);
+  });
+
+  test('the report compares the app with the rider', () {
+    final report = QaReport(_ride());
+    final ride = report.rides.single;
+    expect(ride.boardedBy, StepBy.gps);
+    expect(ride.boardingDelay!.inSeconds, inInclusiveRange(0, 40));
+    // Told at the stop before: 500 m at 8 m/s, about a minute.
+    expect(ride.cues.keys, [TripCue.prepare, TripCue.getOff]);
+    expect(ride.warning!.inSeconds, inInclusiveRange(45, 80));
+    expect(report.interval, const Duration(seconds: 1));
+    expect(report.accuracy, 8);
+    expect(report.longestGap, const Duration(seconds: 1));
+    expect(report.offRoute, 0);
+  });
+
+  test('a tunnel up to the stop leaves the last call for the stop', () {
+    final report = QaReport(_ride(lostFrom: 200, lostTo: 393));
+    final ride = report.rides.single;
+    expect(ride.cues.keys, [TripCue.here]);
+    expect(ride.warning!.inSeconds, inInclusiveRange(0, 3));
+    expect(report.longestGap, const Duration(seconds: 194));
+    expect(
+      report.rows.map((r) => r.$1),
+      containsAll(['Aviso para s6', 'Hueco más largo']),
+    );
+  });
+
+  test('steps the rider tapped move the replay too', () {
+    final report = QaReport(
+      TripRecording([
+        QaStart(tripStart, title: 'A a B', trip: straightTrip()),
+        QaStep(_at(5), to: 1, by: StepBy.rider),
+        // What the GPS did is worked out again, not copied.
+        QaStep(_at(6), to: 5, by: StepBy.gps),
+      ]),
+    );
+    expect(report.rides.single.boardedBy, StepBy.rider);
+    expect(report.rides.single.cues, isEmpty);
+  });
+
+  group('recorder', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    late Directory folder;
+    setUp(() => folder = Directory.systemTemp.createTempSync('qa'));
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    ProviderContainer container({required bool enabled}) {
+      final c = ProviderContainer(
+        overrides: [
+          qaEnabledProvider.overrideWithValue(enabled),
+          qaFolderProvider.overrideWithValue(() async => folder),
+          clockProvider.overrideWithValue(() => tripStart),
+          locationServiceProvider.overrideWithValue(FakeLocationService()),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('writes each event as it happens', () async {
+      final c = container(enabled: true);
+      final recorder = c.read(qaRecorderProvider.notifier);
+      final trip = Object();
+      await recorder.start(trip, title: 'A a B', trip: straightTrip());
+      c.read(locationControllerProvider.notifier).onRawFix!(
+        LocationFix(metres(0, 0), accuracy: 5),
+        _at(1),
+      );
+      recorder
+        ..step(1, StepBy.rider)
+        ..mark(QaMark.boarded);
+      // Still recording: nothing waits for the end of the trip.
+      final file = folder.listSync().single as File;
+      expect(file.path, endsWith('2027-01-04T070000.jsonl'));
+      expect(TripRecording.parse(file.readAsStringSync()).events, [
+        isA<QaStart>(),
+        isA<QaFix>(),
+        isA<QaStep>(),
+        isA<QaMarked>(),
+      ]);
+      // The screen of an older trip going away does not stop this one.
+      await recorder.stop(Object());
+      expect(c.read(qaRecorderProvider), isNotNull);
+      await recorder.stop(trip);
+      expect(c.read(qaRecorderProvider), isNull);
+    });
+
+    test('never writes in the store build', () async {
+      final c = container(enabled: false);
+      await c
+          .read(qaRecorderProvider.notifier)
+          .start(Object(), title: 'A a B', trip: straightTrip());
+      expect(c.read(qaRecorderProvider), isNull);
+      expect(folder.listSync(), isEmpty);
+      expect(c.read(locationControllerProvider.notifier).onRawFix, isNull);
+    });
+  });
+
+  test('a line keeps the names riders use through its own JSON', () {
+    for (final l in miniNetwork().lines) {
+      final back = TransitLine.fromJson(l.toJson());
+      expect(back.displayName, l.displayName);
+      expect(back.badgeLabel, l.badgeLabel);
+    }
+  });
+}

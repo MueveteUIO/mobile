@@ -52,6 +52,9 @@ app.*.map.json
 .claude/skills/design-taste-frontend
 
 
+# Trips recorded while testing: they say where somebody lives.
+/qa/
+
 # Local design-tool artifacts and duplicate archives (not app code)
 .impeccable/
 docs/presentacion.rar

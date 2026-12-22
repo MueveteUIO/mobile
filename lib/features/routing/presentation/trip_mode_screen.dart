@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -18,8 +17,13 @@ import '../../map/presentation/widgets/map_layers.dart';
 import '../../map/vector/vector_map.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../profile/application/settings_controller.dart';
+import '../../qa/application/qa_recorder.dart';
+import '../../qa/domain/trip_recording.dart';
+import '../../qa/presentation/qa_marks.dart';
 import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
+import '../../tracking/application/trip_alerts.dart';
+import '../../tracking/application/trip_follower.dart';
 import '../../tracking/domain/trip_tracker.dart';
 import '../application/learning.dart';
 import '../application/places.dart';
@@ -40,7 +44,8 @@ const bool kTripDemo = kDebugMode || bool.fromEnvironment('MUEVETE_DEMO');
 /// simulated progress. With GPS (the same filtered stream as the home map,
 /// never a second one) the dot snaps onto the bus route, stops advance
 /// when the bus passes them, and the rider is warned two stops before
-/// getting off and again at the last one, like Moovit or Google Maps.
+/// getting off and again at the last one, like Moovit or Google Maps. All of
+/// it goes on with the screen off.
 class TripModeScreen extends StatelessWidget {
   const TripModeScreen({super.key, required this.query, required this.index});
 
@@ -74,19 +79,18 @@ class _Trip extends ConsumerStatefulWidget {
 }
 
 class _TripState extends ConsumerState<_Trip> {
-  late TripPlan _plan = TripPlan(widget.itinerary);
+  late TripFollower _trip = TripFollower(widget.itinerary);
   final MapController _map = MapController();
   final ValueNotifier<LatLng?> _gps = ValueNotifier(null);
 
   /// [_gps] snapped onto the current leg's path, when close to it.
   final ValueNotifier<LatLng?> _snapped = ValueNotifier(null);
-  late TripTracker _tracker = TripTracker(widget.itinerary);
   late final Learning _learning;
+  late final TripAlerts _alerts;
+  late final QaRecorder _qa;
+  late final AppLifecycleListener _life;
 
-  /// Latest answer of [_tracker]; null without GPS or before the trip.
-  TripUpdate? _live;
   late final Listenable _moved = Listenable.merge([_gps, _snapped]);
-  int _step = 0;
 
   /// Since when the rider stands at the stop of the current step, and the
   /// clock that notices it has been too long.
@@ -99,14 +103,19 @@ class _TripState extends ConsumerState<_Trip> {
   late final LocationController _location;
   bool _tracking = false;
 
-  /// Distance along its leg's path of each ride step's stop (cached).
-  final Map<int, double> _alongTarget = {};
+  TripPlan get _plan => _trip.plan;
+  TripUpdate? get _live => _trip.live;
+  int get _step => _trip.step;
+  bool get _done => _trip.done;
 
   @override
   void initState() {
     super.initState();
     _location = ref.read(locationControllerProvider.notifier);
     _learning = ref.read(learningProvider);
+    _alerts = ref.read(tripAlertsProvider);
+    _qa = ref.read(qaRecorderProvider.notifier);
+    _life = AppLifecycleListener(onShow: _alerts.clear);
     _watchWait();
     // Starting a trip is the choice that says what this rider values.
     ref
@@ -114,7 +123,12 @@ class _TripState extends ConsumerState<_Trip> {
         .whenData((shown) => _learning.tripChosen(widget.itinerary, shown));
     if (ref.read(locationControllerProvider).granted) {
       _tracking = true;
-      _location.startTracking(holder: this);
+      // Permission first: Android never shows the notification of a service
+      // that started without it, and that one says the trip is still on.
+      _alerts.prepare().whenComplete(() {
+        if (mounted && !_done) _follow();
+      });
+      _record();
       // Every fix, also those in the same place: time passes at the stop.
       ref.listenManual(locationControllerProvider, (before, now) {
         final p = now.position;
@@ -132,20 +146,29 @@ class _TripState extends ConsumerState<_Trip> {
     if (identical(old.itinerary, widget.itinerary)) return;
     final sameRoute =
         tripRouteKey(old.itinerary) == tripRouteKey(widget.itinerary);
-    _plan = TripPlan(widget.itinerary);
     if (sameRoute) {
-      _step = _step.clamp(0, _plan.length);
+      _trip.retime(widget.itinerary);
     } else {
-      _step = 0;
-      _alongTarget.clear();
-      _tracker = TripTracker(widget.itinerary);
-      _live = null;
+      _trip = TripFollower(widget.itinerary);
       _sim?.cancel();
       _sim = null;
       _simulate = false;
       _watchWait();
+      if (_tracking) {
+        _follow();
+        _record();
+      }
     }
   }
+
+  void _follow() => _location.startTracking(holder: this, keepAlive: true);
+
+  /// A no-op outside QA builds.
+  void _record() => _qa.start(
+    this,
+    title: '${widget.query.origin.name} a ${widget.query.destination.name}',
+    trip: widget.itinerary,
+  );
 
   /// Starts or stops counting the wait, after any change of step.
   void _watchWait() {
@@ -164,8 +187,10 @@ class _TripState extends ConsumerState<_Trip> {
   void dispose() {
     _sim?.cancel();
     _waitTick?.cancel();
-    _tracker.finish();
-    _learning.ridesFinished(widget.itinerary, _tracker.takeObservations());
+    _life.dispose();
+    _alerts.clear();
+    _qa.stop(this);
+    _learning.ridesFinished(widget.itinerary, _trip.finish());
     if (_tracking) _location.stopTracking(holder: this);
     _gps.dispose();
     _snapped.dispose();
@@ -173,73 +198,27 @@ class _TripState extends ConsumerState<_Trip> {
     super.dispose();
   }
 
-  bool get _done => _step >= _plan.length;
-
   void _onGps(LatLng p) {
     _gps.value = p;
     final fix = ref.read(locationControllerProvider);
-    final live = _tracker.add(
+    final passed = _trip.add(
       p,
       accuracy: fix.accuracy,
       at: fix.fixAt ?? DateTime.now(),
     );
-    setState(() => _live = live);
-    if (_done) {
-      _snapped.value = null;
-      return;
-    }
-    // One fix can be past several stops (GPS lost in a tunnel, a fast
-    // Ecovía): catch up on all of them, with a single alert at the end.
-    final from = _step;
-    while (!_done && _passed(p)) {
-      final s = _plan.steps[_step];
-      if (s.kind == TripStepKind.board) _boarded(s);
-      setState(() => _step++);
-    }
-    if (_step != from) _arrived();
-    if (_done) {
-      _snapped.value = null;
-      return;
-    }
-    _snapped.value = live != null && live.onRoute ? live.point : null;
-  }
-
-  /// Whether the rider at [p] has already reached the current step.
-  bool _passed(LatLng p) {
-    final step = _plan.steps[_step];
-    if (step.kind == TripStepKind.board) {
-      return _live?.legIndex == step.legIndex && _live!.aboard;
-    }
-    if (GeoUtils.haversine(p, step.target.position) < 60) return true;
-    // The transit leg that can prove it: the one being ridden or, while
-    // walking to a stop, the one about to be boarded (the rider got on
-    // without a fix near the stop, or forgot to tap).
-    final leg = switch (step.kind) {
-      TripStepKind.ride => step.legIndex,
-      _ =>
-        _step + 1 < _plan.steps.length &&
-                _plan.steps[_step + 1].kind == TripStepKind.board
-            ? _plan.steps[_step + 1].legIndex
-            : null,
-    };
-    if (leg == null) return false;
-    // The tracker knows which pass of a looping route this is.
     final live = _live;
-    if (live == null || !live.onRoute || live.legIndex != leg) return false;
-    final path = widget.itinerary.legs[leg].path;
-    final target = _alongTarget[_step] ??=
-        GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
-    // On the bus a stop counts once the rider is beyond it along the
-    // route, even if no fix landed within 60 m of it.
-    return step.kind == TripStepKind.ride
-        ? live.alongLeg >= target - 20
-        : live.alongLeg >= target + 100;
+    _snapped.value = !_done && live != null && live.onRoute ? live.point : null;
+    setState(() {});
+    for (final s in passed) {
+      if (s.kind == TripStepKind.board) _boarded(s);
+    }
+    if (passed.isNotEmpty) _arrived(StepBy.gps);
   }
 
-  void _advance() {
+  void _advance([StepBy by = StepBy.rider]) {
     if (_done) return;
-    setState(() => _step++);
-    _arrived();
+    setState(_trip.advance);
+    _arrived(by);
   }
 
   /// The GPS saw the rider leave on the bus: for whoever is waiting further
@@ -263,10 +242,15 @@ class _TripState extends ConsumerState<_Trip> {
   }
 
   /// After the step changed: alert, stop simulating at the end, recenter.
-  void _arrived() {
+  void _arrived(StepBy by) {
+    _qa.step(_step, by);
     _alert();
     _watchWait();
-    if (_done) _setSimulate(false);
+    if (_done) {
+      _setSimulate(false);
+      // Whoever arrives pockets the phone with this screen open.
+      _location.stopTracking(holder: this);
+    }
     try {
       _map.move(_position, 16);
     } catch (_) {}
@@ -274,19 +258,29 @@ class _TripState extends ConsumerState<_Trip> {
 
   /// Two cues before getting off, so nobody misses the stop with the phone
   /// in a pocket: a nudge at two stops, a stronger double buzz at the
-  /// last one. The instruction card is a live region, so TalkBack and
-  /// VoiceOver read the new text on their own.
+  /// last one. With the screen off or another app open they are
+  /// notifications: the system ignores the haptics of an app nobody sees.
+  /// The instruction card is a live region, so TalkBack and VoiceOver read
+  /// the new text on their own.
   void _alert() {
-    if (_done || !ref.read(settingsProvider).vibration) return;
-    final s = _plan.steps[_step];
-    if (s.kind != TripStepKind.ride) return;
-    if (s.remainingInLeg == 2) {
-      HapticFeedback.mediumImpact();
-    } else if (s.remainingInLeg == 1) {
-      HapticFeedback.heavyImpact();
-      Future.delayed(const Duration(milliseconds: 180), () {
-        if (mounted) HapticFeedback.heavyImpact();
-      });
+    final alert = _trip.alert;
+    if (alert == null) return;
+    final vibrate = ref.read(settingsProvider).vibration;
+    final hidden = switch (WidgetsBinding.instance.lifecycleState) {
+      AppLifecycleState.hidden || AppLifecycleState.paused => true,
+      _ => false,
+    };
+    if (hidden) {
+      _alerts.show(alert, vibrate: vibrate);
+    } else if (vibrate) {
+      if (alert.cue == TripCue.prepare) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.heavyImpact();
+        Future.delayed(const Duration(milliseconds: 180), () {
+          if (mounted) HapticFeedback.heavyImpact();
+        });
+      }
     }
   }
 
@@ -294,7 +288,9 @@ class _TripState extends ConsumerState<_Trip> {
     _sim?.cancel();
     _sim = null;
     if (on) {
-      _sim = Timer.periodic(const Duration(seconds: 4), (_) => _advance());
+      _sim = Timer.periodic(const Duration(seconds: 4), (_) {
+        _advance(StepBy.demo);
+      });
     }
     if (mounted) setState(() => _simulate = on);
   }
@@ -603,6 +599,7 @@ class _TripState extends ConsumerState<_Trip> {
                 ),
               ),
             ],
+            if (ref.watch(qaEnabledProvider)) const QaMarks(),
             if (kTripDemo && !_done)
               SwitchListTile.adaptive(
                 value: _simulate,

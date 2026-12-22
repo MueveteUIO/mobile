@@ -183,6 +183,9 @@ class TransitLine {
     'name': name,
     'mode': mode.key,
     if (operator != null) 'operator': operator,
+    'popularName': ?popularName,
+    'badge': ?badge,
+    'sign': ?sign,
     'color':
         '#${(colorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
     'stopIds': stopIds,

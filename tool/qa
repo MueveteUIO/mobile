@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# QA on your own phone, plugged in by USB with USB debugging on.
+#
+#   tool/qa install   build the QA app and put it on the phone
+#   tool/qa report    copy the recorded trips to qa/ and say how each went
+#
+# Recordings stay on the phone and in qa/, which git ignores.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+app=ec.mueveteuio.app.dev
+export MSYS_NO_PATHCONV=1 # Git Bash would rewrite /sdcard
+sdk=${ANDROID_HOME:-${LOCALAPPDATA:-$HOME/Android}/Android/Sdk}
+PATH="$PATH:$(cygpath "$sdk" 2>/dev/null || echo "$sdk")/platform-tools"
+
+case ${1:-} in
+  install)
+    flutter build apk --release --split-per-abi -P muevete.env=dev \
+      --dart-define=MUEVETE_QA=true \
+      --dart-define=MUEVETE_BUILD="$(git rev-parse --short HEAD)" "${@:2}"
+    abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+    # -r keeps the trips already recorded.
+    adb install -r "build/app/outputs/flutter-apk/app-$abi-release.apk"
+    ;;
+  report)
+    mkdir -p qa
+    if [[ $(adb get-state 2>/dev/null) == device* ]]; then
+      adb pull "/sdcard/Android/data/$app/files/qa/." qa
+    else
+      echo "Sin teléfono: informe de lo que ya está en qa/" >&2
+    fi
+    flutter test tool/qa_report.dart --reporter silent | sed 's/^Shell: \{0,1\}//'
+    ;;
+  *)
+    sed -n '2,7s/^# \{0,1\}//p' "$0"
+    exit 2
+    ;;
+esac
