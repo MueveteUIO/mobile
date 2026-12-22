@@ -68,7 +68,8 @@ basta una dimensión: los metros recorridos.
 
 El horario cuenta como unos metros ya observados y cada tramo real se suma. Lo
 viejo se desvanece, así que un trancón se nota en un par de minutos y se olvida
-cuando pasa.
+cuando pasa. A pie, quedarse quieto más de un minuto no es caminar lento: la
+llegada se corre lo que dure la pausa y nada más.
 
 En la parada, lo que falta de espera es $(H - w)/2$ si ya esperaste $w$: baja
 mientras esperas, pero un bus atrasado nunca aparece como «ya llega». Antes del

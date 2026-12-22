@@ -60,6 +60,39 @@ void main() {
       expect(net.linesAt('trole_el_ejido').single.id, 'trole_c1');
     });
 
+    test('at a stop, what runs now and passes most often goes first', () {
+      Map<String, Object?> line(String id, num every, String end) => {
+        'id': id,
+        'name': id,
+        'mode': 'bus_urbano',
+        'stops': ['a', 'b'],
+        'headwayMin': {'peak': every, 'offPeak': every},
+        'schedule': {
+          for (final d in ['weekday', 'saturday', 'sunday'])
+            d: {'start': '05:00', 'end': end},
+        },
+      };
+      final net = TransitNetwork.fromJson({
+        'stops': [
+          {'id': 'a', 'name': 'A', 'lat': -0.20, 'lng': -78.50},
+          {'id': 'b', 'name': 'B', 'lat': -0.21, 'lng': -78.50},
+        ],
+        'lines': [
+          line('early', 3, '19:00'),
+          line('rare', 20, '22:00'),
+          line('often', 6, '22:00'),
+        ],
+      });
+      List<String> at(int hour) => [
+        for (final l in net.linesToCatchAt('a', DateTime(2026, 12, 22, hour)))
+          l.id,
+      ];
+      expect(at(12), ['early', 'often', 'rare']);
+      expect(at(21), ['often', 'rare', 'early']);
+      expect(net.linesAt('a').first.id, 'early'); // its own list is untouched
+      expect(net.linesToCatchAt('nowhere', DateTime(2026)), isEmpty);
+    });
+
     test('tolerates an almost empty document', () {
       final empty = TransitNetwork.fromJson(const {});
       expect(empty.stops, isEmpty);

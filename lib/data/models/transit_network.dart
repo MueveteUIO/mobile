@@ -194,6 +194,20 @@ class TransitNetwork {
   /// Lines serving the stop with id [stopId], in either direction.
   List<TransitLine> linesAt(String stopId) => _linesByStop[stopId] ?? const [];
 
+  /// [linesAt] for someone waiting there at [time]: the lines running come
+  /// first and, among them, the ones that pass most often.
+  List<TransitLine> linesToCatchAt(String stopId, DateTime time) {
+    int off(TransitLine l) => l.isOperating(time) ? 0 : 1;
+    return [...linesAt(stopId)]..sort((a, b) {
+      final running = off(a).compareTo(off(b));
+      if (running != 0) return running;
+      final often = a.headway
+          .minutesAt(time)
+          .compareTo(b.headway.minutesAt(time));
+      return often != 0 ? often : a.name.compareTo(b.name);
+    });
+  }
+
   late final Map<String, List<TransitLine>> _linesByStop = () {
     final out = <String, List<TransitLine>>{};
     for (final l in lines) {

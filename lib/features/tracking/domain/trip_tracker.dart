@@ -97,6 +97,10 @@ class TripTracker {
   double _setOffAt = 0;
   DateTime? _atStopSince;
   DateTime? _lastAt;
+
+  /// Where the rider last was seen moving on, and when.
+  double _stillAt = 0;
+  DateTime? _stillSince;
   int _offRouteFixes = 0;
 
   /// Finished rides, each reported once.
@@ -109,6 +113,11 @@ class TripTracker {
   /// Consecutive off-route fixes before saying so: one bad fix in the
   /// Centro Histórico must not trigger a new plan.
   static const offRouteAfter = 6;
+
+  /// Someone on foot who stays within [_pauseMeters] this long has stopped.
+  /// A red light is shorter, and the slowest walker gets farther.
+  static const _pauseAfter = Duration(minutes: 1);
+  static const _pauseMeters = 25.0;
 
   TripUpdate? add(LatLng fix, {double? accuracy, required DateTime at}) {
     final m = _matcher.add(fix, accuracy: accuracy, at: at);
@@ -191,19 +200,28 @@ class TripTracker {
             : 0.72, // 5 km/h
       );
       _along = _legFrom = m.alongLeg;
-      _legAt = at;
+      _legAt = _stillSince = at;
+      _stillAt = m.alongLeg;
       _legSince = null;
     } else {
       final step = m.alongLeg - _along;
-      // Waiting at the stop is not the pace of the bus: the clock starts
-      // when it moves.
+      // Waiting at the stop is not the pace of the bus, nor is standing at
+      // the door that of the walk: the clock starts with the movement.
       if (_legSince == null) {
         if (m.alongLeg - _legFrom > 40) {
           _legSince = _lastAt ?? at;
           _setOffAt = _along;
         }
       }
-      if (_legSince != null || itinerary.legs[_leg].type == LegType.walk) {
+      if ((m.alongLeg - _stillAt).abs() > _pauseMeters) {
+        _stillAt = m.alongLeg;
+        _stillSince = at;
+      }
+      // A bus that stands still is in a jam; a person is doing something else.
+      final paused =
+          itinerary.legs[_leg].type == LegType.walk &&
+          at.difference(_stillSince!) > _pauseAfter;
+      if (_legSince != null && !paused) {
         final dt = at.difference(_lastAt ?? at);
         if (dt <= const Duration(minutes: 3)) {
           _pace!.observe(step, dt);
