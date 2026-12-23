@@ -172,7 +172,9 @@ en las estaciones del Metro.
 `learning.dart`, en el teléfono.
 
 - **Tiempos** por línea y franja. Con pocos viajes pesa más el promedio del modo;
-  con muchos, los tuyos. Si aceptas compartirlos, los de la comunidad entran como
+  con muchos, los tuyos. Hacia arriba cada línea cuenta una vez como mucho: el bus
+  de todos los días dice mucho de ese bus y poco de los demás. El Metro no
+  comparte la calle, así que ni enseña ni aprende de los buses. Si aceptas compartirlos, los de la comunidad entran como
   una capa intermedia, nunca más de 40 viajes equivalentes.
 - **Gustos** (`rider_choice.dart`): un logit multinomial (McFadden, 1974). Cada
   vez que empiezas un viaje ajusta cuánto te pesan el tiempo, el precio, caminar

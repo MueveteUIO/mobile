@@ -49,8 +49,10 @@ Itinerary _option({
 
 void main() {
   final lines = miniNetwork().lines;
-  final a = lines.first;
-  final b = lines.firstWhere((l) => l.mode != a.mode);
+  final [a, b, ...] = [
+    for (final mode in [TransitMode.trolebus, TransitMode.ecovia])
+      lines.firstWhere((l) => l.mode == mode),
+  ];
 
   group('expected wait', () {
     test('irregular service waits longer than half the headway', () {
@@ -119,6 +121,30 @@ void main() {
       final before = t.rideFactor(a, _peak);
       ride(t, a, 9, 20);
       expect(t.rideFactor(a, _peak), before);
+    });
+
+    test('a daily commute says little about the rest of the network', () {
+      final bus = lines.firstWhere((l) => l.mode == TransitMode.busUrbano);
+      final metro = lines.firstWhere((l) => l.mode == TransitMode.metro);
+      final eco = lines.firstWhere((l) => l.mode == TransitMode.ecovia);
+      final t = LearnedTimes();
+      ride(t, bus, 0.6, 60);
+      expect(t.rideFactor(bus, _peak), closeTo(0.6, 0.03));
+      expect(t.rideFactor(eco, _peak), inExclusiveRange(0.8, 1));
+      // It runs under the traffic.
+      expect(t.rideFactor(metro, _peak), 1);
+
+      final under = LearnedTimes();
+      ride(under, metro, 1.4, 60);
+      expect(under.rideFactor(metro, _peak), closeTo(1.4, 0.03));
+      expect(under.rideFactor(bus, _peak), 1);
+
+      // The same after closing the app.
+      final again = LearnedTimes.fromJson(t.toJson());
+      expect(
+        again.rideFactor(eco, _peak),
+        closeTo(t.rideFactor(eco, _peak), 1e-3),
+      );
     });
 
     test('waits converge to their mean, not to the mean of their logs', () {
