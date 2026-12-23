@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/platform/say_aloud.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -55,6 +56,25 @@ class ProfileScreen extends ConsumerWidget {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         const SnackBar(content: Text('Listo, borramos tus datos locales.')),
+      );
+  }
+
+  /// Turning it on is also hearing it: how it sounds and how loud.
+  Future<void> _setVoice(BuildContext context, WidgetRef ref, bool on) async {
+    final ctrl = ref.read(settingsProvider.notifier)..setVoice(on);
+    if (!on) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (await sayAloud('Así te aviso cuándo bajarte.')) return;
+    ctrl.setVoice(false);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tu teléfono no tiene una voz en español. Se instala en los '
+            'ajustes de Android, en «Texto a voz».',
+          ),
+        ),
       );
   }
 
@@ -139,6 +159,16 @@ class ProfileScreen extends ConsumerWidget {
               title: const Text('Vibración'),
               subtitle: const Text('Avisa cuándo bajarte'),
             ),
+            if (canSayAloud)
+              SwitchListTile.adaptive(
+                value: settings.voice,
+                onChanged: (on) => _setVoice(context, ref, on),
+                secondary: const Icon(Icons.record_voice_over_outlined),
+                title: const Text('Avisos por voz'),
+                subtitle: const Text(
+                  'Con el teléfono en silencio, solo por los audífonos',
+                ),
+              ),
             const SectionHeader('Privacidad'),
             Padding(
               padding: const EdgeInsets.symmetric(

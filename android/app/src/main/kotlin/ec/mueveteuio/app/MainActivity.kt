@@ -7,10 +7,13 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    /** Null until something has to be said: the engine takes memory. */
+    private var voice: Voice? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // Flutter draws its own UI on a single surface and has neither a
-        // system Toast nor the share sheet; this channel asks Android.
+        // Flutter draws its own UI on a single surface and has no system
+        // Toast, share sheet or voice; this channel asks Android.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -26,9 +29,19 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
+                    "say" -> {
+                        val said = voice ?: Voice(applicationContext).also { voice = it }
+                        said.say(call.argument<String>("text").orEmpty(), result::success)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        voice?.close()
+        voice = null
+        super.onDestroy()
     }
 
     private companion object {

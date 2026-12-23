@@ -348,6 +348,49 @@ void main() {
       expect(find.textContaining('Subes'), findsNothing);
     });
 
+    testWidgets('with two buses, each says whether it is paid again', (
+      tester,
+    ) async {
+      final line = miniNetwork().lines.first;
+      Leg ride(double cost) => Leg(
+        type: LegType.ride,
+        line: line,
+        from: Stop(id: 'a$cost', name: 'A', position: epn),
+        to: Stop(id: 'b$cost', name: 'B', position: ccElRecreo),
+        path: const [epn, ccElRecreo],
+        duration: const Duration(minutes: 10),
+        startTime: DateTime(2026, 12, 22, 10),
+        cost: cost,
+      );
+      Future<void> show(List<Leg> legs) => tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LegTimeline(
+                itinerary: Itinerary(
+                  legs: legs,
+                  duration: const Duration(minutes: 20),
+                  cost: legs.fold(0, (sum, l) => sum + l.cost),
+                  transfers: legs.length - 1,
+                  walkMeters: 0,
+                  departAt: legs.first.startTime,
+                ),
+                originName: 'tu casa',
+                destinationName: 'el centro',
+              ),
+            ),
+          ),
+        ),
+      );
+      await show([ride(.35), ride(0)]);
+      expect(find.text('Pagas ${Fmt.money(.35)}'), findsOneWidget);
+      expect(find.text('No vuelves a pagar'), findsOneWidget);
+      // With one bus the total already says it.
+      await show([ride(.35)]);
+      expect(find.textContaining('Pagas'), findsNothing);
+    });
+
     testWidgets('trip mode advances manually', (tester) async {
       final c = await pumpApp(tester);
       await pushTo(tester, c, routesLocation('/0/trip'));

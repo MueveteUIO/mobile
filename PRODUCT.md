@@ -27,9 +27,9 @@ Google Maps y Waze resuelven el carro. Aquí el bus es el centro: rutas de barri
 
 - Red de 198 líneas y 2.026 paradas dentro de la app, de Calacalí a Amaguaña y hasta El Quinche; 18 líneas están verificadas y las demás vienen de OpenStreetMap. Se actualiza sola cuando hay API.
 - Calcula en el teléfono, sin señal: rutas puerta a puerta por hora de salida, el último bus de vuelta, y hasta dónde se llega en 15, 30, 45 y 60 minutos.
-- Desde el 1 de enero de 2027 el pasaje urbano pasa a USD 0,40 y el rural se cobra por tramos. Lo que aún no tiene fuente (Metro 2027) se muestra «Por confirmar».
+- Desde el 1 de enero de 2027 el pasaje urbano pasa a USD 0,40 y el rural se cobra por tramos. La tarifa reducida es de escuela, colegio y mayores de 65 años; la universidad paga completo. La de personas con discapacidad está en disputa y la app no la calcula. Lo que aún no tiene fuente (Metro 2027) se muestra «Por confirmar».
 - Sabe qué días son feriado y qué líneas no salen. Los horarios del Metro, el Trolebús, la Ecovía y sus alimentadores son oficiales; los demás, aproximados.
-- En viaje sigue el GPS, avisa antes de bajarse y recalcula si el pasajero se desvía. Para los viajes de cada semana avisa a qué hora salir y suma los pasajes del mes.
+- En viaje sigue el GPS, avisa antes de bajarse (también por voz, si se activa) y recalcula si el pasajero se desvía. Para los viajes de cada semana avisa a qué hora salir y suma los pasajes del mes.
 - La ruta y la hora de llegada se comparten como texto por la app que el pasajero elija. No hay cuentas ni se guardan sus viajes fuera del teléfono: a la API solo va su zona, redondeada a cerca de 1 km, para pedir los avisos cercanos, y el lugar de cada aviso que manda.
 - Quito no publica GPS de buses ni GTFS. «¿Está pasando?» sale de lo que cuentan los pasajeros, con al menos dos testigos.
 - El tráfico es una estimación por hora y vía, y la app lo dice.

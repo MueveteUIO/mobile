@@ -477,6 +477,8 @@ void main() {
       await at(s.position);
     }
     expect(alerts.shown.last, (TripCue.getOff, vibrate: true));
+    // Aloud only for who asked for it.
+    expect(alerts.said, isEmpty);
     // Looking at the phone again, the screen says it.
     for (final state in [
       AppLifecycleState.hidden,
