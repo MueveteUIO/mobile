@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/notifications.dart';
+import 'core/platform/home_widget.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/adaptive.dart';
 import 'features/lines/presentation/line_detail_screen.dart';
@@ -14,6 +15,7 @@ import 'features/map/presentation/home_map_screen.dart';
 import 'features/map/presentation/pick_on_map_screen.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
 import 'features/planner/application/departure_notices.dart';
+import 'features/planner/application/departures.dart';
 import 'features/planner/application/saved_places.dart';
 import 'features/planner/presentation/place_editor_screen.dart';
 import 'features/planner/presentation/planner_screen.dart';
@@ -230,6 +232,9 @@ class MuevemeApp extends ConsumerStatefulWidget {
 
 class _MuevemeAppState extends ConsumerState<MuevemeApp> {
   late final AppLifecycleListener _lifecycle;
+
+  /// The first screen is up: a link has where to go.
+  bool _started = false;
   StreamSubscription<String>? _taps;
 
   @override
@@ -237,21 +242,41 @@ class _MuevemeAppState extends ConsumerState<MuevemeApp> {
     super.initState();
     // Permissions change in the phone's settings, and days go by.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(noticeAccessProvider),
+      onResume: () {
+        ref
+          ..invalidate(noticeAccessProvider)
+          ..invalidate(departuresProvider)
+          ..invalidate(canPinWidgetProvider);
+        if (_started) unawaited(_fromWidget());
+      },
     );
-    ref.listenManual(noticesSyncProvider, (_, _) {});
+    ref
+      ..listenManual(noticesSyncProvider, (_, _) {})
+      ..listenManual(homeWidgetSyncProvider, (_, _) {});
     final notifications = ref.read(appNotificationsProvider);
     _taps = notifications.taps.listen(_open);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _started = true;
       final link = await notifications.launchPayload();
       if (link != null && mounted) _open(link);
+      await _fromWidget();
     });
   }
 
-  /// A notice leads to its routes and nowhere else.
+  Future<void> _fromWidget() async {
+    final link = await widgetLink();
+    if (link != null && mounted) _open(link);
+  }
+
+  /// A notice or the widget lead to their routes, or to where the trips are
+  /// saved, and nowhere else. The map stays underneath.
   void _open(String link) {
-    if (link.startsWith('/routes?')) {
-      unawaited(ref.read(routerProvider).push(link));
+    final router = ref.read(routerProvider);
+    if (link == '/planner') {
+      router.go(link);
+    } else if (link.startsWith('/routes?') &&
+        router.state.uri != Uri.parse(link)) {
+      unawaited(router.push(link));
     }
   }
 

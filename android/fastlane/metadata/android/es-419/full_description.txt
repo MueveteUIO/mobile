@@ -15,6 +15,7 @@ En el viaje
 
 Todos los días
 - Guarda tus viajes de la semana y te avisa a qué hora salir.
+- Pon tu próxima salida en la pantalla de inicio: la hora y el bus, sin abrir la app.
 - Suma cuánto gastas en pasajes al mes.
 
 Funciona sin señal: la red, los lugares y el cálculo de rutas van en tu teléfono. No pide cuenta y no tiene publicidad.

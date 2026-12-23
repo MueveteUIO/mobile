@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/map/traffic/traffic_model.dart';
-import 'package:muevete_uio/features/planner/application/departure_notices.dart';
+import 'package:muevete_uio/features/planner/application/departures.dart';
 import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/rider_choice.dart';
@@ -113,18 +113,18 @@ void main() {
     });
 
     test('is not told to leave on Christmas morning', () async {
-      Future<List<DateTime>> notices(Set<int> days) async => [
-        for (final n in await planNotices(
+      Future<List<DateTime>> leaving(Set<int> days) async => [
+        for (final d in await planDepartures(
           RaptorRoutePlanner(NetworkGraph.build(miniNetwork())),
           [_trip(days, notify: true)],
           now: eve,
           choice: RiderChoice(),
           reducedFare: false,
         ))
-          DateUtils.dateOnly(n.at),
+          DateUtils.dateOnly(d.leave),
       ];
-      expect(await notices({1, 2, 3, 4, 5}), isNot(contains(christmas)));
-      expect(await notices({1, 2, 3, 4, 5, 6, 7}), contains(christmas));
+      expect(await leaving({1, 2, 3, 4, 5}), isNot(contains(christmas)));
+      expect(await leaving({1, 2, 3, 4, 5, 6, 7}), contains(christmas));
     });
   });
 }

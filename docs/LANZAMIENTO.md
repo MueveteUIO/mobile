@@ -17,7 +17,7 @@ pasa el último y qué cambia el 1 de enero de 2027.
 | Persona | Le pesa | Qué enseñarle primero |
 | --- | --- | --- |
 | Estudiante que llegó de otra provincia | No conoce la ciudad y cuenta cada pasaje | Hasta dónde llega en 30 minutos, para buscar cuarto; la ruta más barata |
-| Quien va en bus todos los días | Salir a tiempo y no quedarse sin bus de vuelta | El aviso de a qué hora salir; el último bus |
+| Quien va en bus todos los días | Salir a tiempo y no quedarse sin bus de vuelta | La hora de salir en la pantalla de inicio; el último bus |
 | Quien vive en los valles o una parroquia | Su pasaje cambia según el tramo | El precio de su tramo, hoy y desde enero |
 | Quien espera a alguien | No saber por dónde viene | La hora de llegada compartida |
 

@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muevete_uio/core/platform/native_channel.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/planner/application/departure_notices.dart';
+import 'package:muevete_uio/features/planner/application/departures.dart';
 import 'package:muevete_uio/features/planner/application/monthly_spend.dart';
 import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/profile/presentation/profile_screen.dart';
@@ -36,6 +39,37 @@ Map<String, Object> _prefs(List<RecurringTrip> trips) => {
 
 RoutePlanner _planner() =>
     RaptorRoutePlanner(NetworkGraph.build(miniNetwork()));
+
+Future<List<Departure>> _departures(List<RecurringTrip> trips, DateTime now) =>
+    planDepartures(
+      _planner(),
+      trips,
+      now: now,
+      choice: RiderChoice(),
+      reducedFare: false,
+    );
+
+Future<List<DepartureNotice>> _notices(
+  List<RecurringTrip> trips,
+  DateTime now,
+) async => noticesOf(await _departures(trips, now), {
+  for (final t in trips)
+    if (t.notify) t.id,
+}, now);
+
+/// The rider leaves the app and opens it again.
+Future<void> _comeBack(WidgetTester tester) async {
+  const away = [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ];
+  for (final state in [...away, ...away.reversed.skip(1)]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await settle(tester);
+}
 
 void main() {
   group('The way each trip goes', () {
@@ -81,21 +115,10 @@ void main() {
     });
   });
 
-  group('planNotices', () {
-    Future<List<DepartureNotice>> plan(
-      List<RecurringTrip> trips,
-      DateTime now,
-    ) => planNotices(
-      _planner(),
-      trips,
-      now: now,
-      choice: RiderChoice(),
-      reducedFare: false,
-    );
-
+  group('The notices', () {
     test('one a week for each day, ten minutes before leaving', () async {
       final now = monday(5);
-      final list = await plan([_trip()], now);
+      final list = await _notices([_trip()], now);
       expect([for (final n in list) n.at.weekday], [1, 2, 3, 4, 5]);
       for (final n in list) {
         expect(n.at.isAfter(now), isTrue);
@@ -104,8 +127,11 @@ void main() {
             '${'${leave.hour}'.padLeft(2, '0')}:'
             '${'${leave.minute}'.padLeft(2, '0')}';
         expect(n.title, 'Sal a las $hour');
-        expect(n.body, matches(r'^(Toma .+ en .+|Camina) para llegar a EPN'));
-        expect(n.body, endsWith('a las 08:00.'));
+        expect(
+          n.body,
+          matches(r'^(Toma .+ en .+|Camina) para llegar a las 08'),
+        );
+        expect(n.body, endsWith(' a EPN.'));
         // Gone at eight, when it is of no use any more.
         final gone = n.at.add(n.stale);
         expect((gone.hour, gone.minute), (8, 0));
@@ -113,7 +139,7 @@ void main() {
     });
 
     test('today has gone by: the next one is in a week', () async {
-      final list = await plan([
+      final list = await _notices([
         _trip(days: {1}),
       ], monday(7, 55));
       expect(list.single.at.day, monday(0).day + 7);
@@ -122,7 +148,7 @@ void main() {
     });
 
     test('a tap plans from that moment, not from when it was set', () async {
-      final list = await plan([_trip()], monday(5));
+      final list = await _notices([_trip()], monday(5));
       final link = Uri.parse(list.first.link);
       expect(link.path, '/routes');
       expect(link.queryParameters, isNot(contains('at')));
@@ -130,17 +156,166 @@ void main() {
     });
 
     test('a trip without notice has none', () async {
-      expect(await plan([_trip(notify: false)], monday(5)), isEmpty);
+      expect(await _notices([_trip(notify: false)], monday(5)), isEmpty);
+    });
+  });
+
+  group('The departures', () {
+    test('are one for each date, in order, whether told or not', () async {
+      final now = monday(5);
+      final list = await _departures([
+        _trip(id: 'back', arriveBy: const TimeOfDay(hour: 18, minute: 0)),
+        _trip(notify: false),
+      ], now);
+      expect(list.first.trip, 't1');
+      expect({for (final d in list) d.trip}, {'t1', 'back'});
+      for (var i = 1; i < list.length; i++) {
+        expect(list[i].leave.isBefore(list[i - 1].leave), isFalse);
+      }
+      for (final d in list) {
+        expect(d.arrive.isAfter(now), isTrue);
+        expect(d.arrive.isBefore(now.add(kDeparturesAhead)), isTrue);
+        expect(d.leave.isBefore(d.arrive), isTrue);
+        expect(d.leave.second, 0);
+      }
     });
 
-    test('survives being stored', () async {
-      final list = await plan([_trip()], monday(5));
+    test('survive being stored', () async {
+      final list = await _departures([_trip()], monday(5));
       final back = [
-        for (final n in jsonDecode(jsonEncode(list)) as List)
-          DepartureNotice.tryFromJson(n),
+        for (final d in jsonDecode(jsonEncode(list)) as List)
+          Departure.tryFromJson(d),
       ];
       expect(back, list);
-      expect(DepartureNotice.tryFromJson(const {'at': 'x'}), isNull);
+      expect(Departure.tryFromJson(const {'leave': 'x'}), isNull);
+    });
+  });
+
+  group('The home screen', () {
+    late List<MethodCall> calls;
+    late bool canPin;
+    String? tapped;
+
+    void listen(WidgetTester tester) {
+      calls = [];
+      canPin = true;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        nativeChannel,
+        (call) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'canPinWidget':
+              return canPin;
+            case 'widgetLink':
+              final link = tapped;
+              tapped = null;
+              return link;
+            default:
+              return null;
+          }
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          nativeChannel,
+          null,
+        ),
+      );
+    }
+
+    List<Object?> shown() => jsonDecode(
+      (calls.lastWhere((c) => c.method == 'departures').arguments
+              as Map)['json']
+          as String,
+    ) as List;
+
+    testWidgets('has every trip, and none once they are gone', (tester) async {
+      listen(tester);
+      final phone = FakeDepartureNotices();
+      final c = await pumpApp(
+        tester,
+        prefs: _prefs([_trip(notify: false)]),
+        notices: phone,
+        clock: () => monday(5),
+      );
+      final first = shown().first! as Map;
+      expect(first['time'], matches(r'^0[67]:\d\d$'));
+      expect(first['how'], matches(r'^(Toma .+ en .+|Camina)$'));
+      expect(first['reach'], 'para llegar a las 08:00 a EPN');
+      expect(first['link'], startsWith('/routes?'));
+      expect(
+        DateTime.fromMillisecondsSinceEpoch(first['until']! as int),
+        monday(8),
+      );
+      expect(phone.scheduled, isEmpty);
+
+      c.read(recurringTripsProvider.notifier).remove('t1');
+      await settle(tester);
+      expect(shown(), isEmpty);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('takes the widget from Planes, once', (tester) async {
+      listen(tester);
+      final c = await pumpApp(
+        tester,
+        size: const Size(360, 1400),
+        prefs: _prefs([_trip()]),
+        notices: FakeDepartureNotices(),
+        clock: () => monday(5),
+      );
+      await _comeBack(tester);
+      await goTo(tester, c, '/planner');
+      final offer = find.text('Ver la próxima salida en el inicio');
+      await tester.tap(offer);
+      await settle(tester);
+      expect(calls.map((c) => c.method), contains('pinWidget'));
+      // Nothing came on top: this phone does not let apps ask.
+      expect(find.textContaining('Mantén pulsada'), findsOneWidget);
+
+      canPin = false;
+      await _comeBack(tester);
+      expect(offer, findsNothing);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('a tap leads to the routes, with the map underneath', (
+      tester,
+    ) async {
+      final link = (await tester.runAsync(
+        () => _departures([_trip()], monday(5)),
+      ))!.first.link;
+      listen(tester);
+      await pumpApp(
+        tester,
+        prefs: _prefs([_trip()]),
+        notices: FakeDepartureNotices(),
+        clock: () => monday(5),
+      );
+      expect(find.byType(ResultsScreen), findsNothing);
+
+      tapped = link;
+      await _comeBack(tester);
+      expect(find.byType(ResultsScreen), findsOneWidget);
+      // Tapped again: it is already there.
+      tapped = link;
+      await _comeBack(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(ResultsScreen), findsNothing);
+
+      tapped = '/profile';
+      await _comeBack(tester);
+      expect(find.byType(ProfileScreen), findsNothing);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('is not offered without trips', (tester) async {
+      listen(tester);
+      final c = await pumpApp(tester, clock: () => monday(5));
+      await goTo(tester, c, '/planner');
+      expect(find.text('Ver la próxima salida en el inicio'), findsNothing);
+      await tearDownApp(tester);
     });
   });
 
@@ -160,21 +335,20 @@ void main() {
       final first = phone.scheduled;
       final kept = c
           .read(sharedPreferencesProvider)
-          .getString('planner.notices');
+          .getString('planner.departures');
 
       // Back to the app the same day: the same list, nothing worked out.
-      c.invalidate(noticeAccessProvider);
-      await settle(tester);
+      await _comeBack(tester);
       expect(phone.scheduled, first);
       expect(
-        c.read(sharedPreferencesProvider).getString('planner.notices'),
+        c.read(sharedPreferencesProvider).getString('planner.departures'),
         kept,
       );
 
       now = monday(5).add(const Duration(days: 1));
-      c.invalidate(noticeAccessProvider);
-      await settle(tester);
-      expect(phone.scheduled.first.at.day, first.first.at.day + 7);
+      await _comeBack(tester);
+      expect(phone.scheduled.first, first[1]);
+      expect(phone.scheduled.last.at.day, first.first.at.day + 7);
       await tearDownApp(tester);
     });
 
@@ -227,13 +401,7 @@ void main() {
       await settle(tester);
       expect(find.byType(ProfileScreen), findsNothing);
       final link = (await tester.runAsync(
-        () => planNotices(
-          _planner(),
-          [_trip()],
-          now: monday(5),
-          choice: RiderChoice(),
-          reducedFare: false,
-        ),
+        () => _notices([_trip()], monday(5)),
       ))!.first.link;
       system.tapped.add(link);
       await settle(tester);

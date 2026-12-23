@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Próxima salida</string>
+    <string name="widget_description">A qué hora salir para tu próximo viaje guardado y qué bus tomar.</string>
+    <string name="widget_no_trips">Guarda tu viaje de cada semana y aquí verás a qué hora salir.</string>
+    <string name="widget_old">Abre MuéveteUIO para calcular tu próxima salida.</string>
+    <string name="widget_sample_leave">Sal mañana a las <big><big><big><font face="sans-serif-condensed" fgcolor="#FFD66B">07:12</font></big></big></big></string>
+    <string name="widget_sample_how">Toma Trole en El Recreo</string>
+    <string name="widget_sample_reach">para llegar a las 08:00 a La Mariscal</string>
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_text_soft">#DCE4FA</color>
+    <color name="widget_hour">#FFD66B</color>
+    <dimen name="widget_radius">16dp</dimen>
+</resources>
