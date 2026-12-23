@@ -1351,7 +1351,8 @@ class _PointSheet extends ConsumerWidget {
     final coords =
         '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
     final facts = <(IconData, String, Stop?)>[
-      if (me != null)
+      // From another city it says nothing.
+      if (me != null && QuitoGeo.contains(me))
         (
           Icons.near_me_outlined,
           'A ${Fmt.distance(GeoUtils.haversine(me, point))} de ti',
@@ -1392,7 +1393,7 @@ class _PointSheet extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    NumText(
                       coords,
                       style: tt.bodyMedium!.copyWith(
                         color: cs.onSurfaceVariant,

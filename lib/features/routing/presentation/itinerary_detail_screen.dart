@@ -311,7 +311,7 @@ class _DetailState extends ConsumerState<_Detail> {
           LegTimeline(
             itinerary: it,
             originName: q.origin.spoken,
-            destinationName: q.destination.name,
+            destinationName: q.destination.spoken,
             reportsByLine: byLine,
             onLegTap: (i) =>
                 _highlight.value = _highlight.value == i ? null : i,

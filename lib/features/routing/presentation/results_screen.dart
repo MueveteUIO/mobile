@@ -86,7 +86,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         // Destination leads; the origin is context. One line each, so a
         // long place name never pushes the results below the fold.
         title: Semantics(
-          label: 'Rutas de ${query.origin.name} a ${query.destination.name}',
+          label:
+              'Rutas de ${query.origin.spoken} a ${query.destination.spoken}',
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
