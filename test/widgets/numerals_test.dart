@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/core/theme/app_tokens.dart';
+import 'package:muevete_uio/core/widgets/widgets.dart';
 
 import 'harness.dart';
 import 'screens_test.dart' show routesLocation;
@@ -38,6 +39,18 @@ List<String> slashedZeros(WidgetTester tester) {
 }
 
 void main() {
+  test('A number is set together with what is read as part of it', () {
+    List<String> runs(String text) => [
+      for (final s in Numerals.span(text, const TextStyle()).children!)
+        if (s.style?.fontFamily == AppTypography.displayFamily)
+          (s as TextSpan).text!,
+    ];
+    expect(runs(r'Pagas $0.35, 810 m a pie'), [r'$0.35', '810']);
+    expect(runs('Toma Ecovía E1 y espera ~6 min'), ['E1', '~6']);
+    expect(runs('Las líneas 044A, E1R y Q017'), ['044A', 'E1R', 'Q017']);
+    expect(runs('De 05:30 a 21:00. Son 4.'), ['05:30', '21:00', '4']);
+  });
+
   final screens = <String, String?>{
     'home': null,
     'search': '/search',

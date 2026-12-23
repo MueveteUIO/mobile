@@ -199,6 +199,7 @@ class _DetailState extends ConsumerState<_Detail> {
                   48,
                   height * AppSizes.sheetHalf + 32,
                 ),
+                creditsTop: bar,
               )
             : ItineraryMap(
                 itinerary: it,

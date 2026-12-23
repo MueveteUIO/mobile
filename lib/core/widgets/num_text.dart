@@ -8,7 +8,10 @@ import '../theme/app_tokens.dart';
 /// "05:30" or "$0.45", so digit runs are set in Barlow Condensed with
 /// tabular figures, scaled up a step because the condensed face is narrow.
 abstract final class Numerals {
-  static final RegExp _run = RegExp(r'\d+(?:[:.,]\d+)*');
+  /// A number with what is read as part of it: "$0.35", "~6", "E1", "044A".
+  static final RegExp _run = RegExp(
+    r'[~$]*(?:\b[A-Z]{1,2})?\d+(?:[:.,]\d+)*(?:[A-Z]\b)?',
+  );
 
   /// [base] restyled for a run of digits.
   static TextStyle style(TextStyle base) {

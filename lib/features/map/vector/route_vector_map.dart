@@ -62,6 +62,7 @@ class RouteVectorMap extends StatefulWidget {
     this.highlighted,
     this.padding = const EdgeInsets.all(32),
     this.interactive = true,
+    this.creditsTop = 8,
   });
 
   final List<RoutePart> parts;
@@ -78,6 +79,9 @@ class RouteVectorMap extends StatefulWidget {
   /// Space covered by other widgets (sheet, status bar).
   final EdgeInsets padding;
   final bool interactive;
+
+  /// Where the map credits start, clear of the buttons laid over the map.
+  final double creditsTop;
 
   @override
   State<RouteVectorMap> createState() => _RouteVectorMapState();
@@ -311,10 +315,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       tiltGesturesEnabled: false,
       attributionButtonPosition: ml.AttributionButtonPosition.topRight,
       attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
-      attributionButtonMargins: Point(
-        12,
-        on ? MediaQuery.paddingOf(context).top + 8 : 8,
-      ),
+      attributionButtonMargins: Point(12, widget.creditsTop),
       minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
     );
   }
