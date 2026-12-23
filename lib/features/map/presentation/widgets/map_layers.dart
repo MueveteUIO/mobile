@@ -71,38 +71,44 @@ StrokePattern patternFor(TransitModeStyle s) {
 
 final Expando<List<LatLng>> _smoothCache = Expando('smooth');
 
-/// Chaikin corner cutting (2 passes) so OSM geometry simplified with
-/// Douglas-Peucker reads as a flowing route instead of a jagged one, the
-/// way Strava draws activities. Endpoints are kept; results are cached per
-/// shape list.
-List<LatLng> smoothShape(List<LatLng> pts, {int passes = 2}) {
+/// Rounds the corners of a route so it reads as flowing instead of jagged.
+///
+/// Only the last [radius] metres before a corner bend: the line never leaves
+/// the street, however long the blocks are. Results are cached per shape.
+List<LatLng> smoothShape(List<LatLng> pts, {double radius = 12}) {
   if (pts.length < 3) return pts;
   final cached = _smoothCache[pts];
   if (cached != null) return cached;
-  var cur = pts;
-  for (var k = 0; k < passes; k++) {
-    final next = <LatLng>[cur.first];
-    for (var i = 0; i < cur.length - 1; i++) {
-      final a = cur[i], b = cur[i + 1];
-      next
-        ..add(
-          LatLng(
-            a.latitude * 0.75 + b.latitude * 0.25,
-            a.longitude * 0.75 + b.longitude * 0.25,
-          ),
-        )
-        ..add(
-          LatLng(
-            a.latitude * 0.25 + b.latitude * 0.75,
-            a.longitude * 0.25 + b.longitude * 0.75,
-          ),
-        );
+  final out = [pts.first];
+  for (var i = 1; i < pts.length - 1; i++) {
+    final corner = pts[i];
+    final before = GeoUtils.haversine(corner, pts[i - 1]);
+    final after = GeoUtils.haversine(corner, pts[i + 1]);
+    if (before == 0 || after == 0) continue;
+    // Two corners share the block between them.
+    final a = GeoUtils.lerp(corner, pts[i - 1], math.min(radius / before, 0.5));
+    final b = GeoUtils.lerp(corner, pts[i + 1], math.min(radius / after, 0.5));
+    // Almost straight: nobody would see the curve.
+    final bend = GeoUtils.haversine(corner, GeoUtils.lerp(a, b, 0.5));
+    if (bend < 1) {
+      out.add(corner);
+      continue;
     }
-    next.add(cur.last);
-    cur = next;
+    out.add(a);
+    for (final t in const [1 / 3, 2 / 3]) {
+      out.add(
+        GeoUtils.lerp(
+          GeoUtils.lerp(a, corner, t),
+          GeoUtils.lerp(corner, b, t),
+          t,
+        ),
+      );
+    }
+    out.add(b);
   }
-  _smoothCache[pts] = cur;
-  return cur;
+  out.add(pts.last);
+  _smoothCache[pts] = out;
+  return out;
 }
 
 /// All lines drawn with **mode** colors and patterns (DESIGN.md › Shapes, map casing and patterns),
