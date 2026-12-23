@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/state_views.dart';
@@ -110,6 +111,8 @@ class _LayersSheet extends ConsumerWidget {
               );
             },
           ),
+          const SizedBox(height: AppSpacing.sm),
+          const _ReachTile(),
           if (layers.traffic) ...[
             const SizedBox(height: AppSpacing.lg),
             const TrafficScale(),
@@ -219,6 +222,33 @@ class _MapTypeTile extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Opens the map of how far one gets from where the rider is.
+class _ReachTile extends ConsumerWidget {
+  const _ReachTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      tileColor: cs.surfaceContainerHigh,
+      minTileHeight: 64,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 10,
+      leading: Icon(Icons.travel_explore, color: cs.onSurface),
+      title: const Text('Hasta dónde llego'),
+      subtitle: const Text('En bus y a pie, en una hora'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        ref.read(hapticsProvider).tap();
+        final router = GoRouter.of(context);
+        Navigator.of(context).pop();
+        router.push('/reach');
+      },
     );
   }
 }

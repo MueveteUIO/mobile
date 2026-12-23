@@ -10,6 +10,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../profile/application/settings_controller.dart';
+import '../../routing/domain/contours.dart';
 import 'map_style.dart';
 
 /// Shared pieces of the GPU vector map (MapLibre Native).
@@ -108,6 +109,25 @@ abstract final class Geo {
             'coordinates': [for (final p in path) coord(p)],
           },
         };
+
+  /// Areas as one feature, holes and all.
+  static Map<String, Object> areas(
+    List<Area> areas, [
+    Map<String, Object> props = const {},
+  ]) => {
+    'type': 'Feature',
+    'properties': props,
+    'geometry': {
+      'type': 'MultiPolygon',
+      'coordinates': [
+        for (final a in areas)
+          [
+            for (final ring in [a.edge, ...a.holes])
+              [for (final p in ring) coord(p)],
+          ],
+      ],
+    },
+  };
 }
 
 /// [path] cut at [along] metres: what is behind the rider and what is
@@ -348,4 +368,32 @@ ml.LatLngBounds? boundsOf(List<LatLng> pts) {
     southwest: ml.LatLng(s, w),
     northeast: ml.LatLng(n, e),
   );
+}
+
+/// A few words on a small tag, as the image of a symbol.
+Future<Uint8List> tagPng(
+  String text, {
+  required TextStyle style,
+  required Color fill,
+}) async {
+  final tp = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(text: text, style: style),
+  )..layout();
+  final size = Size(tp.width + 12, tp.height + 4);
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(imageScale);
+  c.drawRRect(
+    RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)),
+    Paint()..color = fill,
+  );
+  tp.paint(c, const Offset(6, 2));
+  tp.dispose();
+  final image = await rec.endRecording().toImage(
+    (size.width * imageScale).ceil(),
+    (size.height * imageScale).ceil(),
+  );
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
 }

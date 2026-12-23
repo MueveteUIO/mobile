@@ -161,10 +161,10 @@ class RouteQuery {
     return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
   }
 
-  /// What [q] says without knowing where the rider is, to go on searching.
-  static TripDraft draft(Map<String, String> q) => TripDraft(
-    origin: _parseEnd(q, 'from', 'Origen', null),
-    destination: _parseEnd(q, 'to', 'Destino', null),
+  /// What [q] says. Without [here], an end where the rider is stays empty.
+  static TripDraft draft(Map<String, String> q, {LatLng? here}) => TripDraft(
+    origin: _parseEnd(q, 'from', 'Origen', here),
+    destination: _parseEnd(q, 'to', 'Destino', here),
     departAt: _parseAt(q),
   );
 
@@ -212,6 +212,16 @@ class RouteQuery {
   /// `/routes[/suffix]?…`
   String location([String suffix = '']) =>
       Uri(path: '/routes$suffix', queryParameters: toParams()).toString();
+
+  /// `/reach?…`: how far one gets from [from].
+  static String reach(Place from, {DateTime? at}) => Uri(
+    path: '/reach',
+    queryParameters: {
+      'from': _end(from),
+      'fromName': from.name,
+      if (at != null) 'at': '${at.millisecondsSinceEpoch}',
+    },
+  ).toString();
 
   /// Base planner request (sorting happens locally, so it is criterion-free).
   PlanRequest request({required bool reducedFare}) => PlanRequest(

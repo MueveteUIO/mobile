@@ -14,6 +14,7 @@ import '../../map/traffic/road_network.dart';
 import '../../planner/application/saved_places.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
+import 'widgets/depart_time_button.dart';
 
 enum _Field { origin, destination }
 
@@ -153,24 +154,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() {});
   }
 
-  Future<void> _pickTime() async {
-    final draft = ref.read(tripDraftProvider);
-    final now = DateTime.now();
-    final initial = draft.departAt ?? now;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-      helpText: 'Salir a las…',
-      confirmText: 'Aceptar',
-    );
-    if (t == null || !mounted) return;
-    var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
-    if (at.isBefore(now.subtract(const Duration(minutes: 5)))) {
-      at = at.add(const Duration(days: 1));
-    }
-    ref.read(tripDraftProvider.notifier).setDepartAt(at);
-  }
-
   void _submit() {
     final draft = ref.read(tripDraftProvider);
     if (!draft.complete) return;
@@ -199,27 +182,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           // Same ceiling as AppBar titles: the bar does not grow.
           MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.34,
-            child: MenuAnchor(
-              builder: (context, menu, _) => TextButton.icon(
-                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                icon: const Icon(Icons.schedule),
-                label: NumText(
-                  draft.departAt == null
-                      ? 'Salir ahora'
-                      : 'Salir a las ${Fmt.time(draft.departAt!)}',
-                ),
-              ),
-              menuChildren: [
-                MenuItemButton(
-                  onPressed: () =>
-                      ref.read(tripDraftProvider.notifier).setDepartAt(null),
-                  child: const Text('Ahora'),
-                ),
-                MenuItemButton(
-                  onPressed: _pickTime,
-                  child: const Text('Elegir hora'),
-                ),
-              ],
+            child: DepartTimeButton(
+              at: draft.departAt,
+              onChanged: ref.read(tripDraftProvider.notifier).setDepartAt,
             ),
           ),
           const SizedBox(width: AppSpacing.sm),

@@ -58,6 +58,7 @@ abstract final class Fmt {
   static String duration(Duration d) {
     final m = (d.inSeconds / 60).round();
     if (m < 60) return '$m min';
+    if (m % 60 == 0) return '${m ~/ 60} h';
     return '${m ~/ 60} h ${_two(m % 60)} min';
   }
 
