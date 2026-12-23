@@ -8,6 +8,7 @@ import 'package:muevete_uio/features/routing/application/trip_progress.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
+import 'fixtures/fixtures.dart';
 import 'fixtures/straight_trip.dart';
 
 void main() {
@@ -47,13 +48,47 @@ void main() {
       accuracy: 8,
       at: tripStart.add(const Duration(seconds: 374)),
     );
-    expect(f.alert, (cue: TripCue.here, stop: f.itinerary.legs.first.to));
+    expect(f.alert, (
+      cue: TripCue.here,
+      stop: f.itinerary.legs.first.to,
+      estimated: false,
+    ));
+  });
+
+  test('a trip from the stop itself starts by boarding', () {
+    TripFollower from(double metresAway) {
+      final trip = straightTrip();
+      final start = namedStop('origin', metres(-metresAway, 0));
+      final walk = Leg(
+        type: LegType.walk,
+        from: start,
+        to: trip.legs.first.from,
+        path: [start.position, trip.legs.first.from.position],
+        duration: Duration(seconds: metresAway ~/ 1.3),
+        startTime: tripStart,
+        distanceMeters: metresAway,
+      );
+      return TripFollower(
+        Itinerary(
+          legs: [walk, ...trip.legs],
+          duration: walk.duration + trip.duration,
+          cost: trip.cost,
+          transfers: 0,
+          walkMeters: metresAway + trip.walkMeters,
+          departAt: tripStart,
+        ),
+      );
+    }
+
+    expect(from(8).current?.kind, TripStepKind.board);
+    expect(from(8).stepEstimated, isFalse);
+    expect(from(60).current?.kind, TripStepKind.walk);
   });
 
   test('new times for the same route keep the place', () {
     final f = TripFollower(straightTrip())
-      ..advance()
-      ..advance();
+      ..advance(at: tripStart)
+      ..advance(at: tripStart);
     final step = f.step;
     f.retime(straightTrip(starts: tripStart.add(const Duration(minutes: 3))));
     expect(f.step, step);
@@ -61,6 +96,106 @@ void main() {
       f.itinerary.legs.first.startTime,
       tripStart.add(const Duration(minutes: 3)),
     );
+  });
+
+  // Six stations 500 m apart, 100 s from one to the next.
+  group('under the ground', () {
+    late TripFollower f;
+    DateTime at(int s) => tripStart.add(Duration(seconds: s));
+    setUp(() {
+      final metro = miniNetwork().lineById['metro_l1'];
+      f = TripFollower(straightTrip(line: metro));
+    });
+
+    /// Time going by without a fix, up to [to]. Returns the cues.
+    List<TripAlert> wait(int from, int to) => [
+      for (var s = from; s <= to; s += 5)
+        if (f.tick(at(s)).isNotEmpty) ?f.alert,
+    ];
+
+    test('the timetable passes the stations, but never gets off', () {
+      f.advance(at: tripStart);
+      expect(wait(0, 95), isEmpty);
+      expect(f.current?.target.id, 's1');
+      wait(100, 100);
+      expect(f.current?.target.id, 's2');
+      wait(105, 250);
+      expect(f.estimated, isTrue);
+      expect(f.live!.alongLeg, closeTo(1250, 5));
+      expect(GeoUtils.haversine(f.live!.point, metres(0, 1250)), lessThan(5));
+      // The 350 s left of the ride, then the walk.
+      expect(f.live!.arrival, at(600 + 150));
+      final cues = wait(255, 1200);
+      expect(cues.map((a) => a.cue), [TripCue.prepare, TripCue.getOff]);
+      expect(cues.every((a) => a.estimated), isTrue);
+      expect(f.current?.target.id, 's6');
+      expect(f.current?.kind, TripStepKind.ride);
+      expect(f.live!.arrival, at(1200 + 150));
+    });
+
+    test('the rider corrects it with the button', () {
+      f.advance(at: tripStart);
+      wait(0, 60);
+      f.advance(at: at(60));
+      expect(f.current?.target.id, 's2');
+      wait(65, 155);
+      expect(f.current?.target.id, 's2');
+      wait(160, 160);
+      expect(f.current?.target.id, 's3');
+    });
+
+    test('goes on from the last fix, once it is clear there are no more', () {
+      for (var s = 0; s <= 150; s++) {
+        f.add(metres(0, s * 8.0), accuracy: 8, at: at(s));
+      }
+      expect(f.current?.target.id, 's3');
+      expect(f.tick(at(165)), isEmpty);
+      expect(f.estimated, isFalse);
+      f.tick(at(180));
+      expect(f.estimated, isTrue);
+      expect(f.live!.alongLeg, closeTo(1200 + 30 * 5, 15));
+    });
+
+    test('a fix that does not know where it is changes nothing', () {
+      f.advance(at: tripStart);
+      wait(0, 250);
+      final before = f.live;
+      for (var s = 250; s < 400; s++) {
+        f.add(metres(900, 300), accuracy: 700, at: at(s));
+      }
+      expect(f.live, same(before));
+      expect(f.lost, isFalse);
+      wait(400, 400);
+      expect(f.current?.target.id, 's5');
+    });
+
+    test('the GPS has the last word', () {
+      f.advance(at: tripStart);
+      wait(0, 310);
+      expect(f.current?.target.id, 's4');
+      // One stray fix does not.
+      f.add(metres(300, 100), accuracy: 20, at: at(311));
+      expect(f.current?.target.id, 's4');
+      expect(f.estimated, isTrue);
+      // The train stood still for a while.
+      f.add(metres(0, 800), accuracy: 20, at: at(312));
+      expect(f.current?.target.id, 's2');
+      expect(f.estimated, isFalse);
+      // It goes on from there.
+      f.tick(at(312 + 50));
+      expect(f.current?.target.id, 's3');
+      // Up the stairs, at the station to get off at.
+      f.add(metres(20, 3010), accuracy: 20, at: at(900));
+      expect(f.current?.kind, TripStepKind.walk);
+    });
+
+    test('a bus has GPS: only the rider moves it without one', () {
+      final bus = miniNetwork().lines.firstWhere((l) => !l.mode.underground);
+      f = TripFollower(straightTrip(line: bus))..advance(at: tripStart);
+      expect(wait(0, 900), isEmpty);
+      expect(f.step, 1);
+      expect(f.live, isNull);
+    });
   });
 
   group('the route follows the rider', () {

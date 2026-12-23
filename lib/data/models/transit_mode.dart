@@ -32,6 +32,9 @@ enum TransitMode {
   /// Spanish display label.
   final String label;
 
+  /// Where no GPS reaches: every station of the Metro is under the ground.
+  bool get underground => this == metro;
+
   /// Parses a JSON value; unknown values map to [TransitMode.other].
   static TransitMode fromJson(Object? value) {
     final s = value?.toString().trim().toLowerCase().replaceAll('-', '_');

@@ -79,6 +79,21 @@ Estar en la parada no es haberse subido. La app te da por embarcado cuando
 avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
 400 m a cualquier velocidad.
 
+## En el Metro
+
+Bajo tierra no hay GPS. Al tocar «Ya me subí», o desde la última posición buena si
+el teléfono la tuvo a bordo, el tren avanza por horario: con 20 segundos sin señal
+la app va pasando las estaciones al ritmo previsto, que incluye lo aprendido.
+
+- Lo estimado se dice: «En unas 3 paradas», «Llegas ~08:12».
+- Nunca te baja sola. En la última estación espera el botón o el GPS.
+- Tocar «Siguiente parada» corrige el horario desde ahí.
+- Una posición con más de 100 m de error no cuenta. Cuando vuelve una buena, manda
+  ella, aunque haya que retroceder estaciones.
+
+Sin un toque ni una posición a bordo no se sabe qué tren tomaste, así que no se
+mueve nada.
+
 ## Si vas por otro lado
 
 `trip_follower.dart`. La ruta sigue a la persona, no al revés:
@@ -93,7 +108,8 @@ avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
   donde el punto puede quedar lejos de la puerta, basta quedarse quieto 3 minutos
   a menos de 250 m.
 
-Con GPS todo eso pasa solo. El botón para avanzar a mano aparece cuando no hay.
+Con GPS todo eso pasa solo. El botón para avanzar a mano aparece cuando no hay, y
+en las estaciones del Metro.
 
 ## Lo que aprende
 

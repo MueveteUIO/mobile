@@ -16,7 +16,7 @@ enum QaMark {
 }
 
 /// Who moved the trip to the next step.
-enum StepBy { gps, rider, demo }
+enum StepBy { gps, rider, clock, demo }
 
 /// One line of a recording.
 sealed class QaEvent {

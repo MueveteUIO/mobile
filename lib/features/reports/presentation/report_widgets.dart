@@ -23,6 +23,13 @@ const List<ReportType> kRidingReports = [
   ReportType.inseguridad,
 ];
 
+/// A train has no traffic and no other street to take.
+const List<ReportType> kMetroReports = [
+  ReportType.lleno,
+  ReportType.demora,
+  ReportType.inseguridad,
+];
+
 /// The report sheet: the bus first, then the street. "Demora" stands in for
 /// "No pasa" where the source does not take it.
 const List<ReportType> kSheetReports = [
@@ -167,9 +174,13 @@ class ReportChip extends ConsumerWidget {
     required this.onPressed,
     this.lineId,
     this.width,
+    this.label,
   });
 
   final ReportType type;
+
+  /// Instead of the usual name of [type].
+  final String? label;
   final String? lineId;
   final VoidCallback onPressed;
   final double? width;
@@ -177,6 +188,7 @@ class ReportChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = type.style(context);
+    final label = this.label ?? s.label;
     // Rebuild when my local report history changes.
     ref.watch(reportsControllerProvider.select((st) => st.lastReported));
     final done = ref
@@ -188,7 +200,7 @@ class ReportChip extends ConsumerWidget {
     return Semantics(
       button: true,
       enabled: !done,
-      label: done ? '${s.label}. Ya reportaste' : 'Reportar ${s.label}',
+      label: done ? '$label. Ya reportaste' : 'Reportar $label',
       excludeSemantics: true,
       onTap: done ? null : onPressed,
       child: SizedBox(
@@ -225,7 +237,7 @@ class ReportChip extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            s.label,
+                            label,
                             style: tt.labelLarge!.copyWith(color: fg),
                           ),
                           if (done)

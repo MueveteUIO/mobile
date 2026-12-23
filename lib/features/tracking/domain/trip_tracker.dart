@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/geo.dart';
@@ -17,6 +19,7 @@ class TripUpdate {
     required this.metersLeftInLeg,
     required this.timeLeftInLeg,
     required this.aboard,
+    this.estimated = false,
   });
 
   final int legIndex;
@@ -41,6 +44,9 @@ class TripUpdate {
 
   /// On the vehicle of this leg. Standing at the stop is not.
   final bool aboard;
+
+  /// From the timetable, not from a fix.
+  final bool estimated;
 }
 
 /// What one ride took, to learn from (see `TravelTimeModel`).
@@ -72,9 +78,7 @@ class TripTracker {
   TripTracker(this.itinerary, {int from = 0})
     : _matcher = RouteMatcher(itinerary.legs, from: from) {
     for (final leg in itinerary.legs) {
-      final path = leg.path.length > 1
-          ? leg.path
-          : [leg.from.position, leg.to.position];
+      final path = _pathOf(leg);
       _length.add(GeoUtils.polylineLength(path));
       _stopsAt.add([
         for (final s in [...leg.intermediate, leg.to])
@@ -141,10 +145,6 @@ class TripTracker {
     final leg = itinerary.legs[_leg];
     final left = (_length[_leg] - _along).clamp(0.0, double.infinity);
     final inLeg = _waitLeft(leg, at) + _pace!.timeFor(left);
-    var arrival = at.add(inLeg);
-    for (final next in itinerary.legs.skip(_leg + 1)) {
-      arrival = _whenRunning(next, arrival).add(next.duration);
-    }
     return TripUpdate(
       legIndex: _leg,
       alongLeg: _along,
@@ -153,7 +153,7 @@ class TripTracker {
           : 0,
       point: on && leg.type == LegType.ride ? m.point : fix,
       onRoute: !offRoute,
-      arrival: arrival,
+      arrival: _arrivalAfter(_leg, at.add(inLeg)),
       // Without streets the path is a straight line and the distance is not.
       metersLeftInLeg: leg.type == LegType.walk && _length[_leg] > 0
           ? left * leg.distanceMeters / _length[_leg]
@@ -162,6 +162,47 @@ class TripTracker {
       aboard: _aboard(leg, at),
     );
   }
+
+  /// Where the timetable has a train at [at] that was [from] metres into the
+  /// ride [index] at [since], and never past its last station. Fixes and what
+  /// they taught stay as they were.
+  TripUpdate byTimetable(
+    int index, {
+    required double from,
+    required DateTime since,
+    required DateTime at,
+  }) {
+    final leg = itinerary.legs[index];
+    final length = _length[index];
+    final ride = leg.inMotion.inMilliseconds;
+    final share = ride > 0 ? at.difference(since).inMilliseconds / ride : 1.0;
+    final along = math.min(length, from + length * math.max(0, share));
+    final done = length > 0 ? along / length : 1.0;
+    final left = leg.inMotion * (1 - done);
+    return TripUpdate(
+      legIndex: index,
+      alongLeg: along,
+      stopsLeft: _stopsAt[index].where((s) => s > along + 15).length,
+      point: GeoUtils.polylinePrefix(_pathOf(leg), done).last,
+      onRoute: true,
+      arrival: _arrivalAfter(index, at.add(left)),
+      metersLeftInLeg: length - along,
+      timeLeftInLeg: left,
+      aboard: true,
+      estimated: true,
+    );
+  }
+
+  /// At the destination, after the leg [index] ends at [t].
+  DateTime _arrivalAfter(int index, DateTime t) {
+    for (final next in itinerary.legs.skip(index + 1)) {
+      t = _whenRunning(next, t).add(next.duration);
+    }
+    return t;
+  }
+
+  static List<LatLng> _pathOf(Leg leg) =>
+      leg.path.length > 1 ? leg.path : [leg.from.position, leg.to.position];
 
   /// Before the first bus of the day, the plan knows when service begins.
   /// Someone who leaves early still waits for it.
