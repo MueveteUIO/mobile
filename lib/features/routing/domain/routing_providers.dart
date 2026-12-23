@@ -140,7 +140,7 @@ final itinerariesProvider = FutureProvider.autoDispose
       return planner.plan(
         origin: request.origin,
         destination: request.destination,
-        departAt: request.departAt ?? ref.read(clockProvider)(),
+        departAt: request.departAt ?? wholeMinute(ref.read(clockProvider)()),
         criterion: request.criterion,
         reducedFare: request.reducedFare,
         avoid: {

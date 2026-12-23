@@ -8,7 +8,7 @@ cuenta y también sin señal.
 
 | Inicio | Rutas | En viaje | Hasta dónde llego |
 | --- | --- | --- | --- |
-| ![](docs/capturas/inicio.webp) | ![](docs/capturas/rutas.webp) | ![](docs/capturas/viaje.webp) | ![](docs/capturas/alcance.webp) |
+| ![Mapa de Quito con la pregunta «¿A dónde vas?» y a qué hora salir al próximo viaje](docs/capturas/inicio.webp) | ![Cinco rutas de la EPN a Quitumbe, con su tiempo y su pasaje](docs/capturas/rutas.webp) | ![Dentro del bus: en qué parada bajarse y cuántas faltan](docs/capturas/viaje.webp) | ![Zonas de Quito a 15, 30, 45 y 60 minutos en bus desde la EPN](docs/capturas/alcance.webp) |
 
 ## Empezar
 

@@ -97,7 +97,7 @@ class _ReachScreenState extends ConsumerState<ReachScreen> {
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
-    final leaving = _at ?? now;
+    final leaving = _at ?? wholeMinute(now);
     final key = (from: _from.position, at: toFiveMinutes(leaving));
     final loading = ref.watch(reachMapProvider(key));
     if (loading.value case final r?) _last = (from: key.from, reach: r);

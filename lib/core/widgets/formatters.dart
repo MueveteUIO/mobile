@@ -1,7 +1,11 @@
 /// Spanish (Ecuador) formatting helpers (DESIGN.md › Contenido y tono).
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' show TimeOfDay;
+
+import '../clock.dart';
 
 abstract final class Fmt {
   static String _two(int v) => v.toString().padLeft(2, '0');
@@ -72,15 +76,23 @@ abstract final class Fmt {
   }
 
   /// "Llegas 08:25, en 12 min", without the wait when there is none left.
-  /// [about]: the hour is a guess.
+  /// The wait is counted from the minute the phone shows, so that both add up,
+  /// but never says a minute more than what is left. [about]: the hour is a
+  /// guess.
   static String arrival(
     DateTime at, {
     required DateTime now,
     bool about = false,
   }) {
     final left = at.difference(now);
+    final wait = Duration(
+      minutes: math.min(
+        nearestMinute(at).difference(wholeMinute(now)).inMinutes,
+        (left.inSeconds / 60).ceil(),
+      ),
+    );
     return 'Llegas ${about ? '~' : ''}${eta(at)}'
-        '${left.inSeconds < 30 ? '' : ', en ${duration(left)}'}';
+        '${left.inSeconds < 30 ? '' : ', en ${duration(wait)}'}';
   }
 
   /// Rounded minutes (at least 1).
