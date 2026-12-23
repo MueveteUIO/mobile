@@ -11,6 +11,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/mode_ui.dart';
 import '../../../map/application/puck_gate.dart';
 import '../../../map/vector/map_style.dart';
+import '../../../map/vector/own_moves.dart';
 import '../../../map/vector/vector_map.dart';
 import '../../domain/routing.dart';
 
@@ -134,6 +135,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false;
   _View _view = _View.follow;
+  final _own = OwnMoves();
   double _lastBearing = 0;
   final _gate = PuckGate();
 
@@ -186,7 +188,10 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     _settle = Timer(const Duration(milliseconds: 150), () async {
       final map = _map;
       if (map == null || !_ready || !mounted) return;
-      await map.updateContentInsets(widget.covered.value, true);
+      await _own.run(
+        () => map.updateContentInsets(widget.covered.value, true),
+        follow: _track,
+      );
     });
   }
 
@@ -347,13 +352,17 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         bearing: _lastBearing,
       ),
     );
-    if (animate) {
-      await map.animateCamera(cam, duration: const Duration(milliseconds: 700));
-    } else {
-      await map.moveCamera(cam);
-    }
+    await _own.run(
+      () => animate
+          ? map.animateCamera(cam, duration: const Duration(milliseconds: 700))
+          : map.moveCamera(cam),
+      follow: _track,
+    );
+  }
+
+  Future<void> _track() async {
     if (!mounted || _view != _View.follow) return;
-    await map.updateMyLocationTrackingMode(
+    await _map?.updateMyLocationTrackingMode(
       ml.MyLocationTrackingMode.trackingGps,
     );
   }
@@ -419,7 +428,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           onStyleLoadedCallback: _onStyle,
           // A pan ends GPS tracking; a pinch zoom keeps following.
           onCameraTrackingDismissed: () {
-            if (_view != _View.follow || !mounted) return;
+            if (_view != _View.follow || _own.underWay || !mounted) return;
             setState(() => _view = _View.free);
             _waitToReturn();
           },

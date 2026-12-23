@@ -21,6 +21,7 @@ import '../../application/puck_gate.dart';
 import '../../traffic/traffic_model.dart';
 import '../../vector/home_layers.dart';
 import '../../vector/map_style.dart';
+import '../../vector/own_moves.dart';
 import '../../vector/vector_map.dart';
 
 /// On Android the app says which way the rider faces. MapLibre's own
@@ -38,6 +39,8 @@ class HomeVectorController {
   /// Last follow mode asked for: a style switch (map type, theme) resets
   /// MapLibre's tracking, so it is put back once the new style is up.
   CameraMode _mode = CameraMode.free;
+
+  final _own = OwnMoves();
 
   ml.MapLibreMapController? get _map => _state?._map;
 
@@ -94,11 +97,20 @@ class HomeVectorController {
       await map.updateMyLocationTrackingMode(ml.MyLocationTrackingMode.none);
       return;
     }
-    if (at != null) {
-      await flyTo(at, zoom: zoom, reduceMotion: reduceMotion);
-    }
-    await _track(map);
+    await _keepFollowing(map, () async {
+      if (at != null) await flyTo(at, zoom: zoom, reduceMotion: reduceMotion);
+    });
   }
+
+  Future<void> _keepFollowing(
+    ml.MapLibreMapController map,
+    Future<void> Function() move,
+  ) => _own.run(
+    move,
+    follow: () async {
+      if (_mode != CameraMode.free) await _track(map);
+    },
+  );
 
   Future<void> _track(ml.MapLibreMapController map) =>
       map.updateMyLocationTrackingMode(switch (_mode) {
@@ -114,14 +126,15 @@ class HomeVectorController {
     final map = _map;
     if (map == null) return;
     final update = ml.CameraUpdate.bearingTo(0);
-    if (reduceMotion) {
-      await map.moveCamera(update);
-    } else {
-      await map.animateCamera(
-        update,
-        duration: const Duration(milliseconds: 400),
-      );
-    }
+    await _keepFollowing(
+      map,
+      () => reduceMotion
+          ? map.moveCamera(update)
+          : map.animateCamera(
+              update,
+              duration: const Duration(milliseconds: 400),
+            ),
+    );
   }
 }
 
@@ -231,8 +244,14 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
       old.pin.removeListener(_pushPin);
       widget.pin.addListener(_pushPin);
     }
-    if (old.bottomInset != widget.bottomInset && _ready) {
-      _map?.updateContentInsets(EdgeInsets.only(bottom: widget.bottomInset));
+    final map = _map;
+    if (old.bottomInset != widget.bottomInset && map != null && _ready) {
+      widget.controller._keepFollowing(
+        map,
+        () => map.updateContentInsets(
+          EdgeInsets.only(bottom: widget.bottomInset),
+        ),
+      );
     }
   }
 
@@ -607,7 +626,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
   /// A pan ends following; a style reload also drops MapLibre's tracking,
   /// but that is not the rider's doing and [_onStyle] restores it.
   void _onTrackingDismissed() {
-    if (!_ready) return;
+    if (!_ready || widget.controller._own.underWay) return;
     widget.controller._mode = CameraMode.free;
     widget.onTrackingDismissed?.call();
   }
