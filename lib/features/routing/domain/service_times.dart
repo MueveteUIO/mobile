@@ -53,10 +53,10 @@ double combinedWait(Iterable<double> waits) {
 
 /// Part of the week with similar traffic.
 String timeBucket(DateTime at) {
-  final day = switch (at.weekday) {
-    DateTime.saturday => 'sab',
-    DateTime.sunday => 'dom',
-    _ => 'lab',
+  final day = switch (dayKind(at)) {
+    DayKind.saturday => 'sab',
+    DayKind.sunday => 'dom',
+    DayKind.weekday => 'lab',
   };
   final part = switch (at.hour) {
     < 6 => 'madrugada',

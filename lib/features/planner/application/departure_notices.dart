@@ -85,13 +85,12 @@ class DepartureNotice {
 }
 
 /// The next date of each weekday of [trip], grouped by the days that share a
-/// timetable (Monday to Friday, Saturday, Sunday): one plan serves the group.
+/// timetable: one plan serves the group.
 Iterable<List<DateTime>> _arrivals(RecurringTrip trip, DateTime now) {
-  final groups = <int, List<DateTime>>{};
+  final groups = <DayKind, List<DateTime>>{};
   for (final day in trip.days.toList()..sort()) {
-    final at = trip.copyWith(days: {day}).nextArrival(now);
-    if (at == null) continue;
-    groups.putIfAbsent(day < DateTime.saturday ? 0 : day, () => []).add(at);
+    final at = trip.nextArrival(now, weekday: day);
+    if (at != null) groups.putIfAbsent(dayKind(at), () => []).add(at);
   }
   return groups.values;
 }

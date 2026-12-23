@@ -8,6 +8,8 @@ import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 
+import 'fixtures/fixtures.dart';
+
 /// Integration test: the real Quito dataset must parse and solve the
 /// reference trip CC El Recreo -> EPN (docs/ARCHITECTURE.md).
 void main() {
@@ -38,6 +40,24 @@ void main() {
         expect(QuitoGeo.contains(p), isTrue, reason: '${s.id} at $a°');
       }
     }
+  });
+
+  test('the circuits that rest on Sundays and holidays', () {
+    final christmas = DateTime(2026, 12, 25, 12);
+    for (final id in ['trole_c2', 'eco_e1', 'eco_e2']) {
+      final line = network.lineById[id]!;
+      expect(line.isOperating(monday(12)), isTrue, reason: id);
+      expect(line.isOperating(sunday(12)), isFalse, reason: id);
+      expect(line.isOperating(christmas), isFalse, reason: id);
+    }
+    for (final id in ['metro_l1', 'trole_c1', 'eco_e3']) {
+      final line = network.lineById[id]!;
+      expect(line.isOperating(christmas), isTrue, reason: id);
+    }
+    expect([
+      for (final l in network.lines)
+        if (l.notes?.isEmpty ?? true) l.id,
+    ], isEmpty);
   });
 
   test('a line goes where its sign says, not to a corner nobody knows', () {

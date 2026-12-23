@@ -257,6 +257,34 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('a holiday says why the hours are other ones', (tester) async {
+      Future<void> check(DateTime leave, DateTime now, Matcher said) async {
+        final c = await pumpApp(tester, clock: () => now);
+        await pushTo(
+          tester,
+          c,
+          RouteQuery(
+            origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
+            destination: Place.point(epn, name: 'EPN'),
+            departAt: leave,
+          ).location(),
+        );
+        expect(find.byType(RouteCard), findsWidgets);
+        expect(find.textContaining('horario de domingo'), said);
+        if (said == findsOneWidget) {
+          final day = DateUtils.isSameDay(leave, now) ? 'Hoy' : 'Ese día';
+          expect(find.textContaining('$day es feriado'), findsOneWidget);
+        }
+        await tearDownApp(tester);
+      }
+
+      final christmas = DateTime(2026, 12, 25, 10);
+      final eve = DateTime(2026, 12, 24, 10);
+      await check(christmas, christmas, findsOneWidget);
+      await check(christmas, eve, findsOneWidget);
+      await check(eve, eve, findsNothing);
+    });
+
     testWidgets('the route sheet opens under the way back', (tester) async {
       final c = await pumpApp(tester);
       // A phone with a status bar.
@@ -415,6 +443,25 @@ void main() {
         );
         await tearDownApp(tester);
       }
+    });
+
+    testWidgets('says how sure its data is, in its own words', (tester) async {
+      final json = jsonDecode(miniNetworkJson()) as Map<String, dynamic>;
+      final line = (json['lines'] as List).first as Map<String, dynamic>;
+      const notes = 'Recorrido de OpenStreetMap. Horario aproximado.';
+      line['notes'] = notes;
+      final c = await pumpApp(
+        tester,
+        repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+        size: const Size(360, 1600),
+      );
+      await goTo(tester, c, '/lines/${line['id']}');
+      await tester.tap(find.text('Horarios'));
+      await settle(tester, 5);
+      expect(find.text(notes), findsOneWidget);
+      expect(find.text('Ver la fuente'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing);
+      await tearDownApp(tester);
     });
 
     testWidgets('unknown line shows an error', (tester) async {

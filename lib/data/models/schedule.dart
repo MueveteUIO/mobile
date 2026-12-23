@@ -1,4 +1,16 @@
+import 'holidays.dart';
 import 'json_utils.dart';
+
+/// Days that share hours and traffic.
+enum DayKind { weekday, saturday, sunday }
+
+/// The kind of [date]; a holiday is one more Sunday.
+DayKind dayKind(DateTime date) =>
+    date.weekday == DateTime.sunday || isHoliday(date)
+    ? DayKind.sunday
+    : date.weekday == DateTime.saturday
+    ? DayKind.saturday
+    : DayKind.weekday;
 
 /// Daily service window, in minutes from midnight. `end` may be past 24 h
 /// (e.g. 00:30 → 1470) when service crosses midnight.
@@ -91,10 +103,10 @@ class Schedule {
   final ServiceWindow? sunday;
 
   /// Window applying to the calendar day of [date].
-  ServiceWindow? windowFor(DateTime date) => switch (date.weekday) {
-    DateTime.saturday => saturday,
-    DateTime.sunday => sunday,
-    _ => weekday,
+  ServiceWindow? windowFor(DateTime date) => switch (dayKind(date)) {
+    DayKind.saturday => saturday,
+    DayKind.sunday => sunday,
+    DayKind.weekday => weekday,
   };
 
   /// Whether the line operates at [time], including service that started
@@ -143,9 +155,7 @@ class Headway {
 
   /// Whether [time] is a weekday peak hour in Quito.
   static bool isPeak(DateTime time) {
-    if (time.weekday == DateTime.saturday || time.weekday == DateTime.sunday) {
-      return false;
-    }
+    if (dayKind(time) != DayKind.weekday) return false;
     final m = time.hour * 60 + time.minute;
     return (m >= morningPeak.$1 && m < morningPeak.$2) ||
         (m >= eveningPeak.$1 && m < eveningPeak.$2);

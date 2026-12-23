@@ -34,7 +34,7 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
 
 - **La red viaja dentro.** Al abrir, la app pregunta a la API si hay una más nueva
   (ETag) y la usa la próxima vez: nunca cambia a mitad de un viaje.
-- **El motor corre en el teléfono.** Con 196 líneas responde en menos de una décima de segundo en una PC,
+- **El motor corre en el teléfono.** Con 198 líneas responde en menos de una décima de segundo en una PC,
   funciona sin señal y nadie más sabe a dónde vas.
 - **MapLibre para el mapa.** El estilo se construye en `map_style.dart`, así que
   todas las vistas son el mismo mapa y se puede probar. `flutter_map` queda para

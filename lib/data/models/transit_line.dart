@@ -34,6 +34,7 @@ class TransitLine {
     this.verified = false,
     this.source,
     this.lastVerified,
+    this.notes,
     this.sections,
   });
 
@@ -101,6 +102,7 @@ class TransitLine {
       verified: jsonBool(json['verified']) ?? false,
       source: jsonString(json['source']),
       lastVerified: jsonString(json['lastVerified']),
+      notes: jsonString(json['notes']),
       sections: SectionFares.tryFromJson(
         sections,
         stops: zones(sections?['stops'], json['stopIds'] ?? json['stops']),
@@ -236,6 +238,9 @@ class TransitLine {
   /// Date of last verification (ISO string).
   final String? lastVerified;
 
+  /// How sure the route and the hours are, written for whoever rides it.
+  final String? notes;
+
   /// Prices by stretch, on the lines that do not charge the fare of [mode].
   final SectionFares? sections;
 
@@ -276,6 +281,7 @@ class TransitLine {
     'verified': verified,
     if (source != null) 'source': source,
     if (lastVerified != null) 'lastVerified': lastVerified,
+    'notes': ?notes,
     'sections': ?sections?.toJson(),
   };
 

@@ -2,6 +2,7 @@
 library;
 
 export 'fare.dart';
+export 'holidays.dart';
 export 'schedule.dart';
 export 'section_fares.dart';
 export 'stop.dart';
