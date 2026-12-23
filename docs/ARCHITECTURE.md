@@ -45,6 +45,10 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
 - **El viaje sigue con la pantalla apagada.** Un servicio en primer plano, con su
   notificación visible, lee el GPS solo desde «Iniciar viaje» hasta que llegas.
   Los avisos de bajada son notificaciones locales, sin servidor de por medio.
+- **«Sal a las 07:12» sin servidor.** La hora de salir se calcula en el teléfono y se
+  programa como notificación semanal. Se recalcula una vez al día y cuando cambian los
+  viajes o la red. Sin el permiso de alarmas exactas, Android puede retrasarla hasta
+  una hora, y la pantalla lo dice.
 - **Sin votos en los avisos.** Confirmar es avisar también: un testigo más.
 - **Sin cuentas.** La API recibe un identificador de instalación al azar que
   convierte en otro distinto cada día. Las consultas van redondeadas a 1 km.

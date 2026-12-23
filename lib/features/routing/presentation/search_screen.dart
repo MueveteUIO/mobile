@@ -161,6 +161,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
       helpText: 'Salir a las…',
+      confirmText: 'Aceptar',
     );
     if (t == null || !mounted) return;
     var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);

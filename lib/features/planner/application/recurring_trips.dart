@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../profile/application/settings_controller.dart';
+import '../../routing/application/learning.dart';
 import '../../routing/application/places.dart';
+import '../../routing/domain/rider_choice.dart';
 import '../../routing/domain/routing.dart';
 
 export '../../../core/clock.dart';
@@ -32,7 +34,7 @@ class RecurringTrip {
     required this.to,
     required this.days,
     required this.arriveBy,
-    this.criterion = RouteCriterion.fastest,
+    this.criterion,
     this.notify = false,
   });
 
@@ -43,7 +45,9 @@ class RecurringTrip {
   /// ISO weekdays (DateTime.monday = 1 … DateTime.sunday = 7).
   final Set<int> days;
   final TimeOfDay arriveBy;
-  final RouteCriterion criterion;
+
+  /// Null takes what suits this rider best, as the results do (`RiderChoice`).
+  final RouteCriterion? criterion;
   final bool notify;
 
   RecurringTrip copyWith({
@@ -51,7 +55,6 @@ class RecurringTrip {
     Place? to,
     Set<int>? days,
     TimeOfDay? arriveBy,
-    RouteCriterion? criterion,
     bool? notify,
   }) => RecurringTrip(
     id: id,
@@ -59,7 +62,7 @@ class RecurringTrip {
     to: to ?? this.to,
     days: days ?? this.days,
     arriveBy: arriveBy ?? this.arriveBy,
-    criterion: criterion ?? this.criterion,
+    criterion: criterion,
     notify: notify ?? this.notify,
   );
 
@@ -69,7 +72,7 @@ class RecurringTrip {
     'to': to.toJson(),
     'days': (days.toList()..sort()),
     'arriveBy': arriveBy.hour * 60 + arriveBy.minute,
-    'criterion': criterion.name,
+    'prefer': ?criterion?.name,
     'notify': notify,
   };
 
@@ -92,10 +95,11 @@ class RecurringTrip {
             if (d is int && d >= 1 && d <= 7) d,
       },
       arriveBy: TimeOfDay(hour: (minutes ~/ 60) % 24, minute: minutes % 60),
-      criterion: RouteCriterion.values.firstWhere(
-        (c) => c.name == raw['criterion'],
-        orElse: () => RouteCriterion.fastest,
-      ),
+      criterion:
+          RouteCriterion.values.asNameMap()[raw['prefer'] ??
+              // Until December 2026 every trip was saved as the fastest one,
+              // whether or not anybody asked for it.
+              (raw['criterion'] == 'fastest' ? null : raw['criterion'])],
       notify: raw['notify'] == true,
     );
   }
@@ -231,33 +235,50 @@ Duration departureMargin(TimeOfDay arrival) {
 
 /// leave = arrival − duration of the best route for the trip criterion −
 /// margin. Planned twice so headways match the actual departure hour.
+Future<DepartureSuggestion?> suggestDeparture(
+  RoutePlanner planner,
+  RecurringTrip trip,
+  DateTime arrive, {
+  required RiderChoice choice,
+  required bool reducedFare,
+}) async {
+  final margin = departureMargin(trip.arriveBy);
+  var depart = arrive.subtract(const Duration(minutes: 60));
+  DepartureSuggestion? result;
+  for (var i = 0; i < 2; i++) {
+    final options = await planner.plan(
+      origin: trip.from.position,
+      destination: trip.to.position,
+      departAt: depart,
+      criterion: trip.criterion ?? RouteCriterion.fastest,
+      reducedFare: reducedFare,
+    );
+    if (options.isEmpty) return result;
+    final best = trip.criterion == null
+        ? choice.rank(options).first
+        : options.first;
+    depart = arrive.subtract(best.duration).subtract(margin);
+    result = DepartureSuggestion(
+      arriveAt: arrive,
+      leaveAt: depart,
+      itinerary: best,
+      margin: margin,
+    );
+  }
+  return result;
+}
+
+/// Departure for the next time the trip is made.
 final departureSuggestionProvider = FutureProvider.autoDispose
     .family<DepartureSuggestion?, RecurringTrip>((ref, trip) async {
-      final now = ref.watch(clockProvider)();
-      final arrive = trip.nextArrival(now);
+      final arrive = trip.nextArrival(ref.watch(clockProvider)());
       if (arrive == null) return null;
       final reduced = ref.watch(settingsProvider.select((s) => s.reducedFare));
-      final planner = await ref.watch(routePlannerProvider.future);
-      final margin = departureMargin(trip.arriveBy);
-      var depart = arrive.subtract(const Duration(minutes: 60));
-      DepartureSuggestion? result;
-      for (var i = 0; i < 2; i++) {
-        final options = await planner.plan(
-          origin: trip.from.position,
-          destination: trip.to.position,
-          departAt: depart,
-          criterion: trip.criterion,
-          reducedFare: reduced,
-        );
-        if (options.isEmpty) return result;
-        final best = options.first;
-        depart = arrive.subtract(best.duration).subtract(margin);
-        result = DepartureSuggestion(
-          arriveAt: arrive,
-          leaveAt: depart,
-          itinerary: best,
-          margin: margin,
-        );
-      }
-      return result;
+      return suggestDeparture(
+        await ref.watch(routePlannerProvider.future),
+        trip,
+        arrive,
+        choice: ref.watch(learningProvider).choice,
+        reducedFare: reduced,
+      );
     });

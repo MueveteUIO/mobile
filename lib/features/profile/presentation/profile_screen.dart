@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../planner/application/departure_notices.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../routing/application/learning.dart';
@@ -41,6 +42,8 @@ class ProfileScreen extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    // The trips go, and so do the notices already in the phone's hands.
+    await ref.read(departureNoticesProvider).schedule(const [], exact: false);
     await ref.read(settingsProvider.notifier).clearLocalData();
     ref
       ..invalidate(learningProvider)

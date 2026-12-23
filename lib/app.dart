@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/notifications.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/adaptive.dart';
 import 'features/lines/presentation/line_detail_screen.dart';
@@ -10,6 +13,7 @@ import 'features/lines/presentation/lines_screen.dart';
 import 'features/map/presentation/home_map_screen.dart';
 import 'features/map/presentation/pick_on_map_screen.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
+import 'features/planner/application/departure_notices.dart';
 import 'features/planner/application/saved_places.dart';
 import 'features/planner/presentation/place_editor_screen.dart';
 import 'features/planner/presentation/planner_screen.dart';
@@ -211,11 +215,49 @@ class AppShell extends ConsumerWidget {
 }
 
 /// Root widget.
-class MuevemeApp extends ConsumerWidget {
+class MuevemeApp extends ConsumerStatefulWidget {
   const MuevemeApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MuevemeApp> createState() => _MuevemeAppState();
+}
+
+class _MuevemeAppState extends ConsumerState<MuevemeApp> {
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<String>? _taps;
+
+  @override
+  void initState() {
+    super.initState();
+    // Permissions change in the phone's settings, and days go by.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(noticeAccessProvider),
+    );
+    ref.listenManual(noticesSyncProvider, (_, _) {});
+    final notifications = ref.read(appNotificationsProvider);
+    _taps = notifications.taps.listen(_open);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final link = await notifications.launchPayload();
+      if (link != null && mounted) _open(link);
+    });
+  }
+
+  /// A notice leads to its routes and nowhere else.
+  void _open(String link) {
+    if (link.startsWith('/routes?')) {
+      unawaited(ref.read(routerProvider).push(link));
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_taps?.cancel());
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
     final reduceMotion = ref.watch(
