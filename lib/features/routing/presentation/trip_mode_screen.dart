@@ -861,12 +861,12 @@ class _InstructionCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                    Text(
+                    NumText(
                       instruction.title,
                       style: tt.titleLarge!.copyWith(color: fg),
                     ),
                     if (instruction.boardAt case final stop?)
-                      Text(
+                      NumText(
                         'En $stop',
                         style: tt.titleMedium!.copyWith(color: fg),
                       ),
@@ -879,7 +879,7 @@ class _InstructionCard extends StatelessWidget {
                         ),
                       ),
                     if (instruction.nextStop != null && !getOff)
-                      Text(
+                      NumText(
                         'Próxima parada: ${instruction.nextStop}',
                         style: tt.bodyMedium!.copyWith(color: fg),
                       ),

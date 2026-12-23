@@ -54,8 +54,8 @@ class PlannerScreen extends ConsumerWidget {
             for (final p in places)
               ListTile(
                 leading: CircleAvatar(child: Icon(p.kind.icon)),
-                title: Text(p.label),
-                subtitle: Text(
+                title: NumText(p.label),
+                subtitle: NumText(
                   p.place.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -151,7 +151,7 @@ class _TripCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              NumText(
                 '${trip.from.name} → ${trip.to.name}',
                 style: tt.titleMedium,
               ),

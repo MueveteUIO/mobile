@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
+import '../../../core/widgets/num_text.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../routing/domain/contours.dart';
 import 'map_style.dart';
@@ -378,7 +379,7 @@ Future<Uint8List> tagPng(
 }) async {
   final tp = TextPainter(
     textDirection: TextDirection.ltr,
-    text: TextSpan(text: text, style: style),
+    text: Numerals.span(text, style),
   )..layout();
   final size = Size(tp.width + 12, tp.height + 4);
   final rec = ui.PictureRecorder();

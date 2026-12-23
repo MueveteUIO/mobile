@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/app.dart';
 import 'package:muevete_uio/core/notifications.dart';
+import 'package:muevete_uio/core/theme/app_tokens.dart';
 import 'package:muevete_uio/data/api/muevete_api.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/map/application/compass.dart';
@@ -287,6 +289,29 @@ Future<void> settle(WidgetTester tester, [int frames = 30]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+  expectPlainZeros(tester);
+}
+
+/// No digit on screen wears the body face, whose zero reads as "Ø"
+/// (DESIGN.md, The Numerals Rule). The way out is [NumText].
+void expectPlainZeros(WidgetTester tester) {
+  final slashed = <String>{};
+  for (final p in tester.allRenderObjects.whereType<RenderParagraph>()) {
+    void walk(InlineSpan span, TextStyle inherited) {
+      final style = inherited.merge(span.style);
+      if (span is! TextSpan) return;
+      if ((span.text ?? '').contains('0') &&
+          style.fontFamily == AppTypography.bodyFamily) {
+        slashed.add(p.text.toPlainText());
+      }
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        walk(child, style);
+      }
+    }
+
+    walk(p.text, const TextStyle());
+  }
+  expect(slashed, isEmpty, reason: 'Usa NumText para estos textos');
 }
 
 /// Unmounts the app and flushes pending timers (debounces, undo window).

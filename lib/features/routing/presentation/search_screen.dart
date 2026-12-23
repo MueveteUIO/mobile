@@ -440,7 +440,7 @@ class _Suggestions extends ConsumerWidget {
         if (results.isEmpty && lines.isEmpty)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.gutter),
-            child: Text(
+            child: NumText(
               'No encontramos «$q». Prueba con una esquina, como «Amazonas y '
               'Colón».',
               style: Theme.of(context).textTheme.bodyLarge,
@@ -491,10 +491,14 @@ class _PlaceTile extends StatelessWidget {
       leading: place.kind == PlaceKind.stop && place.modes.isNotEmpty
           ? ModeIconCircle(style: place.modes.first.style(context), size: 24)
           : Icon(icon ?? place.icon),
-      title: Text(place.name),
+      title: NumText(place.name),
       subtitle: (place.subtitle == null || place.subtitle!.isEmpty)
           ? null
-          : Text(place.subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis),
+          : NumText(
+              place.subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
       trailing: from == null
           ? null
           : NumText(

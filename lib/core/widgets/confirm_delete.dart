@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform/native_toast.dart';
+import 'num_text.dart';
 
 /// Asks before deleting; on yes runs [onDelete] and confirms with a system
 /// Toast. Returns whether it was deleted.
@@ -16,8 +17,8 @@ Future<bool> confirmDelete(
     context: context,
     builder: (context) => AlertDialog(
       icon: Icon(Icons.delete_outline, color: cs.error),
-      title: Text(title),
-      content: Text(message),
+      title: NumText(title),
+      content: NumText(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),

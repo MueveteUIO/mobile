@@ -441,7 +441,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                       ModeBadge.line(l),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(l.name, overflow: TextOverflow.ellipsis),
+                        child: NumText(l.name, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),

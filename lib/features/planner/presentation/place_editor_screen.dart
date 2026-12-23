@@ -60,7 +60,7 @@ class PlaceField extends StatelessWidget {
           isEmpty: v == null,
           child: v == null
               ? null
-              : Text(v.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              : NumText(v.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         ),
       ),
     );

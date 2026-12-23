@@ -199,7 +199,7 @@ Future<void> showTrafficInfo(BuildContext context) {
                 ),
               ),
             const SizedBox(height: AppSpacing.sm),
-            Text(
+            NumText(
               'Vías: OpenStreetMap, actualizado al 17-nov-2026. '
               'Ayuda a mejorarlo: usa "Reportar" cuando veas un trancón.',
               style: tt.bodySmall,
@@ -252,7 +252,7 @@ class TrafficNowCard extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
-            title: Text(w.name),
+            title: NumText(w.name),
             subtitle: Text(
               '${w.level.label}${liveTrafficAvailable ? '' : ' (estimado)'}',
               style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),

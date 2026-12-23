@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/num_text.dart';
 import '../../../../data/providers.dart';
 import '../../../map/presentation/widgets/location_prompt.dart';
 import '../../../map/traffic/road_network.dart' show roadNetworkProvider;
@@ -117,17 +118,17 @@ class _PlacePickerState extends ConsumerState<_PlacePicker> {
           if (shown.isEmpty)
             Padding(
               padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: Text(
+              child: NumText(
                 'No encontramos «$q». Prueba con otra palabra o elige en el mapa.',
               ),
             ),
           for (final p in shown)
             ListTile(
               leading: Icon(p.icon),
-              title: Text(p.name),
+              title: NumText(p.name),
               subtitle: p.subtitle == null || p.subtitle!.isEmpty
                   ? null
-                  : Text(p.subtitle!),
+                  : NumText(p.subtitle!),
               onTap: () => Navigator.of(context).pop(p),
             ),
         ],

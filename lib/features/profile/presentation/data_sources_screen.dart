@@ -142,7 +142,7 @@ class DataSourcesScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.storefront_outlined),
               title: const Text('Overture Maps Foundation – Places'),
-              subtitle: const Text(
+              subtitle: const NumText(
                 'Negocios y sitios de Quito (versión 2026-12-16). Licencia '
                 'CDLA Permissive 2.0 / Apache 2.0; incluye datos de Meta, '
                 'Microsoft y Foursquare',
@@ -152,7 +152,7 @@ class DataSourcesScreen extends ConsumerWidget {
             ),
             const ListTile(
               leading: Icon(Icons.fact_check_outlined),
-              title: Text('Aperturas 2026 verificadas a mano'),
+              title: NumText('Aperturas 2026 verificadas a mano'),
               subtitle: Text(
                 'Prensa y fuentes municipales de Quito; solo nombre, dirección '
                 'y fecha, con enlace a la fuente en el dataset',

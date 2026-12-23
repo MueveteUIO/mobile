@@ -2,6 +2,7 @@
 // See DESIGN.md for rationale, contrast table and component specs.
 import 'package:flutter/material.dart';
 
+import '../widgets/num_text.dart';
 import 'app_tokens.dart';
 
 abstract final class AppTheme {
@@ -302,6 +303,7 @@ abstract final class AppTheme {
         labelStyle: text.bodyLarge!.copyWith(color: cs.onSurfaceVariant),
         floatingLabelStyle: text.bodyMedium!.copyWith(color: cs.primary),
         helperStyle: text.bodySmall,
+        counterStyle: Numerals.style(text.bodySmall!),
         errorStyle: text.bodySmall!.copyWith(color: cs.error),
         prefixIconColor: cs.onSurfaceVariant,
         suffixIconColor: cs.onSurfaceVariant,
