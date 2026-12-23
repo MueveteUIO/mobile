@@ -31,6 +31,15 @@ bool? jsonBool(Object? v) => switch (v) {
   _ => null,
 };
 
+/// Reads `YYYY-MM-DD` as a local calendar day (fares change at midnight in
+/// Quito, not at a UTC instant).
+DateTime? jsonDay(Object? v) {
+  final parsed = DateTime.tryParse(jsonString(v) ?? '');
+  return parsed == null
+      ? null
+      : DateTime(parsed.year, parsed.month, parsed.day);
+}
+
 /// Reads a JSON object.
 Map<String, Object?>? jsonMap(Object? v) =>
     v is Map ? v.map((k, val) => MapEntry(k.toString(), val)) : null;

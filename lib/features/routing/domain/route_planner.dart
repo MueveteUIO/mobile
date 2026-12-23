@@ -117,6 +117,22 @@ class _Ride {
       key <= o.key + 1e-6 &&
       cost <= o.cost + 1e-9 &&
       (o.group < 0 || (group == o.group && paid >= o.paid - 1e-9));
+
+  /// [dominates] on a line that charges by the stretch: this ride has to be
+  /// as cheap wherever the rider gets off, not only as cheap so far.
+  bool dominatesAhead(
+    _Ride o,
+    List<int> zones,
+    double Function(int from, int to) price,
+  ) {
+    if (key > o.key + 1e-6) return false;
+    final mine = zones[boardPos], other = zones[o.boardPos];
+    for (var i = math.max(boardPos, o.boardPos) + 1; i < zones.length; i++) {
+      final z = zones[i];
+      if (cost + price(mine, z) > o.cost + price(other, z) + 1e-9) return false;
+    }
+    return true;
+  }
 }
 
 /// Inserts [l] into [bag] if not dominated by [bag] nor [best]; removes the
@@ -171,24 +187,65 @@ class RaptorRoutePlanner implements RoutePlanner {
   /// Routing parameters.
   final RoutingConfig config;
 
-  /// Lines of the same mode as [ridden] that also take the rider from
-  /// near [board] (within 400 m, the next corner's stop) to [alight].
+  /// How [pattern] charges by the stretch on the day of [at]; null when it
+  /// charges the fare of its mode.
+  ({List<int> zones, double Function(int from, int to) price})? _sectionsOf(
+    RoutePattern pattern,
+    DateTime at, {
+    required bool reducedFare,
+  }) {
+    final sections = pattern.line.sections, zones = pattern.zones;
+    if (sections == null || zones == null || !sections.appliesOn(at)) {
+      return null;
+    }
+    return (
+      zones: zones,
+      price: (a, b) => sections.price(a, b, reducedFare: reducedFare),
+    );
+  }
+
+  /// What the ride costs on its own, without integration.
+  double _fareOfRide(
+    RoutePattern pattern,
+    int board,
+    int alight,
+    DateTime at, {
+    required bool reducedFare,
+  }) {
+    final s = _sectionsOf(pattern, at, reducedFare: reducedFare);
+    return s != null
+        ? s.price(s.zones[board], s.zones[alight])
+        : (graph.network.fareFor(pattern.line.mode, at: at) ??
+                  farePolicy.defaultFare)
+              .price(reducedFare: reducedFare);
+  }
+
+  /// Lines of the same mode as [ridden] that also take the rider from near
+  /// the position [boardPos] (within 400 m, the next corner's stop) to the
+  /// one at [alightPos], for no more money.
   List<TransitLine> _alternatives(
     RoutePattern ridden,
-    int board,
-    int alight, {
+    int boardPos,
+    int alightPos,
+    DateTime at, {
+    required bool reducedFare,
     double within = 400,
     Set<String> avoid = const {},
   }) {
     final stops = graph.network.stops;
-    final from = stops[board].position;
+    final from = stops[ridden.stops[boardPos]].position;
+    final alight = ridden.stops[alightPos];
+    double fareOf(RoutePattern p, int board, int alight) =>
+        _fareOfRide(p, board, alight, at, reducedFare: reducedFare);
+    final budget = fareOf(ridden, boardPos, alightPos) + 1e-9;
     final seen = <String>{ridden.line.id, ...avoid};
     final out = <TransitLine>[];
     for (final (pi, pos) in graph.patternsAtStop[alight]) {
       final p = graph.patterns[pi];
       if (p.line.mode != ridden.line.mode || seen.contains(p.line.id)) continue;
       for (var i = 0; i < pos; i++) {
-        if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= within) {
+        if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= within &&
+            fareOf(p, i, pos) <= budget) {
           seen.add(p.line.id);
           out.add(p.line);
           break;
@@ -330,6 +387,7 @@ class RaptorRoutePlanner implements RoutePlanner {
         final pattern = graph.patterns[pi];
         final line = pattern.line;
         final fare = graph.network.fareFor(line.mode, at: depart);
+        final sections = _sectionsOf(pattern, depart, reducedFare: reducedFare);
         final pace = times.rideFactor(line, depart);
         final routeBag = <_Ride>[];
         for (var pos = start; pos < pattern.stops.length; pos++) {
@@ -339,11 +397,16 @@ class RaptorRoutePlanner implements RoutePlanner {
             for (final r in routeBag) {
               if (r.boardPos >= pos) continue;
               final arrival = (r.key + pattern.cumSeconds[pos] * pace).round();
+              // Where the bus charges by the stretch, only now is it known.
+              final stretch = sections?.price(
+                sections.zones[r.boardPos],
+                sections.zones[pos],
+              );
               final l = _Label(
                 kind: _Kind.ride,
                 stop: s,
                 time: arrival,
-                cost: r.cost,
+                cost: r.cost + (stretch ?? 0),
                 group: r.group,
                 paid: r.paid,
                 rides: k,
@@ -353,7 +416,7 @@ class RaptorRoutePlanner implements RoutePlanner {
                 boardPos: r.boardPos,
                 alightPos: pos,
                 wait: r.wait,
-                legCost: r.legCost,
+                legCost: stretch ?? r.legCost,
               );
               if (add(l)) improved.add(s);
             }
@@ -367,13 +430,15 @@ class RaptorRoutePlanner implements RoutePlanner {
             final at = depart.add(Duration(seconds: l.time));
             if (!line.isOperating(at)) continue;
             final wait = times.waitSeconds(line, at).round();
-            final f = farePolicy.board(
-              mode: line.mode,
-              fare: fare,
-              reducedFare: reducedFare,
-              currentGroup: l.group,
-              paidInGroup: l.paid,
-            );
+            final f = sections != null
+                ? (cost: 0.0, group: -1, paidInGroup: 0.0)
+                : farePolicy.board(
+                    mode: line.mode,
+                    fare: fare,
+                    reducedFare: reducedFare,
+                    currentGroup: l.group,
+                    paidInGroup: l.paid,
+                  );
             final ride = _Ride(
               l,
               pos,
@@ -384,16 +449,12 @@ class RaptorRoutePlanner implements RoutePlanner {
               f.paidInGroup,
               f.cost,
             );
-            var dominated = false;
-            for (final r in routeBag) {
-              if (r.dominates(ride)) {
-                dominated = true;
-                break;
-              }
-            }
-            if (dominated) continue;
+            bool beats(_Ride a, _Ride b) => sections == null
+                ? a.dominates(b)
+                : a.dominatesAhead(b, sections.zones, sections.price);
+            if (routeBag.any((r) => beats(r, ride))) continue;
             routeBag
-              ..removeWhere(ride.dominates)
+              ..removeWhere((r) => beats(ride, r))
               ..add(ride);
           }
         }
@@ -447,7 +508,15 @@ class RaptorRoutePlanner implements RoutePlanner {
 
     final itineraries = <Itinerary>[
       for (final j in journeys)
-        _build(j, origin, destination, egress.stops[j.stop]!, depart, avoid),
+        _build(
+          j,
+          origin,
+          destination,
+          egress.stops[j.stop]!,
+          depart,
+          avoid,
+          reducedFare: reducedFare,
+        ),
       if (direct <= config.walkOnlyMaxMeters)
         ?_walkOnly(origin, destination, depart),
     ];
@@ -569,8 +638,9 @@ class RaptorRoutePlanner implements RoutePlanner {
     LatLng destination,
     Walk egress,
     DateTime depart,
-    Set<String> avoid,
-  ) {
+    Set<String> avoid, {
+    required bool reducedFare,
+  }) {
     final chain = <_Label>[];
     for (_Label? l = last; l != null; l = l.parent) {
       chain.add(l);
@@ -619,8 +689,10 @@ class RaptorRoutePlanner implements RoutePlanner {
               p.line,
               ..._alternatives(
                 p,
-                p.stops[l.boardPos],
-                p.stops[l.alightPos],
+                l.boardPos,
+                l.alightPos,
+                depart,
+                reducedFare: reducedFare,
                 within: 60, // the same stop: the rider sees them all come
                 avoid: avoid,
               ),
@@ -650,8 +722,10 @@ class RaptorRoutePlanner implements RoutePlanner {
                   stops[p.stops.last].name,
               alternatives: _alternatives(
                 p,
-                p.stops[l.boardPos],
-                p.stops[l.alightPos],
+                l.boardPos,
+                l.alightPos,
+                depart,
+                reducedFare: reducedFare,
                 avoid: avoid,
               ),
             ),

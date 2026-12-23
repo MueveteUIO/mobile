@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -438,21 +439,29 @@ class _ScheduleTab extends StatelessWidget {
   }
 }
 
-class _FaresTab extends StatelessWidget {
+class _FaresTab extends ConsumerWidget {
   const _FaresTab({required this.line, required this.network});
 
   final TransitLine line;
   final TransitNetwork network;
 
   @override
-  Widget build(BuildContext context) {
-    final fare = network.fareFor(line.mode);
-    final next = network.nextFareFor(line.mode);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider)();
+    final sections = line.sections;
+    final bySection = sections?.appliesOn(now) ?? false;
+    final fare = network.fareFor(line.mode, at: now);
+    // A line with its own prices ahead does not follow the ones of its mode.
+    final next = sections == null
+        ? network.nextFareFor(line.mode, at: now)
+        : null;
     final tt = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       children: [
-        if (fare == null)
+        if (bySection)
+          _SectionPrices(sections!)
+        else if (fare == null)
           const EmptyState(message: 'No tenemos la tarifa de esta línea.')
         else ...[
           ListTile(
@@ -483,9 +492,112 @@ class _FaresTab extends StatelessWidget {
                 '${fare.integratesWith.map((m) => m.label).join(', ')}',
               ),
             ),
+          if (sections?.validFrom case final from?) ...[
+            SectionHeader('Desde el ${Fmt.dayMonth(from)}'),
+            _SectionPrices(sections!),
+          ],
         ],
         _SourceFooter(line: line),
       ],
+    );
+  }
+}
+
+/// What a line that charges by the stretch costs from where the rider gets on.
+class _SectionPrices extends StatefulWidget {
+  const _SectionPrices(this.sections);
+
+  final SectionFares sections;
+
+  @override
+  State<_SectionPrices> createState() => _SectionPricesState();
+}
+
+class _SectionPricesState extends State<_SectionPrices> {
+  int _from = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.sections;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.gutter,
+        vertical: AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!s.isFlat) ...[
+            DropdownButtonFormField<int>(
+              initialValue: _from,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Subes en'),
+              items: [
+                for (final (i, p) in s.points.indexed)
+                  DropdownMenuItem(value: i, child: Text(p)),
+              ],
+              onChanged: (i) => setState(() => _from = i ?? 0),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          ExcludeSemantics(
+            child: _PriceRow(
+              name: s.isFlat ? '' : 'Bajas en',
+              full: 'General',
+              reduced: 'Reducida',
+              style: tt.labelLarge!,
+            ),
+          ),
+          for (final (i, p) in s.points.indexed)
+            if (s.isFlat || i != _from)
+              Semantics(
+                container: true,
+                label:
+                    '$p: ${Fmt.moneySpoken(s.price(_from, i))}, '
+                    'reducida '
+                    '${Fmt.moneySpoken(s.price(_from, i, reducedFare: true))}',
+                excludeSemantics: true,
+                child: _PriceRow(
+                  name: p,
+                  full: Fmt.money(s.price(_from, i)),
+                  reduced: Fmt.money(s.price(_from, i, reducedFare: true)),
+                  style: tt.bodyLarge!,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PriceRow extends StatelessWidget {
+  const _PriceRow({
+    required this.name,
+    required this.full,
+    required this.reduced,
+    required this.style,
+  });
+
+  final String name, full, reduced;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.textScalerOf(context).scale(76);
+    Widget price(String text) => SizedBox(
+      width: width,
+      child: NumText(text, style: style, textAlign: TextAlign.end),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(child: Text(name, style: style)),
+          price(full),
+          price(reduced),
+        ],
+      ),
     );
   }
 }

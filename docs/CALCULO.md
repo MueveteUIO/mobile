@@ -16,6 +16,11 @@ sola búsqueda, y ordenar no vuelve a calcular.
 El precio usa la tarifa vigente **el día del viaje**: una búsqueda para el 2 de
 enero de 2027 ya cobra 0,40.
 
+Los buses a las parroquias rurales cobran **por tramo** desde ese día, así que lo que cuesta un
+viaje depende de dónde te bajas y no se sabe al subir. Si dos opciones van en el mismo bus, la que
+subió antes solo descarta a la otra cuando no sale más cara en ninguna de las paradas que quedan.
+Por eso aparece la opción de caminar hasta la parada donde empieza el tramo barato.
+
 ## Caminar
 
 `walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.

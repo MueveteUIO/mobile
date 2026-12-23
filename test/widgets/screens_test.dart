@@ -375,6 +375,48 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('a rural line says what each stretch costs', (tester) async {
+      final json = jsonDecode(miniNetworkJson()) as Map<String, dynamic>;
+      final line = (json['lines'] as List).first as Map<String, dynamic>;
+      final count = (line['stopIds'] as List).length;
+      line['sections'] = {
+        'validFrom': '2027-01-01',
+        'points': ['La Marín', 'Conocoto'],
+        'stops': [for (var i = 0; i < count; i++) i == 0 ? 0 : 1],
+        'full': [
+          [0.4, 0.65],
+          [0.65, 0.4],
+        ],
+        'reduced': [
+          [0.2, 0.32],
+          [0.32, 0.2],
+        ],
+      };
+      for (final (day, announced) in [
+        (DateTime(2026, 12, 31), findsOneWidget),
+        (DateTime(2027), findsNothing),
+      ]) {
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => day,
+          size: const Size(360, 1600),
+        );
+        await goTo(tester, c, '/lines/${line['id']}');
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        // Until then, what is paid today comes first.
+        expect(find.text('Tarifa general'), announced);
+        expect(find.text('Desde el 1 de enero'), announced);
+        expect(find.text('Subes en'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Conocoto: 65 centavos, reducida 32 centavos'),
+          findsOneWidget,
+        );
+        await tearDownApp(tester);
+      }
+    });
+
     testWidgets('unknown line shows an error', (tester) async {
       final c = await pumpApp(tester);
       await goTo(tester, c, '/lines/nope');

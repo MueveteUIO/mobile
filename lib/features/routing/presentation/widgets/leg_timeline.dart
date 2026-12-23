@@ -45,6 +45,8 @@ class LegTimeline extends StatelessWidget {
     final it = itinerary;
     final cs = Theme.of(context).colorScheme;
     final walk = TransitModeStyle.resolve(context, 'walk');
+    // With one bus the total already says it.
+    final rides = it.legs.where((l) => l.type == LegType.ride).length;
     final rows = <Widget>[
       if (currentLeg == null)
         _Row(
@@ -112,6 +114,14 @@ class LegTimeline extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium!
                   .copyWith(color: cs.onSurfaceVariant),
             ),
+            if (rides > 1)
+              NumText(
+                leg.cost > 0
+                    ? 'Pagas ${Fmt.money(leg.cost)}'
+                    : 'No vuelves a pagar',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
             if (leg.alternatives.isNotEmpty) ...[
               const SizedBox(height: 6),
               Semantics(

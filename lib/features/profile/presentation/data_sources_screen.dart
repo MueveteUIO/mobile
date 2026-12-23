@@ -143,7 +143,7 @@ class DataSourcesScreen extends ConsumerWidget {
               leading: const Icon(Icons.storefront_outlined),
               title: const Text('Overture Maps Foundation – Places'),
               subtitle: const Text(
-                'Negocios y sitios de Quito (versión 2026-11-18). Licencia '
+                'Negocios y sitios de Quito (versión 2026-12-16). Licencia '
                 'CDLA Permissive 2.0 / Apache 2.0; incluye datos de Meta, '
                 'Microsoft y Foursquare',
               ),
