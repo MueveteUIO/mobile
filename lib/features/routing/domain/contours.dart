@@ -109,7 +109,7 @@ List<Area> areasUnder(
   }
 
   List<LatLng> drawn(List<(double, double)> ring) {
-    final line = _simplified([...ring, ring.first], 0.12);
+    final line = _simplified([...ring, ring.first], 0.5);
     return [for (final (r, c) in line) place(r, c)];
   }
 

@@ -1,24 +1,44 @@
-import 'dart:math' show Point;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../routing/domain/contours.dart';
 import 'map_style.dart';
 import 'vector_map.dart';
 
 /// The first [shown] of [bands], the widest first: each one is drawn over the
-/// ones around it, so the nearer the deeper. [labels] name them.
-List<Map<String, Object>> reachFeatures(
-  List<List<Area>> bands,
-  List<String> labels, {
-  int? shown,
-}) => [
-  for (var i = (shown ?? bands.length) - 1; i >= 0; i--)
-    if (bands[i].isNotEmpty) Geo.areas(bands[i], {'label': labels[i]}),
-];
+/// ones around it, so the nearer the deeper.
+List<Map<String, Object>> reachFeatures(List<List<Area>> bands, {int? shown}) =>
+    [
+      for (var i = (shown ?? bands.length) - 1; i >= 0; i--)
+        if (bands[i].isNotEmpty) Geo.areas(bands[i], {'step': i}),
+    ];
+
+/// Where each of [bands] is named: on its edge, as far as it can be from
+/// [from] and from the names of the others. Null when it has no area.
+List<LatLng?> reachNames(LatLng from, List<List<Area>> bands) {
+  final at = List<LatLng?>.filled(bands.length, null);
+  for (var i = bands.length - 1; i >= 0; i--) {
+    if (bands[i].isEmpty) continue;
+    final edge = bands[i]
+        .reduce((a, b) => a.edge.length >= b.edge.length ? a : b)
+        .edge;
+    final taken = [from, ...at.nonNulls];
+    double room(LatLng p) =>
+        taken.map((t) => GeoUtils.haversine(p, t)).reduce(math.min);
+    var best = edge.first, most = room(best);
+    for (final p in edge.skip(1)) {
+      final r = room(p);
+      if (r > most) (best, most) = (p, r);
+    }
+    at[i] = best;
+  }
+  return at;
+}
 
 /// What is reached from a place, step by step, on the vector map.
 class ReachVectorMap extends StatefulWidget {
@@ -85,9 +105,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
     final map = _map;
     if (map == null || !mounted) return;
     final cs = Theme.of(context).colorScheme;
-    final palette = cs.brightness == Brightness.dark
-        ? MapPalette.night
-        : MapPalette.day;
+    final name = Theme.of(context).textTheme.labelMedium!;
     final ink = cssHex(cs.primary.toARGB32());
     _ready = false;
     _sent = null;
@@ -110,28 +128,39 @@ class _ReachVectorMapState extends State<ReachVectorMap>
           ['linear'],
           ['zoom'],
           10,
-          1,
+          0.8,
           14,
           2,
+        ],
+        lineOpacity: const [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          0.6,
+          14,
+          1,
         ],
         lineJoin: 'round',
       ),
       belowLayerId: firstLabelLayer,
       enableInteraction: false,
     );
+    for (final (i, label) in widget.labels.indexed) {
+      await map.addImage(
+        'reach-$i',
+        await tagPng(label, style: name, fill: cs.surfaceContainerLowest),
+        false,
+        imageScale,
+      );
+    }
+    await map.addGeoJsonSource('reach-names', Geo.collection(const []));
     await map.addSymbolLayer(
-      'reach',
-      'reach-labels',
-      ml.SymbolLayerProperties(
-        symbolPlacement: 'line',
-        symbolSpacing: 280,
-        textField: const ['get', 'label'],
-        textFont: VectorStyle.fontBold,
-        textSize: 13,
-        textColor: cssHex(palette.label.toARGB32()),
-        textHaloColor: cssHex(palette.halo.toARGB32()),
-        textHaloWidth: 2,
-        textMaxAngle: 40,
+      'reach-names',
+      'reach-names',
+      const ml.SymbolLayerProperties(
+        iconImage: ['get', 'icon'],
+        iconAllowOverlap: true,
       ),
       enableInteraction: false,
     );
@@ -221,7 +250,15 @@ class _ReachVectorMapState extends State<ReachVectorMap>
         _sent = next;
         await map.setGeoJsonSource(
           'reach',
-          Geo.collection(reachFeatures(bands, widget.labels, shown: next.$2)),
+          Geo.collection(reachFeatures(bands, shown: next.$2)),
+        );
+        final names = reachNames(widget.from, bands);
+        await map.setGeoJsonSource(
+          'reach-names',
+          Geo.collection([
+            for (final (i, at) in names.take(next.$2).indexed)
+              if (at != null) Geo.point(at, {'icon': 'reach-$i'}),
+          ]),
         );
       }
     } catch (e) {
@@ -276,7 +313,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
       tiltGesturesEnabled: false,
       attributionButtonPosition: ml.AttributionButtonPosition.topRight,
       attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
-      attributionButtonMargins: Point(12, widget.padding.top + 8),
+      attributionButtonMargins: math.Point(12, widget.padding.top + 8),
       minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
     );
   }

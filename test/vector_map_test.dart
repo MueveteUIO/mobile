@@ -88,21 +88,21 @@ void main() {
     ];
 
     test('the widest goes first, so that the nearest is on top', () {
-      final f = reachFeatures([areas, areas, areas], ['a', 'b', 'c']);
-      expect(
-        [for (final x in f) (x['properties']! as Map)['label']],
-        ['c', 'b', 'a'],
-      );
+      final f = reachFeatures([areas, areas, areas]);
+      expect([for (final x in f) (x['properties']! as Map)['step']], [2, 1, 0]);
     });
 
     test('grows from the nearest, and skips what is not reached', () {
-      final f = reachFeatures(
-        [const [], areas, areas],
-        ['a', 'b', 'c'],
-        shown: 2,
-      );
-      expect((f.single['properties']! as Map)['label'], 'b');
-      expect(reachFeatures([areas], ['a'], shown: 0), isEmpty);
+      final f = reachFeatures([const [], areas, areas], shown: 2);
+      expect((f.single['properties']! as Map)['step'], 1);
+      expect(reachFeatures([areas], shown: 0), isEmpty);
+    });
+
+    test('names go on the edge, apart from each other', () {
+      final names = reachNames(edge.first, [const [], areas, areas]);
+      expect(names.first, isNull);
+      expect(names[1], isNot(names[2]));
+      expect(edge, containsAll([names[1]!, names[2]!]));
     });
 
     test('an area is its edge and then its holes, longitude first', () {

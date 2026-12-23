@@ -369,3 +369,31 @@ ml.LatLngBounds? boundsOf(List<LatLng> pts) {
     northeast: ml.LatLng(n, e),
   );
 }
+
+/// A few words on a small tag, as the image of a symbol.
+Future<Uint8List> tagPng(
+  String text, {
+  required TextStyle style,
+  required Color fill,
+}) async {
+  final tp = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(text: text, style: style),
+  )..layout();
+  final size = Size(tp.width + 12, tp.height + 4);
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(imageScale);
+  c.drawRRect(
+    RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)),
+    Paint()..color = fill,
+  );
+  tp.paint(c, const Offset(6, 2));
+  tp.dispose();
+  final image = await rec.endRecording().toImage(
+    (size.width * imageScale).ceil(),
+    (size.height * imageScale).ceil(),
+  );
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
+}

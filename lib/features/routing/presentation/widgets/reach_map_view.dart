@@ -1,11 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../../../core/geo/geo.dart';
 import '../../../map/presentation/widgets/map_layers.dart';
 import '../../../map/vector/reach_vector_map.dart';
 import '../../../map/vector/vector_map.dart';
@@ -118,28 +115,6 @@ class _RasterReachState extends State<_RasterReach> {
     _map.move(f.center, f.zoom);
   }
 
-  /// Where each area is named: on its edge, as far as it can be from [from]
-  /// and from the names of the others.
-  static List<LatLng?> _named(LatLng from, List<List<Area>> bands) {
-    final at = List<LatLng?>.filled(bands.length, null);
-    for (var i = bands.length - 1; i >= 0; i--) {
-      if (bands[i].isEmpty) continue;
-      final edge = bands[i]
-          .reduce((a, b) => a.edge.length >= b.edge.length ? a : b)
-          .edge;
-      final taken = [from, ...at.nonNulls];
-      double room(LatLng p) =>
-          taken.map((t) => GeoUtils.haversine(p, t)).reduce(math.min);
-      var best = edge.first, most = room(best);
-      for (final p in edge.skip(1)) {
-        final r = room(p);
-        if (r > most) (best, most) = (p, r);
-      }
-      at[i] = best;
-    }
-    return at;
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -172,7 +147,10 @@ class _RasterReachState extends State<_RasterReach> {
             ),
             MarkerLayer(
               markers: [
-                for (final (i, at) in _named(widget.from, widget.bands).indexed)
+                for (final (i, at) in reachNames(
+                  widget.from,
+                  widget.bands,
+                ).indexed)
                   if (at != null)
                     Marker(
                       point: at,
