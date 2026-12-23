@@ -187,20 +187,25 @@ class _TripState extends ConsumerState<_Trip> {
     ref
         .read(routeOptionsProvider(widget.query.base))
         .whenData((shown) => _learning.tripChosen(widget.itinerary, shown));
-    if (ref.read(locationControllerProvider).granted) {
-      _tracking = true;
-      // Permission first: Android never shows the notification of a service
-      // that started without it, and that one says the trip is still on.
-      _alerts.prepare().whenComplete(() {
-        if (mounted && !_done) _follow();
-      });
-      _record();
-      // Every fix, also those in the same place: time passes at the stop.
-      ref.listenManual(locationControllerProvider, (before, now) {
-        final p = now.position;
-        if (p != null && now.fixAt != before?.fixAt) _onGps(p);
-      });
-    }
+    if (ref.read(locationControllerProvider).granted) _track();
+    // Every fix, also those in the same place: time passes at the stop.
+    ref.listenManual(locationControllerProvider, (before, now) {
+      // Location turned on halfway: the trip follows from here.
+      if (now.granted && !_tracking && !_done) setState(_track);
+      final p = now.position;
+      if (_tracking && p != null && now.fixAt != before?.fixAt) _onGps(p);
+    });
+  }
+
+  void _track() {
+    _tracking = true;
+    _lastFix = ref.read(clockProvider)();
+    // Permission first: Android never shows the notification of a service
+    // that started without it, and that one says the trip is still on.
+    _alerts.prepare().whenComplete(() {
+      if (mounted && !_done) _follow();
+    });
+    _record();
   }
 
   /// The loader may rebuild with a re-planned itinerary (e.g. after the

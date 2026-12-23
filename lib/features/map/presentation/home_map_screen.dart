@@ -908,6 +908,11 @@ class _LocateButton extends ConsumerWidget {
         cs.onSurfaceVariant,
         'Mostrar mi ubicación',
       ),
+      LocationStatus.serviceDisabled => (
+        Icons.location_disabled,
+        cs.onSurfaceVariant,
+        'Usar mi ubicación (está apagada)',
+      ),
       _ => (
         Icons.location_disabled,
         cs.onSurfaceVariant,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -95,7 +96,7 @@ class GeolocatorLocationService implements LocationService {
 
   final SharedPreferences? _prefs;
 
-  static const _declinedKey = 'location.accuracyDeclinedAt';
+  static const _declinedKey = 'location.googleDeclinedAt';
   static const _askAgainAfter = Duration(days: 30);
 
   bool _declinedRecently() {
@@ -109,6 +110,14 @@ class GeolocatorLocationService implements LocationService {
     _legacy = true;
     _prefs?.setInt(_declinedKey, DateTime.now().millisecondsSinceEpoch);
   }
+
+  /// Whether [error] is the "No thanks" to that dialog. The plugin says the
+  /// same when the phone's location is off, and that is no answer to it.
+  Future<bool> _declined(Object error) async =>
+      _android &&
+      !_legacy &&
+      error is LocationServiceDisabledException &&
+      await Geolocator.isLocationServiceEnabled();
 
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -194,8 +203,8 @@ class GeolocatorLocationService implements LocationService {
     Position p;
     try {
       p = await fix();
-    } catch (_) {
-      if (!_android || _legacy) rethrow;
+    } catch (e) {
+      if (!await _declined(e)) rethrow;
       _useGpsChip();
       p = await fix();
     }
@@ -232,8 +241,8 @@ class GeolocatorLocationService implements LocationService {
           yield f;
         }
         return;
-      } catch (_) {
-        if (!_android) rethrow;
+      } catch (e) {
+        if (!await _declined(e)) rethrow;
         _useGpsChip();
       }
     }
@@ -338,17 +347,27 @@ class LocationController extends Notifier<LocationState> {
 
   @override
   LocationState build() {
-    // Silent check (does not prompt) so the button can show its state.
+    // Silent check (does not prompt) so the button can show its state, also
+    // when the rider comes back from the settings.
     Future.microtask(refreshStatus);
+    final life = AppLifecycleListener(onResume: refreshStatus);
+    ref.onDispose(life.dispose);
     ref.onDispose(_cancel);
     return const LocationState();
   }
 
   Future<LocationStatus> refreshStatus() async {
     final s = await _service.status();
-    if (!ref.mounted) return s;
-    state = state.copyWith(status: s);
+    if (ref.mounted) _setStatus(s);
     return s;
+  }
+
+  /// Location turned on is the rider's answer to whatever failed before.
+  void _setStatus(LocationStatus s) {
+    final back = s == LocationStatus.granted && !state.granted;
+    if (back) _stalled = false;
+    state = state.copyWith(status: s);
+    if (back && _holders.isNotEmpty) _begin();
   }
 
   /// A one-shot fix is on its way. Every location request can pop the
@@ -382,6 +401,8 @@ class LocationController extends Notifier<LocationState> {
       LatLng? p;
       try {
         p = await _service.current();
+      } on TimeoutException {
+        // Indoors: no fix yet, and the live stream goes on trying.
       } catch (_) {
         failed = true;
       }
@@ -499,6 +520,8 @@ class LocationController extends Notifier<LocationState> {
           onError: (Object _) {
             _stalled = true;
             _cancel();
+            // Turned off, or declined? Only the first ends by itself.
+            refreshStatus();
           },
         );
   }
@@ -550,7 +573,7 @@ class LocationController extends Notifier<LocationState> {
   Future<LocationStatus> requestAndLocate() async {
     final s = await _service.request();
     if (!ref.mounted) return s;
-    state = state.copyWith(status: s);
+    _setStatus(s);
     if (s == LocationStatus.granted) await locate();
     return s;
   }

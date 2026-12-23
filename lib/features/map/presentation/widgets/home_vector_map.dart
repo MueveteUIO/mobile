@@ -908,6 +908,9 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         compassEnabled: false,
         // The bottom belongs to the thumb; credits stay visible on top.
         attributionButtonPosition: ml.AttributionButtonPosition.topRight,
+        attributionButtonColor: layers.base == MapBaseType.satelite
+            ? Colors.white
+            : theme.colorScheme.onSurfaceVariant,
         attributionButtonMargins: Point(
           12,
           MediaQuery.paddingOf(context).top + 8,
