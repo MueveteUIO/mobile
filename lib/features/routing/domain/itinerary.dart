@@ -88,8 +88,8 @@ class Leg {
   /// whichever comes first.
   final List<TransitLine> alternatives;
 
-  /// Where the vehicle ends its run (ride legs): the direction to take.
-  final Stop? towards;
+  /// Where the vehicle says it goes (ride legs): the direction to take.
+  final String? towards;
 
   /// Metres climbed on foot (what goes down is not subtracted).
   final double climbMeters;

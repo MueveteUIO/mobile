@@ -191,6 +191,13 @@ class TransitNetwork {
     for (final id in line.stopIdsOf(back: back)) ?stopById[id],
   ];
 
+  /// The direction as a rider asks for it, there or [back]: what the sign
+  /// says or, without one, the last stop.
+  String headingOf(TransitLine line, {bool back = false}) =>
+      line.headingOf(back: back) ??
+      stopById[line.stopIdsOf(back: back).lastOrNull]?.name ??
+      line.name;
+
   /// Lines serving the stop with id [stopId], in either direction.
   List<TransitLine> linesAt(String stopId) => _linesByStop[stopId] ?? const [];
 

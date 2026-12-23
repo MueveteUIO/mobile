@@ -146,9 +146,18 @@ class _DetailState extends ConsumerState<_Detail> {
       if (r.lineId != null) (byLine[r.lineId!] ??= []).add(r);
     }
     final height = MediaQuery.sizeOf(context).height;
+    // Pulled all the way up, the sheet stops under the way back.
+    final bar =
+        MediaQuery.paddingOf(context).top +
+        kMinInteractiveDimension +
+        AppSpacing.sm * 2;
     return Scaffold(
       body: MapSheetLayout(
         initialSize: AppSizes.sheetHalf,
+        maxSize: (1 - bar / height).clamp(
+          AppSizes.sheetHalf,
+          AppSizes.sheetFull,
+        ),
         map: ref.watch(vectorMapsProvider)
             ? RouteVectorMap(
                 parts: [

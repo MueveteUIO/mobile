@@ -88,7 +88,7 @@ class LegTimeline extends StatelessWidget {
         );
       } else {
         final line = leg.line!;
-        final dir = leg.towards?.name;
+        final dir = leg.towards;
         final headway = line.headway.minutesAt(leg.startTime).round();
         final reports = reportsByLine[line.id] ?? const <UserReport>[];
         row = _Row(

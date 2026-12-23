@@ -318,12 +318,12 @@ void main() {
     test('boards, rides and heads the right way in each direction', () {
       final there = ride('a', 'c');
       expect(there.from.id, 'a');
-      expect(there.towards!.id, 'c');
+      expect(there.towards, net.stopById['c']!.name);
       expect(there.path.every((p) => p.latitude == -0.200), isTrue);
       final back = ride('c2', 'a2');
       expect(back.from.id, 'c2');
       expect(back.intermediate.single.id, 'b2');
-      expect(back.towards!.id, 'a2');
+      expect(back.towards, net.stopById['a2']!.name);
       expect(back.path.every((p) => (p.latitude + 0.197).abs() < 1e-6), isTrue);
     });
 

@@ -194,7 +194,11 @@ void main() {
       await settle(tester, 5);
       expect(find.textContaining('No encontramos'), findsOneWidget);
       // The name of a bus leads to its line.
-      final line = c.read(transitNetworkProvider).requireValue.lines.first;
+      final line = c
+          .read(transitNetworkProvider)
+          .requireValue
+          .lines
+          .firstWhere((l) => l.badge != null);
       await tester.enterText(fields.last, line.shortName);
       await settle(tester, 5);
       final bus = find.widgetWithText(ListTile, line.shortName);
@@ -202,6 +206,14 @@ void main() {
       await tester.tap(bus);
       await settle(tester, 5);
       expect(find.byType(LineDetailScreen), findsOneWidget);
+      // The bar says its name once.
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.textContaining(line.badgeLabel, findRichText: true),
+        ),
+        findsOneWidget,
+      );
       await tearDownApp(tester);
     });
 
@@ -242,6 +254,22 @@ void main() {
       expect(find.text('Iniciar viaje'), findsOneWidget);
       expect(find.byType(LegTimeline), findsOneWidget);
       expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('the route sheet opens under the way back', (tester) async {
+      final c = await pumpApp(tester);
+      // A phone with a status bar.
+      tester.view.padding = const FakeViewPadding(top: 40 * 3);
+      await pushTo(tester, c, routesLocation('/0'));
+      await tester.tap(find.bySemanticsLabel('Expandir detalles'));
+      await settle(tester, 5);
+      final handle = find.bySemanticsLabel('Contraer detalles');
+      final back = find.byTooltip('Volver');
+      expect(
+        tester.getRect(handle).top,
+        greaterThanOrEqualTo(tester.getRect(back).bottom),
+      );
       await tearDownApp(tester);
     });
 
