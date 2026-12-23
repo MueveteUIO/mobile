@@ -209,6 +209,33 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('location turned on halfway: the trip follows from there', (
+    tester,
+  ) async {
+    final fixes = StreamController<LocationFix>.broadcast();
+    addTearDown(fixes.close);
+    final service = FakeLocationService(
+      current_: LocationStatus.serviceDisabled,
+      position: _epn,
+      fixes: fixes.stream,
+    );
+    final c = await pumpApp(tester, locationService: service);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    const byHand = 'Sin GPS: avanza con el botón.';
+    expect(find.text(byHand), findsOneWidget);
+    expect(service.trackingStarts, 0);
+
+    service.current_ = LocationStatus.granted;
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await _frames(tester, 5);
+    expect(find.text(byHand), findsNothing);
+    expect(service.keptAlive, isTrue, reason: 'also with the screen off');
+    expect(service.overlapped, isFalse);
+    await tearDownApp(tester);
+  });
+
   testWidgets('reaching the stop starts the wait, not the ride', (
     tester,
   ) async {

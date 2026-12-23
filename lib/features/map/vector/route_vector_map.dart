@@ -310,6 +310,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       doubleClickZoomEnabled: on,
       tiltGesturesEnabled: false,
       attributionButtonPosition: ml.AttributionButtonPosition.topRight,
+      attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
       attributionButtonMargins: Point(
         12,
         on ? MediaQuery.paddingOf(context).top + 8 : 8,

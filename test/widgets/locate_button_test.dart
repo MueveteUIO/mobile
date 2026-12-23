@@ -3,6 +3,7 @@
 // move, so a screen that waited for that callback to call the map "ready"
 // silently dropped every flight at launch.
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -86,6 +87,28 @@ void main() {
     await _fly(tester);
     expect(_distance(_camera(tester).center, _epn), lessThan(5));
     expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('back with location turned on, the map goes to the rider', (
+    tester,
+  ) async {
+    final service = FakeLocationService(
+      current_: LocationStatus.serviceDisabled,
+      position: _epn,
+    );
+    await pumpApp(tester, locationService: service);
+    await _fly(tester);
+    expect(find.byTooltip('Usar mi ubicación (está apagada)'), findsOneWidget);
+
+    service.current_ = LocationStatus.granted;
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await _fly(tester);
+    expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+    expect(_distance(_camera(tester).center, _epn), lessThan(5));
+    expect(service.overlapped, isFalse);
     await tearDownApp(tester);
   });
 
