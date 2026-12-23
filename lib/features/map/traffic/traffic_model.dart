@@ -140,10 +140,10 @@ abstract final class TrafficEstimator {
 
   /// City-wide demand 0..1 at [t] (linear between hours).
   static double demand(DateTime t) {
-    final curve = switch (t.weekday) {
-      DateTime.saturday => _saturday,
-      DateTime.sunday => _sunday,
-      _ => _weekday,
+    final curve = switch (dayKind(t)) {
+      DayKind.saturday => _saturday,
+      DayKind.sunday => _sunday,
+      DayKind.weekday => _weekday,
     };
     final h = t.hour + t.minute / 60;
     final a = curve[h.floor() % 24];

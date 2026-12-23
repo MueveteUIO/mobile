@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -635,10 +636,21 @@ class _SourceFooter extends StatelessWidget {
             const SizedBox(height: 4),
             Text('Operador: ${line.operator}', style: tt.bodySmall),
           ],
-          if (line.source != null) ...[
-            const SizedBox(height: 4),
-            Text('Fuente: ${line.source}', style: tt.bodySmall),
+          if (line.notes case final notes?) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(notes, style: tt.bodyMedium),
           ],
+          if (Uri.tryParse(line.source ?? '') case final uri?
+              when uri.hasScheme)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () =>
+                    launchUrl(uri, mode: LaunchMode.externalApplication),
+                child: const Text('Ver la fuente'),
+              ),
+            ),
         ],
       ),
     );

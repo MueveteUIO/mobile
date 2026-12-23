@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -129,6 +130,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         ref.watch(nearbyReportsProvider(routeReportsQuery(query))).value ??
         const <UserReport>[];
     final byLine = reportsByLine(reports);
+    final now = ref.watch(clockProvider)();
+    final travelDay = query.departAt ?? now;
     final tt = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
@@ -218,16 +221,25 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               },
               child: const SizedBox(height: AppSpacing.sm),
             ),
+            if (isHoliday(travelDay) && travelDay.weekday != DateTime.sunday)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.gutter,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Text(
+                  '${DateUtils.isSameDay(travelDay, now) ? 'Hoy' : 'Ese día'} '
+                  'es feriado: los buses van con horario de domingo.',
+                  style: tt.bodyMedium,
+                ),
+              ),
             ...options.when(
               data: (list) {
                 if (list.isEmpty) {
                   final lines = ref.watch(transitNetworkProvider).value?.lines;
                   final status = lines == null
                       ? null
-                      : ServiceStatus.at(
-                          lines,
-                          query.departAt ?? DateTime.now(),
-                        );
+                      : ServiceStatus.at(lines, travelDay);
                   final resume = status?.resumesAt;
                   if (resume != null) {
                     final hhmm =

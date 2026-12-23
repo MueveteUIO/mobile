@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
+import '../../../data/models/models.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../routing/application/learning.dart';
 import '../../routing/application/places.dart';
@@ -104,12 +105,16 @@ class RecurringTrip {
     );
   }
 
-  /// Next date-time (from [now]) at which the user wants to arrive.
-  DateTime? nextArrival(DateTime now) {
-    if (days.isEmpty) return null;
-    for (var i = 0; i < 8; i++) {
+  /// Next date-time (from [now]) at which the user wants to arrive, on any of
+  /// its days or only on [weekday]. Classes and offices close on holidays:
+  /// only who also travels on Sundays goes.
+  DateTime? nextArrival(DateTime now, {int? weekday}) {
+    // Christmas and New Year fall on the same weekday, a week apart.
+    for (var i = 0; i < 22; i++) {
       final day = DateTime(now.year, now.month, now.day + i);
       if (!days.contains(day.weekday)) continue;
+      if (weekday != null && day.weekday != weekday) continue;
+      if (isHoliday(day) && !days.contains(DateTime.sunday)) continue;
       final at = DateTime(
         day.year,
         day.month,
@@ -204,7 +209,8 @@ class DepartureSuggestion {
 }
 
 /// "Sal a las 07:10" today, "Sal mañana a las 07:10", "Sal el lunes a las
-/// 07:10" later in the week, or "Sal ya" when the time has passed.
+/// 07:10" later in the week, "Sal el viernes 8 a las 07:10" beyond it, or
+/// "Sal ya" when the time has passed.
 String departureLabel(DateTime leaveAt, DateTime now) {
   if (!leaveAt.isAfter(now)) return 'Sal ya';
   final today = DateTime(now.year, now.month, now.day);
@@ -219,7 +225,8 @@ String departureLabel(DateTime leaveAt, DateTime now) {
   return switch (days) {
     0 => 'Sal a las $time',
     1 => 'Sal mañana a las $time',
-    _ => 'Sal el ${kDayNames[leaveAt.weekday - 1]} a las $time',
+    < 7 => 'Sal el ${kDayNames[leaveAt.weekday - 1]} a las $time',
+    _ => 'Sal el ${kDayNames[leaveAt.weekday - 1]} ${leaveAt.day} a las $time',
   };
 }
 
