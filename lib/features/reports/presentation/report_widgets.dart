@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -585,7 +586,7 @@ class ReportTile extends ConsumerWidget {
     final subtitle = [
       ?lineName,
       if (report.waitedMin case final m?) 'esperó $m min',
-      Fmt.ago(report.createdAt),
+      Fmt.ago(report.createdAt, ref.watch(clockProvider)()),
     ].join(', ');
     return Padding(
       padding: const EdgeInsets.symmetric(

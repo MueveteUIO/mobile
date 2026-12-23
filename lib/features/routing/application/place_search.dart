@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../map/traffic/road_network.dart';
 import 'places.dart';
@@ -352,11 +353,12 @@ class PlaceIndex {
     ], words);
     for (final other in _otherNames[d] ?? const <List<int>>[]) {
       // The other names are what people call it ("ESPE"): that and nothing
-      // else means this place, even with a longer name nearer.
+      // else means this place, even with a longer name nearer. Half of one
+      // says less than half of the name on the sign.
       final exact =
           other.every((t) => words.any((w) => w.weight(t, _vocab) > 0)) &&
           words.every((w) => other.any((t) => w.weight(t, _vocab) > 0));
-      name = math.max(name, _nameFit(other, words) + (exact ? 0.1 : 0));
+      name = math.max(name, _nameFit(other, words) + (exact ? 0.1 : -0.05));
     }
     return score + name;
   }
@@ -736,6 +738,6 @@ final placeIndexProvider = FutureProvider<PlaceIndex>((ref) async {
     pois: pois,
     curated: curated,
     known: known,
-    now: DateTime.now(),
+    now: ref.read(clockProvider)(),
   ));
 });

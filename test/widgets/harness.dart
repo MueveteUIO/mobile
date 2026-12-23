@@ -243,6 +243,9 @@ Future<ProviderContainer> pumpApp(
     ...prefs,
   });
   final sp = await SharedPreferences.getInstance();
+  // The hour the tests run at must not decide what they find. It moves on, as
+  // on a phone: two fixes never come at the same time.
+  final running = Stopwatch()..start();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -251,7 +254,9 @@ Future<ProviderContainer> pumpApp(
           repository ?? StaticTransitRepository(miniNetwork()),
         ),
         mueveteApiProvider.overrideWithValue(api),
-        if (clock != null) clockProvider.overrideWithValue(clock),
+        clockProvider.overrideWithValue(
+          clock ?? () => monday(10).add(running.elapsed),
+        ),
         mapTilesEnabledProvider.overrideWithValue(false),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
         streetsSourceProvider.overrideWithValue(() async => null),

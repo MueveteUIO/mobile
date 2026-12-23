@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -8,12 +6,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/notifications.dart';
 import '../../../core/widgets/formatters.dart';
-import '../../../data/providers.dart';
 import '../../profile/application/settings_controller.dart';
-import '../../routing/application/learning.dart';
-import '../../routing/application/route_query.dart';
-import '../../routing/domain/rider_choice.dart';
-import '../../routing/domain/routing.dart';
+import 'departures.dart';
 import 'recurring_trips.dart';
 
 /// How long before the leaving time the notice arrives: shoes, keys, card.
@@ -34,24 +28,6 @@ class DepartureNotice {
     required this.stale,
   });
 
-  static DepartureNotice? tryFromJson(Object? raw) => switch (raw) {
-    {
-      'at': final int at,
-      'title': final String title,
-      'body': final String body,
-      'link': final String link,
-      'stale': final int stale,
-    } =>
-      DepartureNotice(
-        at: DateTime.fromMillisecondsSinceEpoch(at),
-        title: title,
-        body: body,
-        link: link,
-        stale: Duration(minutes: stale),
-      ),
-    _ => null,
-  };
-
   /// First time it goes off; then every seven days.
   final DateTime at;
   final String title;
@@ -62,14 +38,6 @@ class DepartureNotice {
 
   /// It goes away on its own once the hour to arrive has passed.
   final Duration stale;
-
-  Map<String, Object?> toJson() => {
-    'at': at.millisecondsSinceEpoch,
-    'title': title,
-    'body': body,
-    'link': link,
-    'stale': stale.inMinutes,
-  };
 
   @override
   bool operator ==(Object other) =>
@@ -84,84 +52,27 @@ class DepartureNotice {
   int get hashCode => Object.hash(at, title, body, link, stale);
 }
 
-/// The next date of each weekday of [trip], grouped by the days that share a
-/// timetable: one plan serves the group.
-Iterable<List<DateTime>> _arrivals(RecurringTrip trip, DateTime now) {
-  final groups = <DayKind, List<DateTime>>{};
-  for (final day in trip.days.toList()..sort()) {
-    final at = trip.nextArrival(now, weekday: day);
-    if (at != null) groups.putIfAbsent(dayKind(at), () => []).add(at);
-  }
-  return groups.values;
-}
-
-/// "098, 112 o 245": whichever comes first will do.
-String _anyOf(Leg ride) {
-  final names = {
-    for (final l in [ride.line!, ...ride.alternatives]) l.shortName,
-  }.take(3).toList();
-  return names.length == 1
-      ? names.single
-      : '${names.take(names.length - 1).join(', ')} o ${names.last}';
-}
-
-/// The notices of [trips] for the coming week.
-Future<List<DepartureNotice>> planNotices(
-  RoutePlanner planner,
-  Iterable<RecurringTrip> trips, {
-  required DateTime now,
-  required RiderChoice choice,
-  required bool reducedFare,
-}) async {
-  final out = <DepartureNotice>[];
-  for (final trip in trips) {
-    if (!trip.notify) continue;
-    for (final arrivals in _arrivals(trip, now)) {
-      final s = await suggestDeparture(
-        planner,
-        trip,
-        arrivals.first,
-        choice: choice,
-        reducedFare: reducedFare,
-      );
-      // Lets a frame through: the planner works on this same thread.
-      await Future<void>.delayed(Duration.zero);
-      if (s == null) continue;
-      final leave = s.leaveAt.copyWith(
-        second: 0,
-        millisecond: 0,
-        microsecond: 0,
-      );
-      final before = s.arriveAt.difference(leave) + kNoticeLead;
-      final by =
-          'para llegar a ${trip.to.spoken} a las '
-          '${Fmt.timeOfDay(trip.arriveBy)}';
-      final ride = s.itinerary.rides.firstOrNull;
-      for (final arrive in arrivals) {
-        var at = arrive.subtract(before);
-        // Today's has gone by: the next one is in a week.
-        if (!at.isAfter(now)) {
-          at = DateTime(at.year, at.month, at.day + 7, at.hour, at.minute);
-        }
-        out.add(
+/// One notice a week for each day of the trips in [trips], out of what was
+/// worked out for them. The first is the next one still ahead.
+List<DepartureNotice> noticesOf(
+  Iterable<Departure> departures,
+  Set<String> trips,
+  DateTime now,
+) {
+  final days = <(String, int)>{};
+  return [
+    for (final d in departures)
+      if (trips.contains(d.trip))
+        if (d.leave.subtract(kNoticeLead) case final at
+            when at.isAfter(now) && days.add((d.trip, at.weekday)))
           DepartureNotice(
             at: at,
-            title: 'Sal a las ${Fmt.time(leave)}',
-            body: ride == null
-                ? 'Camina $by.'
-                : 'Toma ${_anyOf(ride)} en ${ride.from.name} $by.',
-            link: RouteQuery(
-              origin: trip.from,
-              destination: trip.to,
-              sort: trip.criterion,
-            ).location(),
-            stale: before,
+            title: 'Sal a las ${Fmt.time(d.leave)}',
+            body: '${d.how} ${d.reach}.',
+            link: d.link,
+            stale: d.arrive.difference(at),
           ),
-        );
-      }
-    }
-  }
-  return out;
+  ];
 }
 
 /// The system's side of the notices.
@@ -308,70 +219,30 @@ final noticeAccessProvider = FutureProvider<NoticeAccess>(
   (ref) => ref.watch(departureNoticesProvider).access(),
 );
 
-/// Keeps what is scheduled in step with the trips. Plans when they change or
-/// once a day (buses learn, hours move); the rest of the time it repeats what
-/// it already worked out, because closing an app by force drops its alarms.
+/// Keeps what is scheduled in step with the trips. It says it again every time
+/// the app comes back, because closing an app by force drops its alarms.
 final noticesSyncProvider = FutureProvider<void>((ref) async {
+  // Present while the phone holds any.
   const key = 'planner.notices';
-  final trips = [
-    for (final t in ref.watch(recurringTripsProvider))
-      if (t.notify) t,
-  ];
-  final notices = ref.watch(departureNoticesProvider);
   final prefs = ref.watch(sharedPreferencesProvider);
-  final kept = prefs.getString(key);
+  final trips = {
+    for (final t in ref.watch(recurringTripsProvider))
+      if (t.notify) t.id,
+  };
+  final notices = ref.watch(departureNoticesProvider);
   if (trips.isEmpty) {
-    if (kept == null) return;
+    if (!prefs.containsKey(key)) return;
     await prefs.remove(key);
     return notices.schedule(const [], exact: false);
   }
-  final reduced = ref.watch(settingsProvider.select((s) => s.reducedFare));
   final access = await ref.watch(noticeAccessProvider.future);
   if (!ref.mounted || !access.allowed) return;
-  final network = await ref.watch(transitNetworkProvider.future);
+  final departures = await ref.watch(departuresProvider.future);
   if (!ref.mounted) return;
-  final now = ref.read(clockProvider)();
-  final stamp = jsonEncode([
-    '${now.year}-${now.month}-${now.day}',
-    network.meta.version,
-    reduced,
-    for (final t in trips) t.toJson(),
-  ]);
-  var list = _read(kept, stamp);
-  if (list == null) {
-    final planner = await ref.watch(routePlannerProvider.future);
-    if (!ref.mounted) return;
-    list = await planNotices(
-      planner,
-      trips,
-      now: now,
-      choice: ref.read(learningProvider).choice,
-      reducedFare: reduced,
-    );
-    if (!ref.mounted) return;
-    await prefs.setString(
-      key,
-      jsonEncode({
-        'stamp': stamp,
-        'notices': [for (final n in list) n.toJson()],
-      }),
-    );
-    if (!ref.mounted) return;
-  }
-  await notices.schedule(list, exact: access.exact);
+  await prefs.setBool(key, true);
+  if (!ref.mounted) return;
+  await notices.schedule(
+    noticesOf(departures, trips, ref.read(clockProvider)()),
+    exact: access.exact,
+  );
 });
-
-/// What was worked out for [stamp], or null if it was for something else.
-List<DepartureNotice>? _read(String? kept, String stamp) {
-  if (kept == null) return null;
-  try {
-    final json = jsonDecode(kept);
-    if (json is! Map || json['stamp'] != stamp) return null;
-    if (json['notices'] case final List<Object?> list) {
-      return [for (final n in list) ?DepartureNotice.tryFromJson(n)];
-    }
-  } on FormatException {
-    // Worked out again.
-  }
-  return null;
-}

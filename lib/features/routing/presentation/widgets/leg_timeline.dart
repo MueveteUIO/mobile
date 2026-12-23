@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/clock.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -15,7 +17,7 @@ String _placeName(Stop s, String originName, String destinationName) =>
     };
 
 /// Vertical list of steps (DESIGN.md › S4: Detalle del itinerario).
-class LegTimeline extends StatelessWidget {
+class LegTimeline extends ConsumerWidget {
   const LegTimeline({
     super.key,
     required this.itinerary,
@@ -41,7 +43,7 @@ class LegTimeline extends StatelessWidget {
   final Duration delay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final it = itinerary;
     final cs = Theme.of(context).colorScheme;
     final walk = TransitModeStyle.resolve(context, 'walk');
@@ -158,6 +160,7 @@ class LegTimeline extends StatelessWidget {
                       type: t,
                       trailing: Fmt.ago(
                         reports.firstWhere((r) => r.type == t).createdAt,
+                        ref.watch(clockProvider)(),
                       ),
                     ),
                 ],

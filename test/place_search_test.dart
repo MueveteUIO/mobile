@@ -305,6 +305,13 @@ void main() {
       }, wanted);
     });
 
+    test('the name on the sign comes before an old name', () {
+      // The ESPE was the "Escuela Politécnica del Ejército".
+      String? first(String q) => searchPlaces(q, pois: index).first.name;
+      expect(first('escuela politecnica'), startsWith('Escuela Politécnica N'));
+      expect(first('escuela politecnica del ejercito'), contains('(ESPE)'));
+    });
+
     test('says where a neighbourhood is', () {
       final p = searchPlaces('solanda', pois: index).first;
       expect(p.kind, PlaceKind.landmark);

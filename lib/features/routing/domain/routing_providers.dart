@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../../../data/providers.dart';
 import '../application/learning.dart';
 import 'fare_policy.dart';
@@ -139,7 +140,7 @@ final itinerariesProvider = FutureProvider.autoDispose
       return planner.plan(
         origin: request.origin,
         destination: request.destination,
-        departAt: request.departAt,
+        departAt: request.departAt ?? ref.read(clockProvider)(),
         criterion: request.criterion,
         reducedFare: request.reducedFare,
         avoid: {

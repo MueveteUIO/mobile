@@ -103,9 +103,13 @@ class _Ratio {
 /// logarithm would promise a bus in about half the real time.
 ///
 /// Estimates are shrunk through a hierarchy (network → mode → line → line at
-/// this time of day): a level with n observations keeps n/(n+k) of its own mean and borrows the
-/// rest from its parent. A new line starts from what its mode does, and one
-/// odd trip does not move the plan.
+/// this time of day). A line with n rides keeps n/(n+k) of its own mean and
+/// borrows the rest from its mode, so a new line starts from what its mode
+/// does and one odd trip does not move the plan.
+///
+/// Upwards a line counts for one at most, however often it is ridden: a daily
+/// commute says a lot about that bus and little about the other 197. The
+/// Metro shares no street with them, so it neither teaches nor learns there.
 ///
 /// What everybody measured on that line at that time ([community]) enters
 /// just above the rider's own last level, weighed by how many rides back it.
@@ -120,7 +124,11 @@ class LearnedTimes implements ServiceTimes {
     final out = LearnedTimes(base: base, community: community);
     for (final e in json.entries) {
       if (e.value case [final num w, final num m]
-          when w > 0 && w.isFinite && m.abs() < 6) {
+          when w > 0 &&
+              w.isFinite &&
+              m.abs() < 6 &&
+              // Older versions also kept the levels above the line.
+              e.key.split('/').length > 2) {
         out._ratios[e.key] = _Ratio(w.toDouble(), m.toDouble());
       }
     }
@@ -133,8 +141,14 @@ class LearnedTimes implements ServiceTimes {
   final Map<String, LineTime> community;
   final Map<String, _Ratio> _ratios = {};
 
-  /// Observations a level needs to weigh as much as its parent.
+  /// What each mode does, by "kind/mode"; null after something new.
+  Map<String, double>? _modes;
+
+  /// Rides a line needs to weigh as much as its mode.
   static const _k = 4.0;
+
+  /// The same between modes and network, counted in lines and in modes.
+  static const _kAbove = 1.0;
 
   Map<String, Object?> toJson() => {
     for (final e in _ratios.entries)
@@ -145,11 +159,42 @@ class LearnedTimes implements ServiceTimes {
   };
 
   static List<String> _levels(String kind, TransitLine line, DateTime at) => [
-    kind,
-    '$kind/${line.mode.name}',
     '$kind/${line.mode.name}/${line.id}',
     '$kind/${line.mode.name}/${line.id}/${timeBucket(at)}',
   ];
+
+  Map<String, double> _aboveLines() {
+    final own = <String, ({double lines, double sum})>{};
+    for (final MapEntry(:key, value: r) in _ratios.entries) {
+      final parts = key.split('/');
+      if (parts.length != 3) continue;
+      final mode = '${parts[0]}/${parts[1]}';
+      final was = own[mode] ?? (lines: 0.0, sum: 0.0);
+      final counts = r.weight / (r.weight + _k);
+      own[mode] = (lines: was.lines + counts, sum: was.sum + counts * r.mean);
+    }
+    bool onStreets(String mode) => !mode.endsWith('/${TransitMode.metro.name}');
+    double network(String kind) {
+      var modes = 0.0, sum = 0.0;
+      for (final MapEntry(:key, value: m) in own.entries) {
+        if (!key.startsWith('$kind/') || !onStreets(key)) continue;
+        final counts = m.lines / (m.lines + _kAbove);
+        modes += counts;
+        sum += counts * m.sum / m.lines;
+      }
+      return sum / (modes + _kAbove);
+    }
+
+    return {
+      for (final kind in ['ride', 'wait'])
+        for (final mode in TransitMode.values)
+          if ('$kind/${mode.name}' case final key)
+            key:
+                ((own[key]?.sum ?? 0) +
+                    (onStreets(key) ? _kAbove * network(kind) : 0)) /
+                ((own[key]?.lines ?? 0) + _kAbove),
+    };
+  }
 
   void _learn(
     String kind,
@@ -167,6 +212,7 @@ class LearnedTimes implements ServiceTimes {
     for (final key in _levels(kind, line, at)) {
       (_ratios[key] ??= _Ratio()).add(x);
     }
+    _modes = null;
   }
 
   void learnRide(
@@ -184,7 +230,7 @@ class LearnedTimes implements ServiceTimes {
   }) => _learn('wait', line, at, planned, observed);
 
   double _factor(String kind, TransitLine line, DateTime at) {
-    var estimate = 0.0;
+    var estimate = (_modes ??= _aboveLines())['$kind/${line.mode.name}'] ?? 0;
     void blend(double weight, double mean) =>
         estimate = (weight * mean + _k * estimate) / (weight + _k);
     final levels = _levels(kind, line, at);

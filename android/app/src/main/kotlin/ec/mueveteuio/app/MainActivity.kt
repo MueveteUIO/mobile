@@ -1,6 +1,7 @@
 package ec.mueveteuio.app
 
 import android.content.Intent
+import android.os.Bundle
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,10 +11,21 @@ class MainActivity : FlutterActivity() {
     /** Null until something has to be said: the engine takes memory. */
     private var voice: Voice? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Back from the recent apps: that tap was already attended to.
+        if (savedInstanceState != null) intent.removeExtra(LINK)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Flutter draws its own UI on a single surface and has no system
-        // Toast, share sheet or voice; this channel asks Android.
+        // Toast, share sheet, voice or widgets; this channel asks Android.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -33,6 +45,22 @@ class MainActivity : FlutterActivity() {
                         val said = voice ?: Voice(applicationContext).also { voice = it }
                         said.say(call.argument<String>("text").orEmpty(), result::success)
                     }
+                    "departures" -> {
+                        DepartureWidget.save(
+                            applicationContext,
+                            call.argument<String>("json") ?: "[]",
+                        )
+                        result.success(null)
+                    }
+                    "canPinWidget" -> result.success(DepartureWidget.canPin(this))
+                    "pinWidget" -> {
+                        DepartureWidget.pin(this)
+                        result.success(null)
+                    }
+                    "widgetLink" -> {
+                        result.success(intent.getStringExtra(LINK))
+                        intent.removeExtra(LINK)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -44,7 +72,9 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val CHANNEL = "ec.mueveteuio.app/native"
+    companion object {
+        /** Where the tapped widget leads; the app asks for it once. */
+        const val LINK = "link"
+        private const val CHANNEL = "ec.mueveteuio.app/native"
     }
 }

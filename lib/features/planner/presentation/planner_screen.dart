@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/platform/home_widget.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../map/presentation/home_map_screen.dart';
@@ -109,6 +110,7 @@ class PlannerScreen extends ConsumerWidget {
             else ...[
               for (final t in trips) _TripCard(trip: t),
               const _MonthlySpend(),
+              const _OnHomeScreen(),
             ],
           ],
         ),
@@ -237,6 +239,54 @@ class _TripCard extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Offers the widget with the next departure until it is on the home screen.
+class _OnHomeScreen extends ConsumerWidget {
+  const _OnHomeScreen();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!(ref.watch(canPinWidgetProvider).value ?? false)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter + AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.gutter,
+        0,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          icon: const Icon(Icons.add_to_home_screen),
+          label: const Text('Ver la próxima salida en el inicio'),
+          onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            await pinWidget();
+            // Some phones forbid it without a word. When it goes well, the
+            // question of the system is already on top.
+            await Future<void>.delayed(const Duration(milliseconds: 1500));
+            if (WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+              return;
+            }
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Mantén pulsada la pantalla de inicio y busca MuéveteUIO '
+                    'en Widgets.',
+                  ),
+                ),
+              );
+          },
         ),
       ),
     );

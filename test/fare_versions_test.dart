@@ -36,9 +36,18 @@ void main() {
   });
 
   test('fares without an official source are flagged', () {
-    expect(network.fareFor(TransitMode.metro)!.confirmed, isFalse);
-    expect(network.fareFor(TransitMode.interparroquial)!.confirmed, isFalse);
-    expect(network.fareFor(TransitMode.busUrbano)!.confirmed, isTrue);
+    expect(
+      network.fareFor(TransitMode.metro, at: firstDay2027)!.confirmed,
+      isFalse,
+    );
+    expect(
+      network.fareFor(TransitMode.interparroquial, at: firstDay2027)!.confirmed,
+      isFalse,
+    );
+    expect(
+      network.fareFor(TransitMode.busUrbano, at: firstDay2027)!.confirmed,
+      isTrue,
+    );
   });
 
   test('a gap between versions keeps the last known price', () {

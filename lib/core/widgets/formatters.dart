@@ -89,8 +89,8 @@ abstract final class Fmt {
   }
 
   /// "hace 4 min", "hace un momento".
-  static String ago(DateTime t, [DateTime? now]) {
-    final diff = (now ?? DateTime.now()).difference(t);
+  static String ago(DateTime t, DateTime now) {
+    final diff = now.difference(t);
     if (diff.inMinutes < 1) return 'hace un momento';
     if (diff.inMinutes < 60) return 'hace ${diff.inMinutes} min';
     return 'hace ${diff.inHours} h';

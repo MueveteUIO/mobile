@@ -12,7 +12,7 @@ class ReportHeatLayer extends StatelessWidget {
     super.key,
     required this.reports,
     required this.colorForType,
-    this.now,
+    required this.now,
     this.ttl = const Duration(minutes: 30),
     this.radiusMeters = 90,
   });
@@ -23,8 +23,8 @@ class ReportHeatLayer extends StatelessWidget {
   /// Color per report type (take it from the app theme).
   final Color Function(ReportType type) colorForType;
 
-  /// Reference time (default: `DateTime.now()`).
-  final DateTime? now;
+  /// Reference time.
+  final DateTime now;
 
   /// Report lifetime used to compute the fade.
   final Duration ttl;
@@ -40,13 +40,12 @@ class ReportHeatLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = now ?? DateTime.now();
     final circles = <CircleMarker>[];
     // Draw oldest first so fresh reports stay on top.
     final sorted = [...reports]
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (final r in sorted) {
-      final k = intensity(r, t, ttl);
+      final k = intensity(r, now, ttl);
       if (k <= 0.01) continue;
       final color = colorForType(r.type);
       circles

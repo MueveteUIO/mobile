@@ -31,12 +31,13 @@ void main() {
         TransitLineLayer(lines: network.lines, highlightedLineId: 'metro_l1'),
         StopMarkersLayer(stops: network.stops, color: Colors.teal, minZoom: 0),
         ReportHeatLayer(
+          now: monday(10),
           reports: [
             UserReport(
               id: 'r',
               type: ReportType.demora,
               position: ccElRecreo,
-              createdAt: DateTime.now(),
+              createdAt: monday(10),
             ),
           ],
           colorForType: (_) => Colors.orange,

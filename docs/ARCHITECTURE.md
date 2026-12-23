@@ -51,6 +51,11 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
   programa como notificación semanal. Se recalcula una vez al día y cuando cambian los
   viajes o la red. Sin el permiso de alarmas exactas, Android puede retrasarla hasta
   una hora, y la pantalla lo dice.
+- **El widget solo lee.** En Android, «Próxima salida» muestra en la pantalla de
+  inicio las salidas que la app ya calculó para las tres semanas siguientes, con los
+  feriados fuera. No despierta a Flutter ni gasta red: cambia al pasar cada salida y a
+  medianoche. Si nadie abre la app en ese tiempo, pide abrirla en vez de mostrar una
+  hora vieja.
 - **Sin votos en los avisos.** Confirmar es avisar también: un testigo más.
 - **Sin cuentas.** La API recibe un identificador de instalación al azar que
   convierte en otro distinto cada día. Las consultas van redondeadas a 1 km.
