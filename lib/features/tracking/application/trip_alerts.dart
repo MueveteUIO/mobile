@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/notifications.dart';
 import 'trip_follower.dart';
 
 /// Reaches a rider who is not looking: phone in the pocket, screen off or
@@ -14,37 +15,18 @@ abstract interface class TripAlerts {
 }
 
 class LocalTripAlerts implements TripAlerts {
-  final _plugin = FlutterLocalNotificationsPlugin();
+  LocalTripAlerts(this._notifications);
+
+  final AppNotifications _notifications;
   bool _ready = false;
 
   /// One notification: "bájate" takes the place of "prepárate".
   static const _id = 1;
 
-  bool get _supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
-
   @override
   Future<void> prepare() async {
-    if (!_supported) return;
-    try {
-      _ready =
-          await _plugin.initialize(
-            settings: const InitializationSettings(
-              android: AndroidInitializationSettings('ic_stat_trip'),
-              iOS: DarwinInitializationSettings(requestBadgePermission: false),
-            ),
-          ) ??
-          false;
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.requestNotificationsPermission();
-    } catch (e) {
-      debugPrint('Trip alerts unavailable: $e');
-    }
+    _ready = await _notifications.ready();
+    if (_ready) await _notifications.askPermission();
   }
 
   @override
@@ -78,7 +60,7 @@ class LocalTripAlerts implements TripAlerts {
       _ => (title, body),
     };
     try {
-      await _plugin.show(
+      await _notifications.plugin.show(
         id: _id,
         title: says,
         body: where,
@@ -109,9 +91,11 @@ class LocalTripAlerts implements TripAlerts {
   Future<void> clear() async {
     if (!_ready) return;
     try {
-      await _plugin.cancel(id: _id);
+      await _notifications.plugin.cancel(id: _id);
     } catch (_) {}
   }
 }
 
-final tripAlertsProvider = Provider<TripAlerts>((ref) => LocalTripAlerts());
+final tripAlertsProvider = Provider<TripAlerts>(
+  (ref) => LocalTripAlerts(ref.watch(appNotificationsProvider)),
+);

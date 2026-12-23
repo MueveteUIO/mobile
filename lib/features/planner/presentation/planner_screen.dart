@@ -7,8 +7,11 @@ import '../../../core/widgets/widgets.dart';
 import '../../map/presentation/home_map_screen.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/presentation/widgets/route_card.dart';
+import '../application/departure_notices.dart';
+import '../application/monthly_spend.dart';
 import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
+import 'notice_permission.dart';
 
 /// S9: Planner: saved places + recurring trips with suggested departure.
 class PlannerScreen extends ConsumerWidget {
@@ -97,13 +100,16 @@ class PlannerScreen extends ConsumerWidget {
               ),
             ),
             const SectionHeader('Viajes de cada semana'),
+            const NoticeProblem(),
             if (trips.isEmpty)
               const EmptyState(
                 icon: Icons.event_repeat,
                 message: 'Guarda un viaje y te decimos a qué hora salir.',
               )
-            else
+            else ...[
               for (final t in trips) _TripCard(trip: t),
+              const _MonthlySpend(),
+            ],
           ],
         ),
       ),
@@ -206,39 +212,87 @@ class _TripCard extends ConsumerWidget {
                           ),
                     child: const Text('Ver ruta'),
                   ),
-                  MergeSemantics(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Aviso', style: tt.bodyLarge),
-                        Switch.adaptive(
-                          value: trip.notify,
-                          onChanged: (v) {
-                            ref
-                                .read(recurringTripsProvider.notifier)
-                                .upsert(trip.copyWith(notify: v));
-                            if (v) {
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Guardado. Las notificaciones llegarán en una '
-                                      'próxima versión; revisa aquí la hora de salida.',
-                                    ),
-                                  ),
-                                );
-                            }
-                          },
-                        ),
-                      ],
+                  if (ref.watch(departureNoticesProvider).supported)
+                    MergeSemantics(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Aviso', style: tt.bodyLarge),
+                          Switch.adaptive(
+                            value: trip.notify,
+                            onChanged: (v) async {
+                              if (v && !await allowNotices(context, ref)) {
+                                return;
+                              }
+                              if (!context.mounted) return;
+                              ref
+                                  .read(recurringTripsProvider.notifier)
+                                  .upsert(trip.copyWith(notify: v));
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The bill under the trips: what they add up to in a month, and what they
+/// will once the published fares start.
+class _MonthlySpend extends ConsumerWidget {
+  const _MonthlySpend();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final spend = ref.watch(monthlySpendProvider).value;
+    // Walking everywhere costs nothing: no bill.
+    if (spend == null || (spend.now == 0 && spend.next == null)) {
+      return const SizedBox.shrink();
+    }
+    final tt = Theme.of(context).textTheme;
+    Widget row(String label, double amount, TextStyle style) {
+      // To the nearest ten cents: it is an average month.
+      final value = (amount * 10).round() / 10;
+      return Semantics(
+        container: true,
+        label: '$label, unos ${Fmt.moneySpoken(value)}',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Row(
+            children: [
+              Expanded(child: NumText(label, style: tt.bodyLarge)),
+              const SizedBox(width: AppSpacing.md),
+              NumText('~${Fmt.money(value)}', style: style),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter + AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.gutter + AppSpacing.lg,
+        0,
+      ),
+      child: Column(
+        children: [
+          row('Pasajes al mes', spend.now, tt.titleLarge!),
+          if (spend.next case final next?)
+            row(
+              'Desde el ${Fmt.dayMonth(next.from)}',
+              next.amount,
+              tt.titleLarge!,
+            ),
+        ],
       ),
     );
   }

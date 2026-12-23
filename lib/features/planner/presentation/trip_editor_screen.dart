@@ -8,9 +8,11 @@ import '../../../core/widgets/widgets.dart';
 import '../../routing/application/places.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/domain/routing.dart';
+import '../application/departure_notices.dart';
 import '../application/planner_rules.dart';
 import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
+import 'notice_permission.dart';
 import 'place_editor_screen.dart';
 
 /// `/planner/trip/:id`: create or edit a recurring trip.
@@ -35,8 +37,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
   };
   late TimeOfDay _arrive =
       _existing?.arriveBy ?? const TimeOfDay(hour: 8, minute: 0);
-  late RouteCriterion _criterion =
-      _existing?.criterion ?? RouteCriterion.fastest;
+  late RouteCriterion? _criterion = _existing?.criterion;
   late bool _notify = _existing?.notify ?? false;
 
   Place? _savedOf(SavedPlaceKind k) {
@@ -207,6 +208,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
                   final t = await showTimePicker(
                     context: context,
                     initialTime: _arrive,
+                    confirmText: 'Aceptar',
                   );
                   if (t != null && mounted) _edit(() => _arrive = t);
                 },
@@ -223,19 +225,24 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
                     ChoiceChip(
                       label: Text(c.uiLabel),
                       selected: _criterion == c,
-                      onSelected: (_) => _edit(() => _criterion = c),
+                      onSelected: (on) =>
+                          _edit(() => _criterion = on ? c : null),
                     ),
                 ],
               ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _notify,
-                onChanged: (v) => _edit(() => _notify = v),
-                title: const Text('Aviso antes de salir'),
-                subtitle: const Text(
-                  'Las notificaciones llegarán en una próxima versión.',
+              if (ref.watch(departureNoticesProvider).supported)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: _notify,
+                  onChanged: (v) async {
+                    if (v && !await allowNotices(context, ref)) return;
+                    if (mounted) _edit(() => _notify = v);
+                  },
+                  title: const Text('Aviso antes de salir'),
+                  subtitle: NumText(
+                    '${kNoticeLead.inMinutes} min antes de la hora de salir.',
+                  ),
                 ),
-              ),
               error(e?.duplicate),
               const SizedBox(height: AppSpacing.lg),
               FilledButton(

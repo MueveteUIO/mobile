@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/app.dart';
+import 'package:muevete_uio/core/notifications.dart';
 import 'package:muevete_uio/data/api/muevete_api.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/map/application/compass.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/traffic/road_network.dart';
+import 'package:muevete_uio/features/planner/application/departure_notices.dart';
 import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart'
     show mapTilesEnabledProvider;
@@ -134,6 +136,60 @@ class FakeTripAlerts implements TripAlerts {
   Future<void> clear() async => shown.clear();
 }
 
+/// A phone whose notifications the test decides.
+class FakeDepartureNotices implements DepartureNotices {
+  FakeDepartureNotices({this.allowed = true, this.exact = true});
+
+  bool allowed;
+  bool exact;
+
+  /// What the rider answers when asked.
+  bool answer = true;
+
+  /// What the phone holds, and how many times it was handed over.
+  List<DepartureNotice> scheduled = const [];
+  int calls = 0;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<NoticeAccess> access() async =>
+      (allowed: allowed, exact: allowed && exact);
+
+  @override
+  Future<bool> ask() async => allowed = allowed || answer;
+
+  @override
+  Future<void> askExact() async => exact = true;
+
+  @override
+  Future<void> schedule(
+    List<DepartureNotice> notices, {
+    required bool exact,
+  }) async {
+    calls++;
+    scheduled = notices;
+  }
+}
+
+/// Notifications the test taps by hand.
+class FakeAppNotifications extends AppNotifications {
+  FakeAppNotifications({this.launch});
+
+  final String? launch;
+  final tapped = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get taps => tapped.stream;
+
+  @override
+  Future<bool> ready() async => false;
+
+  @override
+  Future<String?> launchPayload() async => launch;
+}
+
 /// Compass fake: no sensor unless a test feeds headings.
 class FakeCompassService implements CompassService {
   FakeCompassService([this.stream]);
@@ -166,6 +222,8 @@ Future<ProviderContainer> pumpApp(
   MueveteApi? api,
   DateTime Function()? clock,
   TripAlerts? alerts,
+  DepartureNotices? notices,
+  AppNotifications? notifications,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -199,6 +257,12 @@ Future<ProviderContainer> pumpApp(
           locationService ?? FakeLocationService(),
         ),
         tripAlertsProvider.overrideWithValue(alerts ?? FakeTripAlerts()),
+        appNotificationsProvider.overrideWithValue(
+          notifications ?? FakeAppNotifications(),
+        ),
+        departureNoticesProvider.overrideWithValue(
+          notices ?? FakeDepartureNotices(),
+        ),
         compassServiceProvider.overrideWithValue(
           compass ?? FakeCompassService(),
         ),
