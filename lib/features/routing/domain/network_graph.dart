@@ -369,6 +369,52 @@ class NetworkGraph {
   /// Spatial index of stop indices.
   final SpatialIndex<int> index;
 
+  /// The stops to walk to from [p] ([arriving]: to walk from, to [p]) and
+  /// the walk to each.
+  ({Walks walks, Map<int, Walk> stops}) accessStops(
+    LatLng p, {
+    bool arriving = false,
+    RoutingConfig? config,
+  }) {
+    final limits = config ?? this.config;
+    ({Walks walks, Map<int, Walk> stops}) reach(
+      List<SpatialHit<int>> hits,
+      double straight,
+    ) {
+      final reach = straight * limits.walkReachFactor;
+      final found = arriving
+          ? walks.into(p, reach: reach)
+          : walks.from(p, reach: reach);
+      return (
+        walks: found,
+        stops: {
+          for (final h in hits) h.item: ?found.walk(stops[h.item].position),
+        },
+      );
+    }
+
+    final near = reach(
+      index.within(p, limits.maxAccessMeters),
+      limits.maxAccessMeters,
+    );
+    if (near.stops.isNotEmpty) return near;
+    // More than are kept: the nearest ones may be across a ravine.
+    final far = reach(
+      index.nearest(
+        p,
+        k: 4 * limits.fallbackAccessStops,
+        maxRadiusMeters: limits.fallbackAccessMeters,
+      ),
+      limits.fallbackAccessMeters,
+    );
+    final quickest = far.stops.entries.toList()
+      ..sort((a, b) => a.value.seconds.compareTo(b.value.seconds));
+    return (
+      walks: far.walks,
+      stops: Map.fromEntries(quickest.take(limits.fallbackAccessStops)),
+    );
+  }
+
   /// Stops within [radiusMeters] of [p] (nearest first).
   List<SpatialHit<Stop>> stopsNear(LatLng p, double radiusMeters) => [
     for (final h in index.within(p, radiusMeters))

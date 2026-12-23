@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/clock.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/providers.dart';
 import '../../../lines/presentation/lines_screen.dart';
+import '../../../live/presentation/line_status_view.dart';
 import '../../../reports/presentation/report_widgets.dart';
 import '../../../routing/application/places.dart';
 import '../../../routing/application/route_query.dart';
@@ -34,7 +36,7 @@ class StopSheet extends ConsumerWidget {
     );
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final now = DateTime.now();
+    final now = ref.watch(clockProvider)();
     final lines =
         network?.linesToCatchAt(stop.id, now) ?? const <TransitLine>[];
     final router = GoRouter.of(context);
@@ -106,7 +108,7 @@ class StopSheet extends ConsumerWidget {
               network: network!,
               detail: l.isOperating(now)
                   ? 'Cada ~${l.headway.minutesAt(now).round()} min'
-                  : 'Ya no pasa a esta hora',
+                  : offHoursText(l, now).title,
               onTap: () {
                 Navigator.of(context).pop();
                 router.go('/lines/${Uri.encodeComponent(l.id)}');

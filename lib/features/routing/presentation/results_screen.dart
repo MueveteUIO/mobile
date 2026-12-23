@@ -12,6 +12,7 @@ import '../../map/application/location_controller.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
+import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/route_card.dart';
 
@@ -316,7 +317,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             warning: switch (stopped(sorted[i])) {
                               final l? =>
                                 '${l.badgeLabel} parece que no está pasando',
-                              _ => null,
+                              _ => _closing(sorted[i]),
                             },
                             reportCount: sorted[i].lines.fold(
                               0,
@@ -371,4 +372,13 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
       ),
     );
   }
+}
+
+/// Said only when missing the next bus could mean missing the last one.
+String? _closing(Itinerary it) {
+  final by = it.leaveBy;
+  if (by == null || by.difference(it.departAt).inMinutes > 45) return null;
+  final round = toFiveMinutes(by);
+  return 'Sal antes de las '
+      '${Fmt.time(round.isAfter(it.departAt) ? round : by)}';
 }

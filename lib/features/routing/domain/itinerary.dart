@@ -195,6 +195,25 @@ class Itinerary {
     departAt: departAt,
   );
 
+  /// The last moment to leave and still find every ride running; null when
+  /// there is none to miss. On a corridor any of its lines will do.
+  DateTime? get leaveBy {
+    Duration? slack;
+    for (final ride in rides) {
+      Duration? longest;
+      for (final line in [ride.line!, ...ride.alternatives]) {
+        final left = line.schedule
+            .closesAt(ride.startTime)
+            ?.difference(ride.startTime);
+        if (left != null && (longest == null || left > longest)) longest = left;
+      }
+      if (longest != null && (slack == null || longest < slack)) {
+        slack = longest;
+      }
+    }
+    return slack == null ? null : departAt.add(slack);
+  }
+
   /// Total waiting time.
   Duration get totalWait => legs.fold(Duration.zero, (acc, l) => acc + l.wait);
 

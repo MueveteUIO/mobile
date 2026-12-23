@@ -150,12 +150,14 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
                     const SizedBox(height: AppSpacing.sm),
                     if (line.sign == null)
                       Text(lineEnds(line, network), style: tt.titleMedium),
-                    NumText(
-                      lineServiceSummary(line),
-                      style: tt.bodyMedium!.copyWith(
-                        fontFeatures: AppTypography.tabular,
+                    if (lineServiceSummary(line, ref.watch(clockProvider)())
+                        case final service?)
+                      NumText(
+                        service,
+                        style: tt.bodyMedium!.copyWith(
+                          fontFeatures: AppTypography.tabular,
+                        ),
                       ),
-                    ),
                     if (!line.hasExplicitShape || line.shapeInferred) ...[
                       const SizedBox(height: 4),
                       const ApproxDataChip(text: 'Recorrido estimado'),

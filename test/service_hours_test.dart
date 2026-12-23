@@ -57,4 +57,29 @@ void main() {
     expect(Stop.readableName('Parada La Y 2'), 'Parada La Y 2');
     expect(Stop.readableName('Veintimilla N-S'), 'Veintimilla hacia el sur');
   });
+
+  group('closesAt', () {
+    Schedule from(String start, String end) => _line('x', start, end).schedule;
+
+    test('is the end of the service under way', () {
+      final s = from('05:30', '22:00');
+      expect(s.closesAt(at(9, 0)), at(22, 0));
+      expect(s.closesAt(at(22, 0)), at(22, 0));
+      expect(s.closesAt(at(22, 1)), isNull);
+      expect(s.closesAt(at(5, 0)), isNull);
+    });
+
+    test('past midnight it is still the night before', () {
+      const s = Schedule(
+        weekday: ServiceWindow(startMinute: 18 * 60, endMinute: 26 * 60),
+      );
+      expect(s.closesAt(at(23, 0)), DateTime(2026, 11, 19, 2));
+      expect(s.closesAt(at(1, 0)), at(2, 0));
+      expect(s.closesAt(at(3, 0)), isNull);
+    });
+
+    test('day and night never closes', () {
+      expect(Schedule.always.closesAt(at(23, 0)), isNull);
+    });
+  });
 }

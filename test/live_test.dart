@@ -9,6 +9,7 @@ import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/data/repositories/api_reports_repository.dart';
 import 'package:muevete_uio/data/repositories/transit_repository.dart';
 import 'package:muevete_uio/data/repositories/updating_transit_repository.dart';
+import 'package:muevete_uio/features/lines/presentation/lines_screen.dart';
 import 'package:muevete_uio/features/live/application/live.dart';
 import 'package:muevete_uio/features/live/domain/line_status.dart';
 import 'package:muevete_uio/features/live/presentation/line_status_view.dart';
@@ -300,6 +301,71 @@ void main() {
         say(const LineStatus('x', ServiceState.suspected, witnesses: 3)),
         'Parece que no está pasando. 3 personas lo esperan y no llega',
       );
+    });
+
+    test('off hours it says when it runs again', () {
+      const window = ServiceWindow(startMinute: 5 * 60, endMinute: 21 * 60);
+      const line = TransitLine(
+        id: 'x',
+        code: 'x',
+        name: 'x',
+        mode: TransitMode.ecovia,
+        stopIds: ['a', 'b'],
+        shape: [LatLng(-0.2, -78.5), LatLng(-0.21, -78.5)],
+        schedule: Schedule(weekday: window, saturday: window),
+      );
+      String say(DateTime at) {
+        final t = offHoursText(line, at);
+        return '${t.title}. ${t.detail}';
+      }
+
+      // Wednesday.
+      expect(
+        say(DateTime(2026, 12, 23, 4)),
+        'Todavía no pasa. Empieza a las 05:00',
+      );
+      expect(
+        say(DateTime(2026, 12, 23, 22)),
+        'Ya no pasa a esta hora. Vuelve mañana a las 05:00',
+      );
+      expect(
+        say(DateTime(2026, 12, 24, 22)),
+        'Ya no pasa a esta hora. Vuelve el sábado a las 05:00',
+      );
+      expect(
+        say(DateTime(2026, 12, 25, 11, 30)),
+        'Hoy no pasa por el feriado. Vuelve mañana a las 05:00',
+      );
+      expect(
+        say(DateTime(2026, 12, 27, 11, 30)),
+        'Hoy no pasa. Vuelve mañana a las 05:00',
+      );
+    });
+
+    test('the summary is the one of the day', () {
+      const line = TransitLine(
+        id: 'x',
+        code: 'x',
+        name: 'x',
+        mode: TransitMode.ecovia,
+        stopIds: ['a', 'b'],
+        shape: [LatLng(-0.2, -78.5), LatLng(-0.21, -78.5)],
+        verified: true,
+        headway: Headway(peakMin: 3, offPeakMin: 5),
+        schedule: Schedule(
+          weekday: ServiceWindow(startMinute: 5 * 60, endMinute: 22 * 60),
+          saturday: ServiceWindow(startMinute: 6 * 60, endMinute: 21 * 60),
+        ),
+      );
+      expect(
+        lineServiceSummary(line, DateTime(2026, 12, 23)),
+        '05:00–22:00, cada 3–5 min',
+      );
+      expect(
+        lineServiceSummary(line, DateTime(2026, 12, 26)),
+        '06:00–21:00, cada 5 min',
+      );
+      expect(lineServiceSummary(line, DateTime(2026, 12, 25)), isNull);
     });
 
     test('the app asks only after an unusual wait', () {
