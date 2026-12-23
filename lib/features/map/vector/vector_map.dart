@@ -10,6 +10,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../profile/application/settings_controller.dart';
+import '../../routing/domain/contours.dart';
 import 'map_style.dart';
 
 /// Shared pieces of the GPU vector map (MapLibre Native).
@@ -108,6 +109,25 @@ abstract final class Geo {
             'coordinates': [for (final p in path) coord(p)],
           },
         };
+
+  /// Areas as one feature, holes and all.
+  static Map<String, Object> areas(
+    List<Area> areas, [
+    Map<String, Object> props = const {},
+  ]) => {
+    'type': 'Feature',
+    'properties': props,
+    'geometry': {
+      'type': 'MultiPolygon',
+      'coordinates': [
+        for (final a in areas)
+          [
+            for (final ring in [a.edge, ...a.holes])
+              [for (final p in ring) coord(p)],
+          ],
+      ],
+    },
+  };
 }
 
 /// [path] cut at [along] metres: what is behind the rider and what is

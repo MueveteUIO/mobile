@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/vector/reach_vector_map.dart';
 import 'package:muevete_uio/features/map/vector/route_vector_map.dart';
 import 'package:muevete_uio/features/map/vector/vector_map.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
@@ -75,6 +76,43 @@ void main() {
       ];
       expect(a.last, 1.0);
       expect(a.first, inInclusiveRange(0.2, 0.6));
+    });
+  });
+
+  group('reachFeatures', () {
+    const edge = [LatLng(0, 0), LatLng(0, 3), LatLng(3, 3), LatLng(0, 0)];
+    const hole = [LatLng(1, 1), LatLng(1, 2), LatLng(2, 2), LatLng(1, 1)];
+    const areas = [
+      (edge: edge, holes: [hole]),
+      (edge: hole, holes: <List<LatLng>>[]),
+    ];
+
+    test('the widest goes first, so that the nearest is on top', () {
+      final f = reachFeatures([areas, areas, areas], ['a', 'b', 'c']);
+      expect(
+        [for (final x in f) (x['properties']! as Map)['label']],
+        ['c', 'b', 'a'],
+      );
+    });
+
+    test('grows from the nearest, and skips what is not reached', () {
+      final f = reachFeatures(
+        [const [], areas, areas],
+        ['a', 'b', 'c'],
+        shown: 2,
+      );
+      expect((f.single['properties']! as Map)['label'], 'b');
+      expect(reachFeatures([areas], ['a'], shown: 0), isEmpty);
+    });
+
+    test('an area is its edge and then its holes, longitude first', () {
+      final g = Geo.areas(areas)['geometry']! as Map;
+      expect(g['type'], 'MultiPolygon');
+      final polygons = g['coordinates'] as List;
+      expect(polygons, hasLength(2));
+      expect(polygons.first as List, hasLength(2));
+      expect(((polygons.first as List).first as List)[1], [3.0, 0.0]);
+      expect(polygons.last as List, hasLength(1));
     });
   });
 

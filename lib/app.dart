@@ -25,6 +25,7 @@ import 'features/qa/application/qa_recorder.dart';
 import 'features/qa/presentation/qa_screen.dart';
 import 'features/routing/application/route_query.dart';
 import 'features/routing/presentation/itinerary_detail_screen.dart';
+import 'features/routing/presentation/reach_screen.dart';
 import 'features/routing/presentation/results_screen.dart';
 import 'features/routing/presentation/search_screen.dart';
 import 'features/routing/presentation/trip_mode_screen.dart';
@@ -116,6 +117,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => PickOnMapScreen(
           title: s.uri.queryParameters['title'] ?? 'Elegir en mapa',
         ),
+      ),
+      GoRoute(
+        path: '/reach',
+        parentNavigatorKey: _rootKey,
+        builder: (_, s) => ReachRoute(params: s.uri.queryParameters),
       ),
       GoRoute(
         path: '/routes',

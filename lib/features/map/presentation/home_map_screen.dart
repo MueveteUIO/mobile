@@ -1350,17 +1350,19 @@ class _PointSheet extends ConsumerWidget {
     final nearest = ref.watch(stopsOnFootProvider(point))?.firstOrNull;
     final coords =
         '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
-    final facts = <(IconData, String)>[
+    final facts = <(IconData, String, Stop?)>[
       if (me != null)
         (
           Icons.near_me_outlined,
           'A ${Fmt.distance(GeoUtils.haversine(me, point))} de ti',
+          null,
         ),
       if (nearest != null)
         (
           Icons.signpost_outlined,
           'Parada más cercana: ${nearest.stop.name} '
               '(${Fmt.minutes(nearest.walk.duration)} min a pie)',
+          nearest.stop,
         ),
     ];
     return SafeArea(
@@ -1407,16 +1409,36 @@ class _PointSheet extends ConsumerWidget {
                 ),
               ),
             ),
-            for (final (icon, text) in facts)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(icon, size: 20, color: cs.primary),
-                    const SizedBox(width: 8),
-                    Expanded(child: NumText(text, style: tt.bodyMedium)),
-                  ],
+            for (final (icon, text, stop) in facts)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: stop == null
+                    ? null
+                    : () {
+                        ref.read(hapticsProvider).tap();
+                        Navigator.of(context).pop();
+                        showStopSheet(context, stop);
+                      },
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: stop == null ? 0 : kMinInteractiveDimension,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 20, color: cs.primary),
+                        const SizedBox(width: 8),
+                        Expanded(child: NumText(text, style: tt.bodyMedium)),
+                        if (stop != null)
+                          Icon(
+                            Icons.chevron_right,
+                            size: 20,
+                            color: cs.onSurfaceVariant,
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             if (!inside)
@@ -1455,14 +1477,15 @@ class _PointSheet extends ConsumerWidget {
                     router.push('/search');
                   },
                 ),
-                if (nearest != null)
+                if (inside)
                   TextButton.icon(
-                    icon: const Icon(Icons.signpost_outlined),
-                    label: const Text('Ver parada'),
+                    icon: const Icon(Icons.travel_explore),
+                    label: const Text('Hasta dónde llego'),
                     onPressed: () {
                       ref.read(hapticsProvider).tap();
+                      final router = GoRouter.of(context);
                       Navigator.of(context).pop();
-                      showStopSheet(context, nearest.stop);
+                      router.push(RouteQuery.reach(place));
                     },
                   ),
               ],

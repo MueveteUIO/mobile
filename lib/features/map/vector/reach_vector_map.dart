@@ -1,0 +1,283 @@
+import 'dart:math' show Point;
+
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' as ml;
+
+import '../../../core/theme/app_tokens.dart';
+import '../../routing/domain/contours.dart';
+import 'map_style.dart';
+import 'vector_map.dart';
+
+/// The first [shown] of [bands], the widest first: each one is drawn over the
+/// ones around it, so the nearer the deeper. [labels] name them.
+List<Map<String, Object>> reachFeatures(
+  List<List<Area>> bands,
+  List<String> labels, {
+  int? shown,
+}) => [
+  for (var i = (shown ?? bands.length) - 1; i >= 0; i--)
+    if (bands[i].isNotEmpty) Geo.areas(bands[i], {'label': labels[i]}),
+];
+
+/// What is reached from a place, step by step, on the vector map.
+class ReachVectorMap extends StatefulWidget {
+  const ReachVectorMap({
+    super.key,
+    required this.from,
+    required this.bands,
+    required this.labels,
+    required this.onTap,
+    this.picked,
+    this.padding = const EdgeInsets.all(32),
+  });
+
+  final LatLng from;
+
+  /// From the nearest to the farthest; empty until they are known.
+  final List<List<Area>> bands;
+
+  /// Name of each of [bands].
+  final List<String> labels;
+
+  final ValueChanged<LatLng> onTap;
+
+  /// Point the rider asked about.
+  final LatLng? picked;
+
+  /// Space covered by other widgets (sheet, status bar).
+  final EdgeInsets padding;
+
+  @override
+  State<ReachVectorMap> createState() => _ReachVectorMapState();
+}
+
+class _ReachVectorMapState extends State<ReachVectorMap>
+    with SingleTickerProviderStateMixin, RestingMap {
+  ml.MapLibreMapController? _map;
+  bool _ready = false, _pushing = false;
+
+  /// Place already framed and grown from.
+  LatLng? _grown;
+
+  /// What the map has: uploading it again would only cost battery.
+  (List<List<Area>>, int)? _sent;
+
+  late final AnimationController _grow = AnimationController(
+    vsync: this,
+    duration: AppDurations.routeDraw,
+  )..addListener(_push);
+
+  @override
+  void didUpdateWidget(covariant ReachVectorMap old) {
+    super.didUpdateWidget(old);
+    if (old.from != widget.from || old.picked != widget.picked) _points();
+    if (old.bands != widget.bands) _show();
+  }
+
+  @override
+  void dispose() {
+    _grow.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onStyle() async {
+    final map = _map;
+    if (map == null || !mounted) return;
+    final cs = Theme.of(context).colorScheme;
+    final palette = cs.brightness == Brightness.dark
+        ? MapPalette.night
+        : MapPalette.day;
+    final ink = cssHex(cs.primary.toARGB32());
+    _ready = false;
+    _sent = null;
+    await map.addGeoJsonSource('reach', Geo.collection(const []));
+    await map.addFillLayer(
+      'reach',
+      'reach-areas',
+      ml.FillLayerProperties(fillColor: ink, fillOpacity: 0.14),
+      belowLayerId: firstLabelLayer,
+      // Taps are for the map: what matters is where, not on what.
+      enableInteraction: false,
+    );
+    await map.addLineLayer(
+      'reach',
+      'reach-edges',
+      ml.LineLayerProperties(
+        lineColor: ink,
+        lineWidth: const [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          1,
+          14,
+          2,
+        ],
+        lineJoin: 'round',
+      ),
+      belowLayerId: firstLabelLayer,
+      enableInteraction: false,
+    );
+    await map.addSymbolLayer(
+      'reach',
+      'reach-labels',
+      ml.SymbolLayerProperties(
+        symbolPlacement: 'line',
+        symbolSpacing: 280,
+        textField: const ['get', 'label'],
+        textFont: VectorStyle.fontBold,
+        textSize: 13,
+        textColor: cssHex(palette.label.toARGB32()),
+        textHaloColor: cssHex(palette.halo.toARGB32()),
+        textHaloWidth: 2,
+        textMaxAngle: 40,
+      ),
+      enableInteraction: false,
+    );
+    await map.addImage(
+      'pin',
+      await markerPng(
+        icon: Icons.location_on,
+        color: cs.secondary,
+        size: 48,
+        iconSize: 44,
+        shadow: true,
+      ),
+      false,
+      imageScale,
+    );
+    await map.addGeoJsonSource('reach-points', Geo.collection(const []));
+    await map.addCircleLayer(
+      'reach-points',
+      'reach-from',
+      ml.CircleLayerProperties(
+        circleRadius: 6,
+        circleColor: cssHex(cs.surfaceContainerLowest.toARGB32()),
+        circleStrokeColor: ink,
+        circleStrokeWidth: 4,
+      ),
+      filter: const [
+        '!',
+        ['get', 'picked'],
+      ],
+      enableInteraction: false,
+    );
+    await map.addSymbolLayer(
+      'reach-points',
+      'reach-picked',
+      const ml.SymbolLayerProperties(
+        iconImage: 'pin',
+        iconAnchor: 'bottom',
+        iconAllowOverlap: true,
+      ),
+      filter: const ['get', 'picked'],
+      enableInteraction: false,
+    );
+    if (!mounted) return;
+    _ready = true;
+    await _points();
+    await _show();
+  }
+
+  Future<void> _points() async {
+    final map = _map;
+    if (map == null || !_ready) return;
+    await map.setGeoJsonSource(
+      'reach-points',
+      Geo.collection([
+        Geo.point(widget.from, {'picked': false}),
+        if (widget.picked case final p?) Geo.point(p, {'picked': true}),
+      ]),
+    );
+  }
+
+  /// A new place grows from it, step by step; a new time just changes.
+  Future<void> _show() async {
+    if (!_ready || widget.bands.isEmpty) return;
+    if (_grown == widget.from) return _push();
+    final first = _grown == null;
+    _grown = widget.from;
+    await _frame(animate: !first);
+    if (!mounted) return;
+    AppMotion.reduced(context) ? _grow.value = 1 : _grow.forward(from: 0);
+    await _push();
+  }
+
+  /// Uploads the steps shown so far; changes that arrive while one is being
+  /// uploaded are skipped, except the last.
+  Future<void> _push() async {
+    final map = _map;
+    if (map == null || !_ready || _pushing) return;
+    _pushing = true;
+    try {
+      while (mounted) {
+        final bands = widget.bands;
+        final next = (
+          bands,
+          (AppCurves.routeDraw.transform(_grow.value) * bands.length).ceil(),
+        );
+        if (next == _sent) break;
+        _sent = next;
+        await map.setGeoJsonSource(
+          'reach',
+          Geo.collection(reachFeatures(bands, widget.labels, shown: next.$2)),
+        );
+      }
+    } catch (e) {
+      debugPrint('ReachVectorMap: update failed ($e)');
+    } finally {
+      _pushing = false;
+    }
+  }
+
+  Future<void> _frame({required bool animate}) async {
+    final map = _map;
+    final b = boundsOf([
+      widget.from,
+      for (final a in widget.bands.last) ...a.edge,
+    ]);
+    if (map == null || b == null) return;
+    final p = widget.padding;
+    final update = ml.CameraUpdate.newLatLngBounds(
+      b,
+      left: p.left,
+      top: p.top,
+      right: p.right,
+      bottom: p.bottom,
+    );
+    if (animate && mounted && !AppMotion.reduced(context)) {
+      await map.animateCamera(
+        update,
+        duration: const Duration(milliseconds: 500),
+      );
+    } else {
+      await map.moveCamera(update);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ml.MapLibreMap(
+      styleString: VectorStyle.of(
+        dark: Theme.of(context).brightness == Brightness.dark,
+      ),
+      initialCameraPosition: ml.CameraPosition(
+        target: toMl(widget.from),
+        zoom: 12,
+      ),
+      onMapCreated: (c) {
+        _map = c;
+        restWhenCovered(c);
+      },
+      onStyleLoadedCallback: _onStyle,
+      onMapClick: (_, p) => widget.onTap(LatLng(p.latitude, p.longitude)),
+      compassEnabled: false,
+      tiltGesturesEnabled: false,
+      attributionButtonPosition: ml.AttributionButtonPosition.topRight,
+      attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      attributionButtonMargins: Point(12, widget.padding.top + 8),
+      minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
+    );
+  }
+}

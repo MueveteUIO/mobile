@@ -23,8 +23,8 @@ List<Area> areasUnder(
   required double limit,
   required double steepest,
   required LatLng Function(double row, double col) place,
-  double least = 3,
-  double leastHole = 12,
+  double least = 20,
+  double leastHole = 20,
 }) {
   double value(int r, int c) => r < 0 || c < 0 || r >= rows || c >= cols
       ? double.infinity
