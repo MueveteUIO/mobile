@@ -257,6 +257,22 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('the route sheet opens under the way back', (tester) async {
+      final c = await pumpApp(tester);
+      // A phone with a status bar.
+      tester.view.padding = const FakeViewPadding(top: 40 * 3);
+      await pushTo(tester, c, routesLocation('/0'));
+      await tester.tap(find.bySemanticsLabel('Expandir detalles'));
+      await settle(tester, 5);
+      final handle = find.bySemanticsLabel('Contraer detalles');
+      final back = find.byTooltip('Volver');
+      expect(
+        tester.getRect(handle).top,
+        greaterThanOrEqualTo(tester.getRect(back).bottom),
+      );
+      await tearDownApp(tester);
+    });
+
     testWidgets('a walk says how much it climbs only when it is felt', (
       tester,
     ) async {

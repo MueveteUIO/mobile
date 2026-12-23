@@ -308,11 +308,17 @@ class _StopsTab extends StatelessWidget {
               segments: [
                 ButtonSegment(
                   value: false,
-                  label: Text('Hacia ${network.headingOf(line)}'),
+                  label: Text(
+                    'Hacia ${network.headingOf(line)}',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
                 ButtonSegment(
                   value: true,
-                  label: Text('Hacia ${network.headingOf(line, back: true)}'),
+                  label: Text(
+                    'Hacia ${network.headingOf(line, back: true)}',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ],
               selected: {back},
