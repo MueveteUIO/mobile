@@ -40,6 +40,18 @@ abstract final class Fmt {
     return '${m ~/ 60} h ${_two(m % 60)} min';
   }
 
+  /// "Llegas 08:25, en 12 min", without the wait when there is none left.
+  /// [about]: the hour is a guess.
+  static String arrival(
+    DateTime at, {
+    required DateTime now,
+    bool about = false,
+  }) {
+    final left = at.difference(now);
+    return 'Llegas ${about ? '~' : ''}${time(at)}'
+        '${left.inSeconds < 30 ? '' : ', en ${duration(left)}'}';
+  }
+
   /// Rounded minutes (at least 1).
   static int minutes(Duration d) {
     final m = (d.inSeconds / 60).round();

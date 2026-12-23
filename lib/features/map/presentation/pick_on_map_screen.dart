@@ -23,7 +23,8 @@ class PickOnMapScreen extends ConsumerStatefulWidget {
   ConsumerState<PickOnMapScreen> createState() => _PickOnMapScreenState();
 }
 
-class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen> {
+class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
+    with RestingMap {
   final MapController _map = MapController();
   late LatLng _center =
       ref.read(locationControllerProvider).position ??
@@ -61,7 +62,10 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen> {
                       zoom: 15.5,
                     ),
                     trackCameraPosition: true,
-                    onMapCreated: (c) => _vector = c,
+                    onMapCreated: (c) {
+                      _vector = c;
+                      restWhenCovered(c);
+                    },
                     compassEnabled: false,
                     tiltGesturesEnabled: false,
                     minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),

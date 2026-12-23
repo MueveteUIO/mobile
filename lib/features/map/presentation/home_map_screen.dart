@@ -1352,7 +1352,7 @@ class _PointSheet extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
-                  'Este punto está fuera de la zona cubierta (Calderón – Guamaní).',
+                  'Este punto está fuera del área que cubre MuéveteUIO.',
                   style: tt.bodyMedium,
                 ),
               ),
