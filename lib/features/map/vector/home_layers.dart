@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/mode_ui.dart';
@@ -84,47 +85,49 @@ List<double>? dashArray(String group, double width) {
 }
 
 /// The home network, styled like the raster map: rapid transit cased and
-/// at full color, street buses as faint hairlines, and the lines that stop
-/// near the rider ([emphasized]) drawn strong on top.
+/// at full color, street buses as faint hairlines. [faded] steps it back
+/// behind the lines near the rider ([nearLines]).
+///
+/// Every shape in the city: it goes to the map once, not with each pan.
 Map<String, Object> homeLines(
   List<TransitLine> lines, {
   required Brightness brightness,
-  Set<String> emphasized = const {},
-}) {
-  final out = <Map<String, Object>>[];
-  for (final l in lines) {
+  bool faded = false,
+}) => Geo.collection([
+  for (final l in lines)
     // Stops joined with straight strokes would cross parks and campuses.
-    if (!l.hasExplicitShape) continue;
-    final s = TransitModeStyle.of(l.mode.styleKey, brightness: brightness);
-    final strong = emphasized.contains(l.id);
-    final bus = _isBus(l) && !strong;
-    final alpha = strong
-        ? 1.0
-        : bus
-        ? (emphasized.isEmpty ? 0.35 : 0.25)
-        : (emphasized.isNotEmpty ? 0.45 : 0.75);
-    final paint = {
-      'color': cssHex(s.color.toARGB32()),
-      'w': bus
-          ? 1.5
-          : (strong ? s.strokeWidth : math.max(3, s.strokeWidth - 2)),
-      'a': alpha,
-      'bus': bus,
-      'strong': strong,
-      'g': dashGroup(s),
-      'z': strong ? 2 : (bus ? 0 : 1),
-    };
-    for (final path in [
-      l.shape,
-      // The stop near the rider may be on the way back only.
-      if (strong && l.hasOwnReturn) l.returnShape,
-    ]) {
-      final f = Geo.line(smoothShape(path), paint);
-      if (f != null) out.add(f);
-    }
-  }
-  return Geo.collection(out);
-}
+    if (l.hasExplicitShape)
+      if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
+          case final s)
+        ?Geo.line(smoothShape(l.shape), {
+          'color': cssHex(s.color.toARGB32()),
+          'w': _isBus(l) ? 1.5 : math.max(3, s.strokeWidth - 2),
+          'a': _isBus(l) ? (faded ? 0.25 : 0.35) : (faded ? 0.45 : 0.75),
+          'bus': _isBus(l),
+          'g': dashGroup(s),
+        }),
+]);
+
+/// The lines that stop near the rider ([ids]), drawn strong over the rest.
+Map<String, Object> nearLines(
+  List<TransitLine> lines,
+  Set<String> ids, {
+  required Brightness brightness,
+}) => Geo.collection([
+  for (final l in lines)
+    if (l.hasExplicitShape && ids.contains(l.id))
+      if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
+          case final s)
+        // The stop near the rider may be on the way back only.
+        for (final path in [l.shape, if (l.hasOwnReturn) l.returnShape])
+          ?Geo.line(smoothShape(path), {
+            'color': cssHex(s.color.toARGB32()),
+            'w': s.strokeWidth,
+            'a': 1,
+            'bus': false,
+            'g': dashGroup(s),
+          }),
+]);
 
 /// Distinct dash groups in [lines] (one line layer each).
 Set<String> dashGroups(List<TransitLine> lines, Brightness brightness) => {
@@ -191,3 +194,26 @@ Map<String, Object> homeReports(List<UserReport> reports) => Geo.collection([
 
 /// Style image name of a report type's marker.
 String reportIcon(ReportType t) => 'report-${t.name}';
+
+/// Ground the rider may be on, given the receiver's error in metres.
+/// Empty while the mark itself covers it: a ring hugging the arrow says
+/// nothing and is one more thing on the map.
+Map<String, Object> accuracyArea(LatLng at, double? metres) {
+  if (metres == null || metres < 20) return Geo.collection(const []);
+  const d = Distance();
+  return Geo.collection([
+    {
+      'type': 'Feature',
+      'properties': const <String, Object>{},
+      'geometry': {
+        'type': 'Polygon',
+        'coordinates': [
+          [
+            for (var a = 0; a <= 360; a += 10)
+              Geo.coord(d.offset(at, metres, a % 360)),
+          ],
+        ],
+      },
+    },
+  ]);
+}

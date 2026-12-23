@@ -13,13 +13,22 @@ import '../../../../core/widgets/mode_ui.dart';
 import '../../../../core/widgets/report_type_ui.dart';
 import '../../../../data/providers.dart';
 import '../../../reports/application/reports_controller.dart';
+import '../../application/compass.dart';
 import '../../application/location_controller.dart';
 import '../../application/map_layers.dart';
 import '../../application/map_state.dart';
+import '../../application/puck_gate.dart';
 import '../../traffic/traffic_model.dart';
 import '../../vector/home_layers.dart';
 import '../../vector/map_style.dart';
 import '../../vector/vector_map.dart';
+
+/// On Android the app says which way the rider faces. MapLibre's own
+/// compass animates the mark twice a second, for good: a phone lying still
+/// redrew the map 50 times a second. It also points where the phone does,
+/// which on a bus is anywhere. iOS filters its compass in the system and
+/// knows no other way to show a heading.
+bool get _appTurnsPuck => defaultTargetPlatform == TargetPlatform.android;
 
 /// Drives a [HomeVectorMap] from the home screen: flights, the follow
 /// modes and north-up. Reads the camera back for the screen.
@@ -95,7 +104,10 @@ class HomeVectorController {
       map.updateMyLocationTrackingMode(switch (_mode) {
         CameraMode.free => ml.MyLocationTrackingMode.none,
         CameraMode.follow => ml.MyLocationTrackingMode.tracking,
-        CameraMode.followHeading => ml.MyLocationTrackingMode.trackingCompass,
+        CameraMode.followHeading =>
+          _appTurnsPuck
+              ? ml.MyLocationTrackingMode.trackingGps
+              : ml.MyLocationTrackingMode.trackingCompass,
       });
 
   Future<void> northUp({bool reduceMotion = false}) async {
@@ -172,11 +184,15 @@ enum _Group { lines, stops, reports, traffic, liveTraffic }
 class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false;
+  final _gate = PuckGate();
+
+  /// Last way the rider faced; null until something knows.
+  double? _heading;
   String? _style;
   final Map<_Group, List<String>> _ids = {};
 
   // What the map shows now, to upload only what changed.
-  Object? _linesKey, _stopsKey, _reportsKey, _trafficKey, _visKey;
+  Object? _linesKey, _nearKey, _stopsKey, _reportsKey, _trafficKey, _visKey;
   double? _busMinZoom;
   List<UserReport> _reports = const [];
   bool _syncing = false, _dirty = false;
@@ -192,6 +208,16 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     widget.controller._state = this;
     widget.pin.addListener(_pushPin);
     ref.listenManual(locationControllerProvider, (_, s) => _pushLocation(s));
+    if (_appTurnsPuck) {
+      ref.listenManual(riderHeadingProvider, (_, h) {
+        if (h == null) return;
+        final first = _heading == null;
+        _heading = h;
+        // From a plain dot to an arrow.
+        if (first) setState(() {});
+        _pushLocation(ref.read(locationControllerProvider));
+      }, fireImmediately: true);
+    }
   }
 
   @override
@@ -230,7 +256,8 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     final map = _map;
     if (map == null || !mounted) return;
     _ready = false;
-    _linesKey = _stopsKey = _reportsKey = _trafficKey = _visKey = null;
+    _linesKey = _nearKey = _stopsKey = null;
+    _reportsKey = _trafficKey = _visKey = null;
     _busMinZoom = null;
     _ids.clear();
     final theme = Theme.of(context);
@@ -295,6 +322,18 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         );
         _ids[_Group.liveTraffic] = ['traffic-live'];
       }
+      // Under everything else: how far off the position may be.
+      await map.addGeoJsonSource('accuracy', _empty);
+      await map.addFillLayer(
+        'accuracy',
+        'accuracy',
+        const ml.FillLayerProperties(
+          fillColor: VectorStyle.rider,
+          fillOpacity: 0.12,
+        ),
+        enableInteraction: false,
+      );
+
       await map.addGeoJsonSource('traffic', _empty);
       final traffic = <String>[];
       // Zoom may only drive a top-level step, so each width variant is a
@@ -389,69 +428,66 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
 
       // Transit lines: faint street buses, cased rapid transit, one layer
       // per dash pattern (MapLibre cannot vary dashes per feature).
-      await map.addGeoJsonSource('lines', _empty);
-      await map.addLineLayer(
-        'lines',
-        'lines-casing',
-        ml.LineLayerProperties(
-          lineColor: casing,
-          lineOpacity: ['get', 'a'],
-          lineWidth: [
-            '+',
-            ['get', 'w'],
-            [
-              'case',
-              ['get', 'strong'],
-              4,
-              2,
-            ],
-          ],
-          lineCap: 'round',
-          lineJoin: 'round',
-          lineSortKey: ['get', 'z'],
-        ),
-        filter: [
-          '!',
-          ['get', 'bus'],
-        ],
-        belowLayerId: names,
-        enableInteraction: false,
-      );
-      final lineIds = ['lines-casing'];
       final groups = <String, double>{};
       for (final m in TransitMode.values) {
         final s = TransitModeStyle.of(m.styleKey, brightness: brightness);
         groups.putIfAbsent(dashGroup(s), () => s.strokeWidth);
       }
-      for (final MapEntry(key: g, value: w) in groups.entries) {
+      final lineIds = <String>[];
+      // The network, and over it the lines near the rider.
+      for (final (source, casingWidth) in [('lines', 2), ('near', 4)]) {
+        await map.addGeoJsonSource(source, _empty);
         await map.addLineLayer(
-          'lines',
-          'lines-$g',
+          source,
+          '$source-casing',
           ml.LineLayerProperties(
-            lineColor: ['get', 'color'],
+            lineColor: casing,
             lineOpacity: ['get', 'a'],
-            lineWidth: ['get', 'w'],
+            lineWidth: [
+              '+',
+              ['get', 'w'],
+              casingWidth,
+            ],
             lineCap: 'round',
             lineJoin: 'round',
-            lineDasharray: dashArray(g, w),
-            lineSortKey: ['get', 'z'],
           ),
           filter: [
-            'all',
-            [
-              '!',
-              ['get', 'bus'],
-            ],
-            [
-              '==',
-              ['get', 'g'],
-              g,
-            ],
+            '!',
+            ['get', 'bus'],
           ],
           belowLayerId: names,
           enableInteraction: false,
         );
-        lineIds.add('lines-$g');
+        lineIds.add('$source-casing');
+        for (final MapEntry(key: g, value: w) in groups.entries) {
+          await map.addLineLayer(
+            source,
+            '$source-$g',
+            ml.LineLayerProperties(
+              lineColor: ['get', 'color'],
+              lineOpacity: ['get', 'a'],
+              lineWidth: ['get', 'w'],
+              lineCap: 'round',
+              lineJoin: 'round',
+              lineDasharray: dashArray(g, w),
+            ),
+            filter: [
+              'all',
+              [
+                '!',
+                ['get', 'bus'],
+              ],
+              [
+                '==',
+                ['get', 'g'],
+                g,
+              ],
+            ],
+            belowLayerId: names,
+            enableInteraction: false,
+          );
+          lineIds.add('$source-$g');
+        }
       }
       _ids[_Group.lines] = lineIds;
 
@@ -557,6 +593,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     }
     if (!mounted) return;
     _ready = true;
+    _gate.reset();
     _pushLocation(ref.read(locationControllerProvider));
     _pushPin();
     if (widget.controller._mode != CameraMode.free) {
@@ -659,12 +696,28 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         if (near != null && near.isNotEmpty)
           for (final l in near.first.lines.take(4)) l.id,
       };
-      final key = (net, brightness, emphasized.join(','));
+      final key = (net, brightness, emphasized.isNotEmpty);
       if (key != _linesKey) {
         _linesKey = key;
         await map.setGeoJsonSource(
           'lines',
-          homeLines(net.lines, brightness: brightness, emphasized: emphasized),
+          homeLines(
+            net.lines,
+            brightness: brightness,
+            faded: emphasized.isNotEmpty,
+          ),
+        );
+      }
+      final nearKey = (
+        net,
+        brightness,
+        (emphasized.toList()..sort()).join(','),
+      );
+      if (nearKey != _nearKey) {
+        _nearKey = nearKey;
+        await map.setGeoJsonSource(
+          'near',
+          nearLines(net.lines, emphasized, brightness: brightness),
         );
       }
     }
@@ -721,12 +774,26 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     final map = _map;
     final p = s.position;
     if (map == null || !_ready || p == null) return;
+    final heading = _appTurnsPuck ? _heading : s.heading;
+    if (!_gate.admits(
+      p,
+      accuracy: s.accuracy,
+      heading: heading,
+      now: DateTime.now(),
+    )) {
+      return;
+    }
+    if (_appTurnsPuck) {
+      map
+          .setGeoJsonSource('accuracy', accuracyArea(p, s.accuracy))
+          .catchError((Object e) => debugPrint('HomeVectorMap: area ($e)'));
+    }
     map
         .updateManualLocation(
           ml.ManualLocationUpdate(
             target: toMl(p),
             horizontalAccuracy: s.accuracy,
-            bearing: s.heading,
+            bearing: heading,
             timestamp: s.fixAt,
           ),
         )
@@ -800,14 +867,25 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
             widget.onLongPress?.call(LatLng(p.latitude, p.longitude)),
         locationSource: const ml.ManualLocationSource(),
         myLocationEnabled: true,
-        myLocationRenderMode: ml.MyLocationRenderMode.compass,
-        myLocationStyle: const ml.MyLocationStyle(
-          fillColor: Color(0xFF1A3E96),
-          bearingColor: Color(0xFF1A3E96),
-          accuracyColor: Color(0xFF1A3E96),
-          // A pulse redraws the whole map all the time, even standing still.
-          pulseEnabled: false,
-        ),
+        myLocationRenderMode: !_appTurnsPuck
+            ? ml.MyLocationRenderMode.compass
+            : _heading == null
+            ? ml.MyLocationRenderMode.normal
+            : ml.MyLocationRenderMode.gps,
+        // A pulse redraws the whole map all the time, even standing still.
+        myLocationStyle: _appTurnsPuck
+            // Its colours are in android/app/src/main/res/drawable
+            // (maplibre_user_*): a tint here would flood the arrow.
+            ? const ml.MyLocationStyle(
+                accuracyCircleEnabled: false,
+                pulseEnabled: false,
+              )
+            : const ml.MyLocationStyle(
+                fillColor: Color(0xFF1A3E96),
+                bearingColor: Color(0xFF1A3E96),
+                accuracyColor: Color(0xFF1A3E96),
+                pulseEnabled: false,
+              ),
         compassEnabled: false,
         // The bottom belongs to the thumb; credits stay visible on top.
         attributionButtonPosition: ml.AttributionButtonPosition.topRight,

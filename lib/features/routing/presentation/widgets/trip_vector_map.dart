@@ -9,6 +9,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import '../../../../core/geo/geo.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/mode_ui.dart';
+import '../../../map/application/puck_gate.dart';
 import '../../../map/vector/map_style.dart';
 import '../../../map/vector/vector_map.dart';
 import '../../domain/routing.dart';
@@ -134,6 +135,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
   bool _ready = false;
   _View _view = _View.follow;
   double _lastBearing = 0;
+  final _gate = PuckGate();
 
   /// Brings the map back to the rider after a look around.
   Timer? _return;
@@ -257,6 +259,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     );
     if (!mounted) return;
     _ready = true;
+    _gate.reset();
     await map.updateContentInsets(widget.covered.value);
     await _update();
     if (_view == _View.follow) await _startFollow(animate: false);
@@ -306,6 +309,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
             ? bearingAlong(trip.legs[leg].path, along)
             : widget.course?.call() ?? (newTrip ? g?.bearing : null)) ??
         _lastBearing;
+    final now = DateTime.now();
     try {
       await Future.wait([
         if (g != null) ...[
@@ -313,13 +317,14 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           map.setGeoJsonSource('trip-ahead', g.ahead),
         ],
         if (newTrip) map.setGeoJsonSource('trip-stops', _stops(brightness)),
-        map.updateManualLocation(
-          ml.ManualLocationUpdate(
-            target: toMl(at),
-            bearing: _lastBearing,
-            timestamp: DateTime.now(),
+        if (_gate.admits(at, heading: _lastBearing, now: now))
+          map.updateManualLocation(
+            ml.ManualLocationUpdate(
+              target: toMl(at),
+              bearing: _lastBearing,
+              timestamp: now,
+            ),
           ),
-        ),
       ]);
     } catch (e) {
       debugPrint('TripVectorMap: update failed ($e)');

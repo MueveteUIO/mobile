@@ -122,7 +122,7 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
       },
     );
     ref.listenManual(riderHeadingProvider, (_, h) {
-      // The vector map turns with MapLibre's own compass tracking.
+      // The vector map turns by itself (see HomeVectorMap).
       if (_vector) return;
       if (h == null || _mode.value != CameraMode.followHeading) return;
       _followCam.follow(rotation: -h, jump: AppMotion.reduced(context));
