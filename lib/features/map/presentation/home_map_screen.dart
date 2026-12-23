@@ -532,56 +532,61 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
               ),
             ],
           );
-    return Scaffold(
-      body: MapSheetLayout(
-        map: map,
-        controller: _sheet,
-        overlays: [
-          if (layers.traffic)
-            const Positioned(
-              top: 0,
-              left: AppSpacing.gutter,
-              child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.sm),
-                  child: TrafficLegendPill(),
+    return StatusBarIcons(
+      light:
+          layers.base == MapBaseType.satelite ||
+          Theme.of(context).brightness == Brightness.dark,
+      child: Scaffold(
+        body: MapSheetLayout(
+          map: map,
+          controller: _sheet,
+          overlays: [
+            if (layers.traffic)
+              const Positioned(
+                top: 0,
+                left: AppSpacing.gutter,
+                child: SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.sm),
+                    child: TrafficLegendPill(),
+                  ),
                 ),
               ),
-            ),
-          Positioned.fill(
-            child: _MapControls(
-              mode: _mode,
-              rotation: _rotation,
-              onLocate: _locate,
-              onNorth: _resetNorth,
-              onReport: _report,
-            ),
-          ),
-        ],
-        sheetChildren: [
-          _SearchPill(
-            onTap: () {
-              ref.read(hapticsProvider).tap();
-              context.push('/search');
-            },
-          ),
-          const _QuickPlaces(),
-          const _NetworkStatus(),
-          const _TripGreeting(),
-          if (layers.traffic) ...[
-            SectionHeader(
-              'Tráfico ahora',
-              trailing: IconButton(
-                tooltip: '¿De dónde sale el tráfico?',
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => showTrafficInfo(context),
+            Positioned.fill(
+              child: _MapControls(
+                mode: _mode,
+                rotation: _rotation,
+                onLocate: _locate,
+                onNorth: _resetNorth,
+                onReport: _report,
               ),
             ),
-            const TrafficNowCard(),
           ],
-          const _NearbyReports(),
-          const _NearbyStops(),
-        ],
+          sheetChildren: [
+            _SearchPill(
+              onTap: () {
+                ref.read(hapticsProvider).tap();
+                context.push('/search');
+              },
+            ),
+            const _QuickPlaces(),
+            const _NetworkStatus(),
+            const _TripGreeting(),
+            if (layers.traffic) ...[
+              SectionHeader(
+                'Tráfico ahora',
+                trailing: IconButton(
+                  tooltip: '¿De dónde sale el tráfico?',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => showTrafficInfo(context),
+                ),
+              ),
+              const TrafficNowCard(),
+            ],
+            const _NearbyReports(),
+            const _NearbyStops(),
+          ],
+        ),
       ),
     );
   }

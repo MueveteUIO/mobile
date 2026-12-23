@@ -113,6 +113,9 @@ class _TripState extends ConsumerState<_Trip> {
   Timer? _tick;
   late DateTime _lastFix;
 
+  late final DateTime _leftAt;
+  Duration _took = Duration.zero;
+
   /// Another plan is on its way, when the last one was asked for, and whether
   /// it found nothing.
   bool _rerouting = false;
@@ -146,7 +149,7 @@ class _TripState extends ConsumerState<_Trip> {
     _alerts = ref.read(tripAlertsProvider);
     _qa = ref.read(qaRecorderProvider.notifier);
     _life = AppLifecycleListener(onShow: _alerts.clear);
-    _lastFix = ref.read(clockProvider)();
+    _lastFix = _leftAt = ref.read(clockProvider)();
     _tick = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && !_done) setState(() {});
     });
@@ -359,6 +362,7 @@ class _TripState extends ConsumerState<_Trip> {
     _alert();
     _watchWait();
     if (_done) {
+      _took = ref.read(clockProvider)().difference(_leftAt);
       _setSimulate(false);
       // Whoever arrives pockets the phone with this screen open.
       _location.stopTracking(holder: this);
@@ -408,7 +412,7 @@ class _TripState extends ConsumerState<_Trip> {
   }
 
   String _arrivalText() {
-    if (_done) return 'Llegaste';
+    if (_done) return '${Fmt.duration(_took)} de viaje';
     final live = _live;
     final it = _trip.itinerary;
     final at = live?.arrival ?? it.departAt.add(it.duration);
@@ -465,7 +469,7 @@ class _TripState extends ConsumerState<_Trip> {
       _spoken = [
         if (prepare) 'Prepárate para bajar',
         ins.title,
-        ins.subtitle,
+        if (ins.subtitle.isNotEmpty) ins.subtitle,
         if (ins.nextStop != null && !ins.alightNext)
           'Próxima parada: ${ins.nextStop}',
       ].join('. ');
@@ -685,7 +689,8 @@ class _TripState extends ConsumerState<_Trip> {
                   width: double.infinity,
                   child: _done
                       ? FilledButton(
-                          onPressed: () => context.pop(),
+                          // The route is over: nothing to go back to.
+                          onPressed: () => context.go('/'),
                           child: const Text('Terminar viaje'),
                         )
                       : OutlinedButton(
@@ -771,13 +776,14 @@ class _InstructionCard extends StatelessWidget {
                       instruction.title,
                       style: tt.titleLarge!.copyWith(color: fg),
                     ),
-                    NumText(
-                      instruction.subtitle,
-                      style: tt.titleMedium!.copyWith(
-                        color: fg,
-                        fontFeatures: AppTypography.tabular,
+                    if (instruction.subtitle.isNotEmpty)
+                      NumText(
+                        instruction.subtitle,
+                        style: tt.titleMedium!.copyWith(
+                          color: fg,
+                          fontFeatures: AppTypography.tabular,
+                        ),
                       ),
-                    ),
                     if (instruction.nextStop != null && !getOff)
                       Text(
                         'Próxima parada: ${instruction.nextStop}',

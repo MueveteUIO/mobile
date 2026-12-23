@@ -115,8 +115,8 @@ class TripPlan {
   }) {
     if (index >= steps.length) {
       return TripInstruction(
-        title: '¡Llegaste!',
-        subtitle: 'Llegaste a ${_place(itinerary.legs.last.to)}.',
+        title: 'Llegaste a ${_place(itinerary.legs.last.to)}',
+        subtitle: '',
         actionLabel: '',
       );
     }

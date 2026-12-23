@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Window size classes (Material 3): compact < 600 dp ≤ medium < 840 dp.
 abstract final class AppBreakpoints {
@@ -29,6 +30,25 @@ class ReadableWidth extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: AppBreakpoints.readable),
       child: child,
     ),
+  );
+}
+
+/// The clock and battery of the phone, [light] over a dark [child].
+class StatusBarIcons extends StatelessWidget {
+  const StatusBarIcons({super.key, required this.light, required this.child});
+
+  final bool light;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: light ? Brightness.light : Brightness.dark,
+      // iOS names the bar, not its icons.
+      statusBarBrightness: light ? Brightness.dark : Brightness.light,
+    ),
+    child: child,
   );
 }
 

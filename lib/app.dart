@@ -235,11 +235,13 @@ class MuevemeApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
       builder: (context, child) {
-        if (!reduceMotion) return child!;
         final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(disableAnimations: true),
-          child: child!,
+        return StatusBarIcons(
+          light: Theme.of(context).brightness == Brightness.dark,
+          child: MediaQuery(
+            data: reduceMotion ? mq.copyWith(disableAnimations: true) : mq,
+            child: child!,
+          ),
         );
       },
     );

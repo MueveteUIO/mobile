@@ -1,6 +1,6 @@
 <img src="docs/brand/icon_master_1024.png" width="96" alt="">
 
-# MuéveteUIO para Android e iOS
+# MuéveteUIO para Android y iOS
 
 Di a dónde vas y te dice qué bus tomar, cuánto cuesta y si está pasando. Metro,
 Trolebús, Ecovía, corredores, alimentadores y buses de barrio de Quito, sin

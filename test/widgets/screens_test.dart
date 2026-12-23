@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
@@ -543,6 +544,20 @@ void main() {
       expect(c.read(mapLayersProvider).stops, isFalse);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('the clock of the phone reads over the satellite photo', (
+      tester,
+    ) async {
+      Brightness? icons() => SystemChrome.latestStyle?.statusBarIconBrightness;
+      final c = await pumpApp(tester);
+      expect(icons(), Brightness.dark);
+      c.read(mapLayersProvider.notifier).setBase(MapBaseType.satelite);
+      await settle(tester);
+      expect(icons(), Brightness.light);
+      await pushTo(tester, c, '/profile');
+      expect(icons(), Brightness.dark);
       await tearDownApp(tester);
     });
 

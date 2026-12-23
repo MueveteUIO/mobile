@@ -223,7 +223,8 @@ String _style({required bool dark, Map<String, Object>? photo}) {
         ],
     },
     'paint': {
-      'text-color': _hex(color),
+      // A photo has every colour under the names: only white reads on all.
+      'text-color': photo == null ? _hex(color) : '#ffffff',
       'text-halo-color': _hex(p.halo),
       'text-halo-width': 1.4,
     },

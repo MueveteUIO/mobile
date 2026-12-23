@@ -353,8 +353,11 @@ void main() {
       await tester.tap(find.byType(FilledButton).last);
       await _frames(tester, 3);
     }
-    expect(find.text('Terminar viaje'), findsOneWidget);
+    expect(find.text('Llegaste a tu destino'), findsOneWidget);
     expect(service.keptAlive, isFalse);
+    await tester.tap(find.text('Terminar viaje'));
+    await _frames(tester, 10);
+    expect(currentLocation(c), '/');
     await tearDownApp(tester);
   });
 
