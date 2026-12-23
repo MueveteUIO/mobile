@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# How far one gets by bus from each university, for the pages of the site
+# (cloned next to this repository). Run it after `tool/sync_network`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT=${1:-../web/data/universities.json} flutter test --no-pub tool/universities.dart
