@@ -76,7 +76,7 @@ class ProfileScreen extends ConsumerWidget {
               onChanged: ctrl.setReducedFare,
               secondary: const Icon(Icons.school_outlined),
               title: const Text('Tarifa reducida'),
-              subtitle: const Text('Estudiantes y tercera edad'),
+              subtitle: const Text('Escuela, colegio y tercera edad'),
             ),
             const SectionHeader('Apariencia'),
             Padding(

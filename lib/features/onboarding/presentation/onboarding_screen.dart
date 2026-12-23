@@ -63,7 +63,9 @@ class OnboardingScreen extends ConsumerWidget {
                             ),
                             onChanged: settings.setReducedFare,
                             title: const Text('Pago tarifa reducida'),
-                            subtitle: const Text('Estudiantes y tercera edad'),
+                            subtitle: const Text(
+                              'Escuela, colegio y tercera edad',
+                            ),
                           ),
                           const SizedBox(height: AppSpacing.md),
                           FilledButton(

@@ -479,7 +479,7 @@ class _FaresTab extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.school_outlined),
             title: const Text('Tarifa reducida'),
-            subtitle: const Text('Estudiantes y tercera edad'),
+            subtitle: const Text('Escuela, colegio y tercera edad'),
             trailing: NumText(Fmt.money(fare.reduced), style: tt.titleMedium),
           ),
           if (next?.validFrom case final from?)
