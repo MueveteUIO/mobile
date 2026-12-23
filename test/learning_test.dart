@@ -63,9 +63,30 @@ void main() {
     });
 
     test('several lines on the same stretch come sooner than any alone', () {
-      expect(combinedWait([600, 600]), 300);
-      expect(combinedWait([600, 300]), closeTo(200, 1e-9));
-      expect(combinedWait([420]), closeTo(420, 1e-9));
+      double wait(List<double> waits) => whicheverFirst([
+        for (final w in waits) (line: w, wait: w, ride: 900.0),
+      ]).wait;
+      expect(wait([600, 600]), closeTo(300, 1e-9));
+      expect(wait([600, 300]), closeTo(200, 1e-9));
+      expect(wait([420]), closeTo(420, 1e-9));
+    });
+
+    test('a line that goes round about is let go by', () {
+      const quick = (line: 'quick', wait: 300.0, ride: 600.0);
+      const fair = (line: 'fair', wait: 300.0, ride: 800.0);
+      const slow = (line: 'slow', wait: 60.0, ride: 1500.0);
+      final best = whicheverFirst([slow, fair, quick]);
+      expect(best.taken, ['quick', 'fair']);
+      expect(best.wait, closeTo(150, 1e-9));
+      expect(best.ride, closeTo(700, 1e-9));
+      // Waiting for the quick one alone would take 900 s, and so on.
+      expect(best.wait + best.ride, lessThan(900));
+    });
+
+    test('a slow line is taken when the quick one hardly ever comes', () {
+      const rare = (line: 'rare', wait: 1800.0, ride: 600.0);
+      const slow = (line: 'slow', wait: 300.0, ride: 1200.0);
+      expect(whicheverFirst([rare, slow]).taken, ['rare', 'slow']);
     });
   });
 

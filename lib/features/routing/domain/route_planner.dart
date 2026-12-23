@@ -8,6 +8,7 @@ import 'fare_policy.dart';
 import 'itinerary.dart';
 import 'network_graph.dart';
 import 'service_times.dart';
+import 'soonest_rides.dart';
 import 'walking.dart';
 
 /// Multicriteria public-transport trip planner (see `docs/CALCULO.md`).
@@ -220,10 +221,13 @@ class RaptorRoutePlanner implements RoutePlanner {
               .price(reducedFare: reducedFare);
   }
 
-  /// Lines of the same mode as [ridden] that also take the rider from near
-  /// the position [boardPos] (within 400 m, the next corner's stop) to the
-  /// one at [alightPos], for no more money.
-  List<TransitLine> _alternatives(
+  /// The lines to take, whichever comes first, instead of waiting at [at] for
+  /// [ridden] alone, and the wait to count on before its ride.
+  ///
+  /// They are of the same mode, run at that time, cost no more and go from
+  /// near the position [boardPos] ([within] metres, the next corner's stop)
+  /// to the one at [alightPos] without a detour that eats the wait saved.
+  ({List<TransitLine> others, double wait}) _whicheverFirst(
     RoutePattern ridden,
     int boardPos,
     int alightPos,
@@ -238,21 +242,47 @@ class RaptorRoutePlanner implements RoutePlanner {
     double fareOf(RoutePattern p, int board, int alight) =>
         _fareOfRide(p, board, alight, at, reducedFare: reducedFare);
     final budget = fareOf(ridden, boardPos, alightPos) + 1e-9;
-    final seen = <String>{ridden.line.id, ...avoid};
-    final out = <TransitLine>[];
+    ({TransitLine line, double wait, double ride}) offer(
+      RoutePattern p,
+      int board,
+      int alight,
+    ) => (
+      line: p.line,
+      wait: times.waitSeconds(p.line, at),
+      ride: p.rideSeconds(board, alight) * times.rideFactor(p.line, at),
+    );
+    final offers = {ridden.line.id: offer(ridden, boardPos, alightPos)};
     for (final (pi, pos) in graph.patternsAtStop[alight]) {
       final p = graph.patterns[pi];
-      if (p.line.mode != ridden.line.mode || seen.contains(p.line.id)) continue;
-      for (var i = 0; i < pos; i++) {
+      final id = p.line.id;
+      if (p.line.mode != ridden.line.mode ||
+          offers.containsKey(id) ||
+          avoid.contains(id) ||
+          !p.line.isOperating(at)) {
+        continue;
+      }
+      for (var i = pos - 1; i >= 0; i--) {
         if (GeoUtils.haversine(stops[p.stops[i]].position, from) <= within &&
             fareOf(p, i, pos) <= budget) {
-          seen.add(p.line.id);
-          out.add(p.line);
+          offers[id] = offer(p, i, pos);
           break;
         }
       }
     }
-    return out;
+    final best = whicheverFirst(offers.values);
+    final own = offers[ridden.line.id]!;
+    return (
+      others: [
+        for (final line in best.taken)
+          if (line.id != ridden.line.id) line,
+      ],
+      // What the slower ones lose on the way is part of the wait, or the trip
+      // would promise the soonest bus with the quickest ride.
+      wait: math.min(
+        own.wait,
+        math.max(best.wait, best.wait + best.ride - own.ride),
+      ),
+    );
   }
 
   @override
@@ -468,6 +498,29 @@ class RaptorRoutePlanner implements RoutePlanner {
       marked = {...improved, ...walked};
     }
 
+    // Each label waits for one line. Taking whichever comes first of several
+    // may make another way the soonest.
+    if (bestArrival < double.infinity) {
+      final soonest = SoonestRides(
+        graph,
+        access: access.stops,
+        departAt: depart,
+        limit: bestArrival,
+        times: times,
+        maxTransfers: config.maxTransfers,
+        avoid: avoid,
+      );
+      for (final way in soonest.waysInto(egress.stops)) {
+        final last = _retrace(
+          way,
+          access.stops,
+          depart,
+          reducedFare: reducedFare,
+        );
+        if (last != null) journeys.add(last);
+      }
+    }
+
     final itineraries = <Itinerary>[
       for (final j in journeys)
         _build(
@@ -486,6 +539,90 @@ class RaptorRoutePlanner implements RoutePlanner {
       for (final it in _select(itineraries, criterion))
         _alongStreets(it, access.walks, egress.walks),
     ];
+  }
+
+  /// [way] as the labels of the search; null when a line follows itself.
+  _Label? _retrace(
+    RideWay way,
+    Map<int, Walk> access,
+    DateTime depart, {
+    required bool reducedFare,
+  }) {
+    final first = graph.patterns[way.rides.first.pattern];
+    final door = first.stops[way.rides.first.board];
+    var last = _Label(
+      kind: _Kind.access,
+      stop: door,
+      time: access[door]!.seconds.round(),
+      cost: 0,
+      group: -1,
+      paid: 0,
+      rides: 0,
+      parent: null,
+      walkMeters: access[door]!.meters,
+    );
+    void walkTo(int stop) {
+      if (last.stop == stop) return;
+      final e = graph.transfers[last.stop].firstWhere((e) => e.to == stop);
+      final keep = e.meters <= farePolicy.maxIntegrationWalkMeters;
+      last = _Label(
+        kind: _Kind.walk,
+        stop: stop,
+        time: last.time + e.seconds,
+        cost: last.cost,
+        group: keep ? last.group : -1,
+        paid: keep ? last.paid : 0,
+        rides: last.rides,
+        parent: last,
+        lineId: last.lineId,
+        walkMeters: e.meters,
+      );
+    }
+
+    for (final (:pattern, :board, :alight) in way.rides) {
+      final p = graph.patterns[pattern];
+      if (p.line.id == last.lineId) return null;
+      walkTo(p.stops[board]);
+      final at = depart.add(Duration(seconds: last.time));
+      final wait = times.waitSeconds(p.line, at).round();
+      final sections = _sectionsOf(p, depart, reducedFare: reducedFare);
+      final fare = sections != null
+          ? (
+              cost: sections.price(
+                sections.zones[board],
+                sections.zones[alight],
+              ),
+              group: -1,
+              paidInGroup: 0.0,
+            )
+          : farePolicy.board(
+              mode: p.line.mode,
+              fare: graph.network.fareFor(p.line.mode, at: depart),
+              reducedFare: reducedFare,
+              currentGroup: last.group,
+              paidInGroup: last.paid,
+            );
+      final ride =
+          p.rideSeconds(board, alight) * times.rideFactor(p.line, depart);
+      last = _Label(
+        kind: _Kind.ride,
+        stop: p.stops[alight],
+        time: last.time + wait + ride.round(),
+        cost: last.cost + fare.cost,
+        group: fare.group,
+        paid: fare.paidInGroup,
+        rides: last.rides + 1,
+        parent: last,
+        lineId: p.line.id,
+        pattern: pattern,
+        boardPos: board,
+        alightPos: alight,
+        wait: wait,
+        legCost: fare.cost,
+      );
+    }
+    walkTo(way.stop);
+    return last;
   }
 
   List<Itinerary> _select(List<Itinerary> all, RouteCriterion criterion) {
@@ -646,21 +783,15 @@ class RaptorRoutePlanner implements RoutePlanner {
           );
         case _Kind.ride:
           final p = graph.patterns[l.pattern];
-          final wait = combinedWait([
-            for (final line in [
-              p.line,
-              ..._alternatives(
-                p,
-                l.boardPos,
-                l.alightPos,
-                depart,
-                reducedFare: reducedFare,
-                within: 60, // the same stop: the rider sees them all come
-                avoid: avoid,
-              ),
-            ])
-              times.waitSeconds(line, start),
-          ]).round();
+          final wait = _whicheverFirst(
+            p,
+            l.boardPos,
+            l.alightPos,
+            start,
+            reducedFare: reducedFare,
+            within: config.sameCornerMeters,
+            avoid: avoid,
+          ).wait.round();
           final gain = math.max(0, l.wait - wait);
           saved += gain;
           legs.add(
@@ -682,14 +813,14 @@ class RaptorRoutePlanner implements RoutePlanner {
               towards:
                   p.line.headingOf(back: p.reversed) ??
                   stops[p.stops.last].name,
-              alternatives: _alternatives(
+              alternatives: _whicheverFirst(
                 p,
                 l.boardPos,
                 l.alightPos,
-                depart,
+                start,
                 reducedFare: reducedFare,
                 avoid: avoid,
-              ),
+              ).others,
             ),
           );
       }
