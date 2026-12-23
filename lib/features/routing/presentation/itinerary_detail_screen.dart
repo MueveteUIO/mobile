@@ -263,7 +263,7 @@ class _DetailState extends ConsumerState<_Detail> {
                       ),
                     ),
                     NumText(
-                      'Llegas ${Fmt.when(it.arriveAt, ref.watch(clockProvider)())}',
+                      'Llegas ${Fmt.when(Fmt.nearestMinute(it.arriveAt), ref.watch(clockProvider)())}',
                       style: tt.titleMedium!.copyWith(
                         fontFeatures: AppTypography.tabular,
                       ),

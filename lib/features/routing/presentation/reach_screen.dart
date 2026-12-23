@@ -433,7 +433,7 @@ class _Answer extends ConsumerWidget {
       final t => (
         Fmt.duration(t),
         [
-          'Llegas a las ${Fmt.time(leaving.add(t))}',
+          'Llegas a las ${Fmt.eta(leaving.add(t))}',
           if (stop != null) 'cerca de la parada ${stop.name}',
         ].join(', '),
       ),

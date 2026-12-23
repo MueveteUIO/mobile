@@ -35,7 +35,7 @@ String routeInWords(
       if (goal != null) 'a $goal',
     ].join(' '),
     'Sales ${Fmt.when(it.departAt, now)} y llegas a eso de las '
-        '${Fmt.time(it.arriveAt)}.'
+        '${Fmt.eta(it.arriveAt)}.'
         '${it.isWalkOnly ? '' : ' Cuesta ${Fmt.money(it.cost)}${reduced ? ' con tarifa reducida' : ''}.'}',
     '',
     for (final (i, s) in steps.indexed) '${i + 1}. $s',
@@ -57,7 +57,7 @@ String arrivalInWords(
   final last = it.legs.skip(leg ?? 0).where((l) => l.type == LegType.ride);
   return [
     'Voy ${goal == null ? 'en camino' : 'a $goal'} y llego a eso de las '
-        '${Fmt.time(at)}.',
+        '${Fmt.eta(at)}.',
     if (last.isNotEmpty)
       'Me bajo en ${last.last.to.name} (${last.last.line!.shortName}).',
   ].join(' ');
