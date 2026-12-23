@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/platform/share_text.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
@@ -27,6 +28,7 @@ import '../../reports/presentation/report_widgets.dart';
 import '../../tracking/application/trip_alerts.dart';
 import '../../tracking/application/trip_follower.dart';
 import '../../tracking/domain/trip_tracker.dart';
+import '../application/in_words.dart';
 import '../application/learning.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
@@ -474,6 +476,16 @@ class _TripState extends ConsumerState<_Trip> {
     );
   }
 
+  void _share() => shareText(
+    context,
+    arrivalInWords(
+      _trip.itinerary,
+      to: widget.query.destination,
+      at: _done ? null : _live?.arrival ?? _trip.itinerary.arriveAt,
+      leg: _done ? null : _plan.steps[_step].legIndex,
+    ),
+  );
+
   /// A new search from here to the same place, without [avoid].
   void _replan({TransitLine? avoid}) {
     final here = _gps.value ?? _plan.positionBefore(_step);
@@ -646,7 +658,20 @@ class _TripState extends ConsumerState<_Trip> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  NumText(_arrivalText(), style: tt.titleLarge),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: NumText(_arrivalText(), style: tt.titleLarge),
+                      ),
+                      IconButton(
+                        tooltip: _done
+                            ? 'Avisar que llegaste'
+                            : 'Compartir tu llegada',
+                        onPressed: _share,
+                        icon: Icon(Icons.adaptive.share),
+                      ),
+                    ],
+                  ),
                   if (_manual) Text(_whyManual, style: tt.bodyMedium),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(

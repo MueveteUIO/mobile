@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/geo/geo.dart';
+import '../../../core/platform/share_text.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -14,6 +16,7 @@ import '../../planner/application/saved_places.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
+import '../application/in_words.dart';
 import '../application/route_query.dart';
 import '../application/way_back.dart';
 import '../domain/routing.dart';
@@ -156,6 +159,13 @@ class _DetailState extends ConsumerState<_Detail> {
         MediaQuery.paddingOf(context).top +
         kMinInteractiveDimension +
         AppSpacing.sm * 2;
+    final overMap = IconButton.styleFrom(
+      backgroundColor: cs.brightness == Brightness.dark
+          ? cs.surfaceContainerHigh
+          : cs.surfaceContainerLowest,
+      foregroundColor: cs.onSurface,
+      elevation: AppElevation.level2,
+    );
     return Scaffold(
       body: MapSheetLayout(
         initialSize: AppSizes.sheetHalf,
@@ -205,18 +215,28 @@ class _DetailState extends ConsumerState<_Detail> {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     IconButton.filled(
                       tooltip: 'Volver',
-                      style: IconButton.styleFrom(
-                        backgroundColor: cs.brightness == Brightness.dark
-                            ? cs.surfaceContainerHigh
-                            : cs.surfaceContainerLowest,
-                        foregroundColor: cs.onSurface,
-                        elevation: AppElevation.level2,
-                      ),
+                      style: overMap,
                       onPressed: () => context.pop(),
                       icon: const Icon(Icons.arrow_back),
+                    ),
+                    IconButton.filled(
+                      tooltip: 'Compartir la ruta',
+                      style: overMap,
+                      onPressed: () => shareText(
+                        context,
+                        routeInWords(
+                          it,
+                          from: q.origin,
+                          to: q.destination,
+                          now: ref.read(clockProvider)(),
+                          reduced: reduced,
+                        ),
+                      ),
+                      icon: Icon(Icons.adaptive.share),
                     ),
                   ],
                 ),
