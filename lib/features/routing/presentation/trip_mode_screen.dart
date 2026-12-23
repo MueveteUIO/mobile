@@ -34,6 +34,7 @@ import '../application/trip_progress.dart';
 import '../domain/routing.dart';
 import 'itinerary_detail_screen.dart';
 import 'widgets/itinerary_map.dart';
+import 'widgets/leg_timeline.dart';
 import 'widgets/trip_vector_map.dart';
 
 /// Whether the "Simular avance" demo switch is offered. Never in a store
@@ -88,6 +89,10 @@ class _TripState extends ConsumerState<_Trip> {
   final ValueNotifier<EdgeInsets> _covered = ValueNotifier(EdgeInsets.zero);
   final GlobalKey _card = GlobalKey();
   double _sheet = _sheetSize;
+
+  /// Pulled all the way up, the sheet stops under the card: what to do now
+  /// is never covered.
+  double _maxSheet = AppSizes.sheetFull;
 
   /// Just what a trip needs, to leave the rest to the map.
   static const _sheetSize = 0.36;
@@ -218,7 +223,14 @@ class _TripState extends ConsumerState<_Trip> {
   );
 
   void _measureAfterFrame() =>
-      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _measure();
+        if (!mounted) return;
+        final height = MediaQuery.sizeOf(context).height;
+        final room = 1 - (_covered.value.top + AppSpacing.md) / height;
+        final max = room.clamp(AppSizes.sheetHalf, AppSizes.sheetFull);
+        if (max != _maxSheet) setState(() => _maxSheet = max);
+      });
 
   void _measure() {
     if (!mounted) return;
@@ -485,6 +497,7 @@ class _TripState extends ConsumerState<_Trip> {
       child: Scaffold(
         body: MapSheetLayout(
           initialSize: _sheetSize,
+          maxSize: _maxSheet,
           onSizeChanged: (size) {
             _sheet = size;
             _measure();
@@ -648,6 +661,19 @@ class _TripState extends ConsumerState<_Trip> {
               ),
             ],
             if (ref.watch(qaEnabledProvider)) const QaMarks(),
+            if (step != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: LegTimeline(
+                  itinerary: _trip.itinerary,
+                  originName: widget.query.origin.spoken,
+                  destinationName: widget.query.destination.name,
+                  currentLeg: step.legIndex,
+                  delay:
+                      live?.arrival.difference(_trip.itinerary.arriveAt) ??
+                      Duration.zero,
+                ),
+              ),
             if (kTripDemo && !_done)
               SwitchListTile.adaptive(
                 value: _simulate,

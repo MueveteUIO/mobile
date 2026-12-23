@@ -24,6 +24,7 @@ class LegTimeline extends StatelessWidget {
     this.reportsByLine = const {},
     this.onLegTap,
     this.currentLeg,
+    this.delay = Duration.zero,
   });
 
   final Itinerary itinerary;
@@ -31,7 +32,13 @@ class LegTimeline extends StatelessWidget {
   final String destinationName;
   final Map<String, List<UserReport>> reportsByLine;
   final ValueChanged<int>? onLegTap;
+
+  /// The leg the rider is on: only what is ahead is listed. A walk under way
+  /// is left out, the instruction card already counts it down.
   final int? currentLeg;
+
+  /// How late the trip runs against [itinerary].
+  final Duration delay;
 
   @override
   Widget build(BuildContext context) {
@@ -39,19 +46,20 @@ class LegTimeline extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final walk = TransitModeStyle.resolve(context, 'walk');
     final rows = <Widget>[
-      _Row(
-        icon: _Dot(color: cs.primary, hollow: true),
-        connector: it.legs.isEmpty ? null : legStyle(context, it.legs.first),
-        dotted: it.legs.isNotEmpty && it.legs.first.type == LegType.walk,
-        time: Fmt.time(it.departAt),
-        title: _rich(context, 'Sal', ' de $originName'),
-      ),
+      if (currentLeg == null)
+        _Row(
+          icon: _Dot(color: cs.primary, hollow: true),
+          connector: it.legs.isEmpty ? null : legStyle(context, it.legs.first),
+          dotted: it.legs.isNotEmpty && it.legs.first.type == LegType.walk,
+          time: Fmt.time(it.departAt),
+          title: _rich(context, 'Sal', ' de $originName'),
+        ),
     ];
-    for (var i = 0; i < it.legs.length; i++) {
+    for (var i = currentLeg ?? 0; i < it.legs.length; i++) {
       final leg = it.legs[i];
+      if (i == currentLeg && leg.type == LegType.walk) continue;
       final s = legStyle(context, leg);
       final to = _placeName(leg.to, originName, destinationName);
-      final highlight = currentLeg == i;
       Widget row;
       if (leg.type == LegType.walk) {
         final transfer = i > 0 && i < it.legs.length - 1;
@@ -86,7 +94,9 @@ class LegTimeline extends StatelessWidget {
         row = _Row(
           icon: ModeIconCircle(style: s),
           connector: s,
-          time: Fmt.time(leg.startTime.add(leg.wait)),
+          time: i == currentLeg
+              ? null
+              : Fmt.time(leg.startTime.add(leg.wait + delay)),
           title: _rich(
             context,
             'Toma',
@@ -149,7 +159,7 @@ class LegTimeline extends StatelessWidget {
             _rich(
               context,
               'Bájate',
-              ' en ${leg.to.name} a las ${Fmt.time(leg.endTime)}',
+              ' en ${leg.to.name} a las ${Fmt.time(leg.endTime.add(delay))}',
             ),
           ],
         );
@@ -158,7 +168,7 @@ class LegTimeline extends StatelessWidget {
         Semantics(
           button: onLegTap != null,
           child: Material(
-            color: highlight ? cs.primaryContainer : Colors.transparent,
+            color: Colors.transparent,
             child: InkWell(
               onTap: onLegTap == null ? null : () => onLegTap!(i),
               child: row,
@@ -170,7 +180,7 @@ class LegTimeline extends StatelessWidget {
     rows.add(
       _Row(
         icon: Icon(Icons.location_on, color: cs.secondary, size: 28),
-        time: Fmt.time(it.arriveAt),
+        time: Fmt.time(it.arriveAt.add(delay)),
         title: _rich(context, 'Llegas', ' a $destinationName'),
       ),
     );

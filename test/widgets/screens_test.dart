@@ -303,6 +303,20 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('the trip sheet opens under what to do now', (tester) async {
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, routesLocation('/0/trip'));
+      final step = tester.getRect(find.textContaining('Camina hasta').first);
+      await tester.tap(find.bySemanticsLabel('Expandir detalles'));
+      await settle(tester, 5);
+      final handle = find.bySemanticsLabel('Contraer detalles');
+      expect(tester.getRect(handle).top, greaterThan(step.bottom));
+      // What is ahead, without the start it left behind.
+      expect(find.textContaining('Llegas a '), findsOneWidget);
+      expect(find.textContaining('Sal de '), findsNothing);
+      await tearDownApp(tester);
+    });
+
     testWidgets('invalid itinerary index shows an error', (tester) async {
       final c = await pumpApp(tester);
       await pushTo(tester, c, routesLocation('/99'));
