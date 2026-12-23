@@ -1,0 +1,24 @@
+Escribe a dónde vas y compara cómo llegar: cuál ruta es más rápida, cuál cuesta menos y cuál te hace cambiar menos de bus.
+
+Metro, Trolebús, Ecovía, corredores, alimentadores, buses de barrio y los que van a los valles y las parroquias. Son 198 líneas y 2.026 paradas, con el nombre con que las conoce la gente.
+
+Antes de salir
+- Cuánto cuesta el pasaje el día que viajas, también desde enero de 2027.
+- A qué hora sale el último bus de vuelta.
+- Hasta dónde llegas en 15, 30, 45 o 60 minutos. Sirve para buscar cuarto cerca de la universidad.
+- Qué líneas no pasan en feriado.
+
+En el viaje
+- Sigue tu recorrido en el mapa y te avisa antes de tu parada.
+- Si el bus se desvía, busca otra ruta desde donde estás.
+- Comparte la ruta o tu hora de llegada con quien te espera.
+
+Todos los días
+- Guarda tus viajes de la semana y te avisa a qué hora salir.
+- Suma cuánto gastas en pasajes al mes.
+
+Funciona sin señal: la red, los lugares y el cálculo de rutas van en tu teléfono. No pide cuenta y no tiene publicidad.
+
+Quito no publica dónde está cada bus. Por eso los tiempos son estimados, y la app lo dice. Los horarios del Metro, el Trolebús, la Ecovía y sus alimentadores son los que ha publicado la ciudad; los demás son aproximados.
+
+MuéveteUIO es un proyecto independiente. No es una app del Municipio de Quito ni lo representa. Los horarios y las tarifas salen de pasajeros.quito.gob.ec, metrodequito.gob.ec y la prensa local; cada fuente está en la app, en Fuentes de datos. Mapa y recorridos: colaboradores de OpenStreetMap.

@@ -1270,7 +1270,7 @@ class _NearbyStop extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(near.stop.name, style: tt.titleMedium)),
+                Expanded(child: NumText(near.stop.name, style: tt.titleMedium)),
                 if (walk) ...[
                   const SizedBox(width: AppSpacing.md),
                   Icon(

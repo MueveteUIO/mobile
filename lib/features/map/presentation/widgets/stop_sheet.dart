@@ -56,10 +56,10 @@ class StopSheet extends ConsumerWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(stop.name, style: tt.headlineSmall),
+                  child: NumText(stop.name, style: tt.headlineSmall),
                 ),
                 if (stop.parish != null)
-                  Text(
+                  NumText(
                     stop.parish!,
                     style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                   ),

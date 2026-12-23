@@ -1,5 +1,5 @@
 name: muevete_uio
-description: "MuéveteUIO - navegación en bus para Quito (prototipo EPN)."
+description: "Di a dónde vas y te dice qué bus tomar en Quito, cuánto cuesta y si está pasando."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

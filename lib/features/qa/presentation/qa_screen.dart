@@ -79,7 +79,7 @@ class QaScreen extends ConsumerWidget {
             if (e.recording.start case final start?)
               ListTile(
                 title: Text(start.title),
-                subtitle: Text(
+                subtitle: NumText(
                   '${Fmt.dayMonth(start.at)}, ${Fmt.time(start.at)}, '
                   '${Fmt.duration(e.recording.events.last.at.difference(start.at))}',
                 ),
@@ -119,7 +119,7 @@ class _Report extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final (label, value) in report.rows)
-              ListTile(title: Text(label), subtitle: Text(value)),
+              ListTile(title: Text(label), subtitle: NumText(value)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Wrap(

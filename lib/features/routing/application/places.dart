@@ -54,13 +54,14 @@ class Place {
 
   /// Point picked on the map.
   factory Place.point(LatLng p, {String? name}) => Place(
-    name: name ?? 'Punto en el mapa',
+    name: name ?? _onMap,
     subtitle:
         '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}',
     position: p,
     kind: PlaceKind.mapPoint,
   );
 
+  static const _onMap = 'Punto en el mapa';
   static const _here = 'Tu ubicación';
 
   /// "Tu ubicación".
@@ -74,6 +75,10 @@ class Place {
 
   /// [name] inside a sentence: "Desde tu ubicación", "Desde El Recreo".
   String get spoken => name == _here ? 'tu ubicación' : name;
+
+  /// [name], if it says something to someone else: "tu ubicación" would be
+  /// theirs.
+  String? get nameForOthers => name == _here || name == _onMap ? null : name;
 
   /// A transit stop.
   factory Place.stop(Stop s) => Place(

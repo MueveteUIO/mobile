@@ -191,7 +191,7 @@ class ErrorState extends StatelessWidget {
         children: [
           Icon(Icons.error_outline, size: 40, color: cs.error),
           const SizedBox(height: AppSpacing.md),
-          Text(
+          NumText(
             message,
             style: Theme.of(context).textTheme.bodyLarge,
             textAlign: TextAlign.center,
@@ -241,14 +241,14 @@ class InfoBanner extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: Text(
+                child: NumText(
                   message,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
             ),
             if (actionLabel != null && onAction != null)
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
+              TextButton(onPressed: onAction, child: NumText(actionLabel!)),
           ],
         ),
       ),
@@ -330,7 +330,7 @@ class SectionHeader extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
+              child: NumText(
                 text,
                 style: tt.titleSmall!.copyWith(
                   color: Theme.of(context).colorScheme.primary,

@@ -115,7 +115,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(msg, style: tt.bodySmall!.copyWith(color: cs.error)),
+            child: NumText(msg, style: tt.bodySmall!.copyWith(color: cs.error)),
           );
     return PopScope(
       canPop: !_dirty,

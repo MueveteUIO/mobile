@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/widgets/num_text.dart';
 import '../../../map/presentation/widgets/map_layers.dart';
 import '../../../map/vector/reach_vector_map.dart';
 import '../../../map/vector/vector_map.dart';
@@ -167,11 +168,10 @@ class _RasterReachState extends State<_RasterReach> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 6,
                               ),
-                              child: Text(
-                                widget.labels[i],
+                              child: Text.rich(
+                                Numerals.span(widget.labels[i], style),
                                 maxLines: 1,
                                 textScaler: TextScaler.noScaling,
-                                style: style,
                               ),
                             ),
                           ),

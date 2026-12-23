@@ -363,7 +363,7 @@ class _StopsTab extends StatelessWidget {
                     ),
                   ),
                 ),
-                title: Text(s.name),
+                title: NumText(s.name),
                 subtitle: others.isEmpty
                     ? null
                     : Padding(
@@ -411,12 +411,15 @@ class _ScheduleTab extends StatelessWidget {
         const SectionHeader('Horario de servicio'),
         ListTile(
           title: const Text('Lunes a viernes'),
-          trailing: Text(w(sch.weekday)),
+          trailing: NumText(w(sch.weekday)),
         ),
-        ListTile(title: const Text('Sábado'), trailing: Text(w(sch.saturday))),
+        ListTile(
+          title: const Text('Sábado'),
+          trailing: NumText(w(sch.saturday)),
+        ),
         ListTile(
           title: const Text('Domingo y feriados'),
-          trailing: Text(w(sch.sunday)),
+          trailing: NumText(w(sch.sunday)),
         ),
         const SectionHeader('Frecuencia'),
         ListTile(
@@ -482,7 +485,7 @@ class _FaresTab extends ConsumerWidget {
           if (next?.validFrom case final from?)
             ListTile(
               leading: const Icon(Icons.event_outlined),
-              title: Text('Desde el ${Fmt.dayMonth(from)}'),
+              title: NumText('Desde el ${Fmt.dayMonth(from)}'),
               subtitle: NumText('Reducida ${Fmt.money(next!.reduced)}'),
               trailing: NumText(Fmt.money(next.full), style: tt.titleMedium),
             ),
@@ -596,7 +599,7 @@ class _PriceRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Expanded(child: Text(name, style: style)),
+          Expanded(child: NumText(name, style: style)),
           price(full),
           price(reduced),
         ],
@@ -625,7 +628,7 @@ class _SourceFooter extends StatelessWidget {
                 Icon(Icons.verified_outlined, size: 18, color: cs.primary),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
+                  child: NumText(
                     'Dato verificado${line.lastVerified == null ? '' : ' (${line.lastVerified})'}',
                     style: tt.bodyMedium,
                   ),
@@ -640,7 +643,7 @@ class _SourceFooter extends StatelessWidget {
           ],
           if (line.notes case final notes?) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text(notes, style: tt.bodyMedium),
+            NumText(notes, style: tt.bodyMedium),
           ],
           if (Uri.tryParse(line.source ?? '') case final uri?
               when uri.hasScheme)

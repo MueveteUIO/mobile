@@ -6,9 +6,9 @@ Di a dónde vas y te dice qué bus tomar, cuánto cuesta y si está pasando. Met
 Trolebús, Ecovía, corredores, alimentadores y buses de barrio de Quito, sin
 cuenta y también sin señal.
 
-| Inicio | Rutas | En viaje | Línea |
+| Inicio | Rutas | En viaje | Hasta dónde llego |
 | --- | --- | --- | --- |
-| ![](docs/capturas/inicio.webp) | ![](docs/capturas/rutas.webp) | ![](docs/capturas/viaje.webp) | ![](docs/capturas/linea.webp) |
+| ![](docs/capturas/inicio.webp) | ![](docs/capturas/rutas.webp) | ![](docs/capturas/viaje.webp) | ![](docs/capturas/alcance.webp) |
 
 ## Empezar
 

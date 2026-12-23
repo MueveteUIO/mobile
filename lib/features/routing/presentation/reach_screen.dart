@@ -237,7 +237,7 @@ class _Top extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
+                          child: NumText(
                             'Desde ${from.spoken}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -369,7 +369,7 @@ class _Places extends ConsumerWidget {
         for (final (:place, :icon, :time) in near)
           ListTile(
             leading: Icon(icon),
-            title: Text(place.name),
+            title: NumText(place.name),
             trailing: NumText(
               Fmt.duration(time),
               style: tt.titleMedium!.copyWith(
@@ -386,7 +386,7 @@ class _Places extends ConsumerWidget {
               AppSpacing.gutter,
               0,
             ),
-            child: Text(
+            child: NumText(
               'A más de una hora: ${_listed(far)}.',
               style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
             ),

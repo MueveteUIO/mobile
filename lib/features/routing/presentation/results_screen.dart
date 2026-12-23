@@ -92,7 +92,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              NumText(
                 query.destination.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

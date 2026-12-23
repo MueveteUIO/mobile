@@ -364,7 +364,7 @@ class _StopsExpanderState extends State<_StopsExpander> {
             for (final s in widget.stops)
               Padding(
                 padding: const EdgeInsets.only(left: 8, bottom: 4),
-                child: Text(s.name, style: tt.bodyMedium),
+                child: NumText(s.name, style: tt.bodyMedium),
               ),
         ],
       ),
