@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -17,13 +18,16 @@ String lineEnds(TransitLine line, TransitNetwork network) {
   return line.oneWay ? '$a → $b' : '$a – $b';
 }
 
-/// "05:30–23:00, cada 4–8 min", with "~" when nobody has checked it.
-String lineServiceSummary(TransitLine line) {
-  final w = line.schedule.weekday;
-  final hours = w == null
-      ? 'Sin servicio entre semana'
-      : '${w.startLabel}–${w.endLabel}';
-  final every = Fmt.headway(line.headway.peakMin, line.headway.offPeakMin);
+/// The service of [day]: "05:30–23:00, cada 4–8 min", with "~" when nobody
+/// has checked it. Null when the line does not run that day.
+String? lineServiceSummary(TransitLine line, DateTime day) {
+  final w = line.schedule.windowFor(day);
+  if (w == null) return null;
+  final hours = '${w.startLabel}–${w.endLabel}';
+  // Only working days have rush hours.
+  final rush = dayKind(day) == DayKind.weekday;
+  final off = line.headway.offPeakMin;
+  final every = Fmt.headway(rush ? line.headway.peakMin : off, off);
   return '$hours, ${line.verified ? every : every.replaceFirst('cada ', 'cada ~')}';
 }
 
@@ -197,7 +201,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
 
 /// A line in a list. The systems go by their code (L1, C4); the street buses
 /// by the company painted on them, too long for a badge at the side.
-class LineTile extends StatelessWidget {
+class LineTile extends ConsumerWidget {
   const LineTile({
     super.key,
     required this.line,
@@ -214,10 +218,13 @@ class LineTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final route = line.sign ?? lineEnds(line, network);
     final named = line.badge != null;
-    final info = detail ?? lineServiceSummary(line);
+    final info =
+        detail ??
+        lineServiceSummary(line, ref.watch(clockProvider)()) ??
+        'Hoy no pasa';
     return ListTile(
       leading: BadgeSlot(
         child: named

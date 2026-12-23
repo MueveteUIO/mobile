@@ -272,48 +272,6 @@ class RaptorRoutePlanner implements RoutePlanner {
     avoid: avoid,
   );
 
-  /// The stops around [p] and the walk to each, given how to find walks up to
-  /// some metres ([WalkRouter.from] or [WalkRouter.into] of [p]).
-  ({Walks walks, Map<int, Walk> stops}) _accessStops(
-    LatLng p,
-    Walks Function(LatLng p, {required double reach}) find,
-  ) {
-    ({Walks walks, Map<int, Walk> stops}) reach(
-      List<SpatialHit<int>> hits,
-      double straight,
-    ) {
-      final walks = find(p, reach: straight * config.walkReachFactor);
-      return (
-        walks: walks,
-        stops: {
-          for (final h in hits)
-            h.item: ?walks.walk(graph.stops[h.item].position),
-        },
-      );
-    }
-
-    final near = reach(
-      graph.index.within(p, config.maxAccessMeters),
-      config.maxAccessMeters,
-    );
-    if (near.stops.isNotEmpty) return near;
-    // More than are kept: the nearest ones may be across a ravine.
-    final far = reach(
-      graph.index.nearest(
-        p,
-        k: 4 * config.fallbackAccessStops,
-        maxRadiusMeters: config.fallbackAccessMeters,
-      ),
-      config.fallbackAccessMeters,
-    );
-    final quickest = far.stops.entries.toList()
-      ..sort((a, b) => a.value.seconds.compareTo(b.value.seconds));
-    return (
-      walks: far.walks,
-      stops: Map.fromEntries(quickest.take(config.fallbackAccessStops)),
-    );
-  }
-
   /// Synchronous version of [plan] (used by tests and benchmarks).
   List<Itinerary> planSync({
     required LatLng origin,
@@ -327,8 +285,12 @@ class RaptorRoutePlanner implements RoutePlanner {
     final n = graph.stops.length;
     final rounds = config.maxTransfers + 1;
     final journeys = <_Label>[];
-    final access = _accessStops(origin, graph.walks.from);
-    final egress = _accessStops(destination, graph.walks.into);
+    final access = graph.accessStops(origin, config: config);
+    final egress = graph.accessStops(
+      destination,
+      arriving: true,
+      config: config,
+    );
     final best = List<List<_Label>?>.filled(n, null);
     var bag = <int, List<_Label>>{};
     var marked = <int>{};

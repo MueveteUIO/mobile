@@ -121,6 +121,35 @@ class Schedule {
         minute + 1440 <= yesterday.endMinute;
   }
 
+  /// When the service running at [time] ends; null when none runs then or
+  /// it goes on day and night.
+  DateTime? closesAt(DateTime time) {
+    final yesterday = time.subtract(const Duration(days: 1));
+    for (final day in [time, yesterday]) {
+      final window = windowFor(day);
+      if (window == null) continue;
+      if (window.endMinute - window.startMinute >= 1440) return null;
+      final midnight = DateTime(day.year, day.month, day.day);
+      final ends = midnight.add(Duration(minutes: window.endMinute));
+      final starts = midnight.add(Duration(minutes: window.startMinute));
+      if (!time.isBefore(starts) && !time.isAfter(ends)) return ends;
+    }
+    return null;
+  }
+
+  /// The next time service starts after [time]; null when none does within
+  /// a fortnight.
+  DateTime? opensAfter(DateTime time) {
+    for (var i = 0; i < 14; i++) {
+      final day = DateTime(time.year, time.month, time.day + i);
+      final window = windowFor(day);
+      if (window == null) continue;
+      final opens = day.add(Duration(minutes: window.startMinute));
+      if (opens.isAfter(time)) return opens;
+    }
+    return null;
+  }
+
   /// Serializes to JSON (explicit nulls for days without service).
   Map<String, Object?> toJson() => {
     'weekday': weekday?.toJson(),

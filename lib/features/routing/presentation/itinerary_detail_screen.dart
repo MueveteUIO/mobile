@@ -1,16 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/location_prompt.dart';
+import '../../planner/application/saved_places.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
 import '../application/route_query.dart';
+import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/itinerary_map.dart';
 import 'widgets/leg_timeline.dart';
@@ -280,6 +285,7 @@ class _DetailState extends ConsumerState<_Detail> {
               ],
             ),
           ),
+          _WayBack(query: q, itinerary: it),
           const SizedBox(height: AppSpacing.md),
           LegTimeline(
             itinerary: it,
@@ -298,6 +304,63 @@ class _DetailState extends ConsumerState<_Detail> {
             label: const Text('Iniciar viaje'),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Until when there is a way back, on trips that end late enough to care.
+class _WayBack extends ConsumerWidget {
+  const _WayBack({required this.query, required this.itinerary});
+
+  final RouteQuery query;
+  final Itinerary itinerary;
+
+  static const _soon = Duration(hours: 4);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final from = query.destination.position;
+    final to = query.origin.position;
+    final home = ref
+        .watch(savedPlacesProvider)
+        .where((p) => p.kind == SavedPlaceKind.home)
+        .firstOrNull;
+    if (itinerary.isWalkOnly ||
+        (home != null && GeoUtils.haversine(home.place.position, from) < 300)) {
+      return const SizedBox.shrink();
+    }
+    final arrive = itinerary.arriveAt;
+    final last = ref
+        .watch(
+          lastDepartureProvider((
+            from: from,
+            to: to,
+            day: serviceDay(arrive),
+            maxTransfers: math.max(1, itinerary.transfers),
+          )),
+        )
+        .value;
+    if (last == null || last.difference(arrive) > _soon) {
+      return const SizedBox.shrink();
+    }
+    final late = last.isBefore(arrive);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter,
+        AppSpacing.md,
+        AppSpacing.gutter,
+        0,
+      ),
+      child: InfoBanner(
+        icon: Icons.nightlight_outlined,
+        message: late
+            ? 'Cuando llegues, casi no habrá buses para volver.'
+            : 'Para volver, sal antes de las ${Fmt.time(last)}. Después casi '
+                  'no hay buses.',
+        actionLabel: late ? null : 'Ver vuelta',
+        onAction: () =>
+            context.push(query.swapped().leavingAt(last).location()),
       ),
     );
   }

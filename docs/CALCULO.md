@@ -21,6 +21,25 @@ viaje depende de dónde te bajas y no se sabe al subir. Si dos opciones van en e
 subió antes solo descarta a la otra cuando no sale más cara en ninguna de las paradas que quedan.
 Por eso aparece la opción de caminar hasta la parada donde empieza el tramo barato.
 
+## El último bus
+
+`last_departure.dart`: la misma búsqueda, al revés.
+
+Para saber hasta qué hora hay vuelta no se prueba minuto a minuto. Se parte del
+destino y, ronda por ronda, se guarda en cada parada lo más tarde que puedes
+estar esperando ahí:
+
+$$t(p) = \min\left(\text{cierre},\; b(q) - \text{viaje}_{p \to q} - E[W]\right)$$
+
+donde $b(q)$ es lo más tarde que puedes bajarte en la parada $q$ y aún alcanzar lo
+que sigue. Manda lo que ocurra primero: que la línea cierre o que se pierda el
+transbordo. Sale en unos 5 ms, contra 140 de una búsqueda normal, y las pruebas
+comprueban que coincide con lo que encuentra el planificador.
+
+La hora se redondea a cinco minutos hacia abajo. Solo es tan buena como los
+horarios de cierre, y los de los buses convencionales son aproximados: por eso la
+app dice «casi no hay buses» y no «no hay».
+
 ## Caminar
 
 `walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.

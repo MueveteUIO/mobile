@@ -23,6 +23,7 @@ import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
 import '../../routing/application/places.dart';
 import '../../routing/application/route_query.dart';
+import '../../routing/application/way_back.dart';
 import '../application/compass.dart';
 import '../application/location_controller.dart';
 import '../application/map_layers.dart';
@@ -1099,10 +1100,83 @@ class _TripGreeting extends ConsumerWidget {
         break;
       }
     }
-    if (soon == null) return const SizedBox.shrink();
+    if (soon == null) return const _LastWayHome();
     final trip = soon;
     final s = ref.watch(departureSuggestionProvider(trip)).value;
     if (s == null) return const SizedBox.shrink();
+    return _LeaveCard(
+      'Para llegar a ${trip.to.name} a las ${Fmt.timeOfDay(trip.arriveBy)}, '
+      'sal a las ${Fmt.time(s.leaveAt)}',
+      RouteQuery(
+        origin: trip.from,
+        destination: trip.to,
+        departAt: s.leaveAt,
+        sort: trip.criterion,
+      ),
+    );
+  }
+}
+
+/// At night, away from home: until when there are buses back.
+class _LastWayHome extends ConsumerWidget {
+  const _LastWayHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider)();
+    final home = ref
+        .watch(savedPlacesProvider)
+        .where((p) => p.kind == SavedPlaceKind.home)
+        .firstOrNull;
+    // To the block: the answer is the same a few steps away.
+    final here = ref.watch(
+      locationControllerProvider.select((s) {
+        final p = s.position;
+        return p == null
+            ? null
+            : LatLng(
+                (p.latitude * 500).round() / 500,
+                (p.longitude * 500).round() / 500,
+              );
+      }),
+    );
+    if (home == null ||
+        here == null ||
+        (now.hour >= 4 && now.hour < 16) ||
+        GeoUtils.haversine(here, home.place.position) < 1500) {
+      return const SizedBox.shrink();
+    }
+    final last = ref
+        .watch(
+          lastDepartureProvider((
+            from: here,
+            to: home.place.position,
+            day: serviceDay(now),
+            maxTransfers: 2,
+          )),
+        )
+        .value;
+    if (last == null ||
+        last.isBefore(now) ||
+        last.difference(now) > const Duration(hours: 2)) {
+      return const SizedBox.shrink();
+    }
+    return _LeaveCard(
+      'Para volver a ${home.label}, sal antes de las ${Fmt.time(last)}',
+      RouteQuery(origin: Place.current(here), destination: home.asPlace),
+    );
+  }
+}
+
+/// When to leave, and the way.
+class _LeaveCard extends StatelessWidget {
+  const _LeaveCard(this.message, this.route);
+
+  final String message;
+  final RouteQuery route;
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
@@ -1114,22 +1188,14 @@ class _TripGreeting extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               NumText(
-                'Para llegar a ${trip.to.name} a las ${Fmt.timeOfDay(trip.arriveBy)}, '
-                'sal a las ${Fmt.time(s.leaveAt)}',
+                message,
                 style: Theme.of(context).textTheme.titleMedium!
                     .copyWith(color: cs.onPrimaryContainer),
               ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () => context.push(
-                    RouteQuery(
-                      origin: trip.from,
-                      destination: trip.to,
-                      departAt: s.leaveAt,
-                      sort: trip.criterion,
-                    ).location(),
-                  ),
+                  onPressed: () => context.push(route.location()),
                   child: const Text('Ver ruta'),
                 ),
               ),

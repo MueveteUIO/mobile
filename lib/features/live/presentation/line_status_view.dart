@@ -10,8 +10,26 @@ import '../../../data/providers.dart';
 import '../../map/application/location_controller.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../reports/presentation/report_widgets.dart';
-import '../../routing/domain/routing.dart';
 import '../application/live.dart';
+
+/// Why [line] does not run at [now], and when it does again.
+({String title, String? detail}) offHoursText(TransitLine line, DateTime now) {
+  final next = line.schedule.opensAfter(now);
+  if (line.schedule.windowFor(now) == null) {
+    final holiday = isHoliday(now) && now.weekday != DateTime.sunday;
+    return (
+      title: holiday ? 'Hoy no pasa por el feriado' : 'Hoy no pasa',
+      detail: next == null ? null : 'Vuelve ${Fmt.when(next, now)}',
+    );
+  }
+  if (next != null && DateUtils.isSameDay(next, now)) {
+    return (title: 'Todavía no pasa', detail: 'Empieza ${Fmt.when(next, now)}');
+  }
+  return (
+    title: 'Ya no pasa a esta hora',
+    detail: next == null ? null : 'Vuelve ${Fmt.when(next, now)}',
+  );
+}
 
 /// "¿Está pasando?" in words: what is known, and since when.
 ({String title, String? detail}) lineStatusText(
@@ -26,13 +44,7 @@ import '../application/live.dart';
       title: 'Parece que no está pasando',
       detail: '${s.witnesses} personas lo esperan y no llega',
     ),
-    ServiceState.closed => (
-      title: 'Ya no pasa a esta hora',
-      detail: switch (ServiceStatus.at([line], now).resumesAt) {
-        final t? => 'Vuelve a las ${Fmt.time(t)}',
-        _ => null,
-      },
-    ),
+    ServiceState.closed => offHoursText(line, now),
     ServiceState.unknown => (
       title: 'Nadie ha avisado aún',
       detail: s.witnesses > 0 ? 'Alguien lo espera y no llega' : seen,

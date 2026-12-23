@@ -20,6 +20,27 @@ abstract final class Fmt {
   /// "1 de enero".
   static String dayMonth(DateTime d) => '${d.day} de ${_months[d.month - 1]}';
 
+  static const _weekdays = [
+    'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', //
+    'domingo',
+  ];
+
+  /// "mañana a las 05:00", "el lunes a las 05:00"; today, only the hour.
+  static String when(DateTime t, DateTime now) {
+    final days = DateTime.utc(
+      t.year,
+      t.month,
+      t.day,
+    ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+    final hour = 'a las ${time(t)}';
+    return switch (days) {
+      0 => hour,
+      1 => 'mañana $hour',
+      < 7 => 'el ${_weekdays[t.weekday - 1]} $hour',
+      _ => 'el ${dayMonth(t)} $hour',
+    };
+  }
+
   /// USD with decimal point, as used in Ecuador: "$0.45".
   static String money(double v) => '\$${v.toStringAsFixed(2)}';
 
