@@ -70,11 +70,13 @@ class QaReport {
             _expected.add((e.at, live.arrival));
             if (!live.onRoute) _offRoute++;
           }
+        case QaStep(by: StepBy.clock) when follower != null:
+          _moved(follower, follower.tick(e.at), e.at, StepBy.clock);
         case QaStep(by: != StepBy.gps) when follower != null:
           final passed = <TripStep>[];
           while (follower.step < e.to && !follower.done) {
             passed.add(follower.current!);
-            follower.advance();
+            follower.advance(at: e.at);
           }
           _moved(follower, passed, e.at, e.by);
         case QaRoute(:final trip) when follower != null:
@@ -246,6 +248,7 @@ class QaReport {
   static String _by(StepBy? by) => switch (by) {
     StepBy.gps => 'por GPS',
     StepBy.rider => 'con el botón',
+    StepBy.clock => 'por horario',
     _ => 'simulada',
   };
 

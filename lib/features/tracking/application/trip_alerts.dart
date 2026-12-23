@@ -64,11 +64,24 @@ class LocalTripAlerts implements TripAlerts {
       ),
       TripCue.here => ('Bájate aquí', stop, const [0, 1200, 250, 1200]),
     };
+    // By the timetable nobody is told to get off: the sign of the station
+    // has the last word.
+    final (says, where) = switch (alert) {
+      (cue: TripCue.prepare, stop: _, estimated: true) => (
+        title,
+        '$stop, en unas 2 paradas',
+      ),
+      (cue: TripCue.getOff, stop: _, estimated: true) => (
+        'La próxima puede ser la tuya',
+        stop,
+      ),
+      _ => (title, body),
+    };
     try {
       await _plugin.show(
         id: _id,
-        title: title,
-        body: body,
+        title: says,
+        body: where,
         notificationDetails: NotificationDetails(
           // Android fixes a channel's vibration when it creates it, so
           // there is one channel with it and one without.

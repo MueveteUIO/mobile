@@ -106,6 +106,26 @@ void main() {
     expect(report.rides.single.cues, isEmpty);
   });
 
+  test('stations the timetable passed are passed again', () {
+    final metro = miniNetwork().lineById['metro_l1'];
+    final report = QaReport(
+      TripRecording([
+        QaStart(
+          tripStart,
+          title: 'A a B',
+          trip: straightTrip(line: metro),
+        ),
+        QaStep(_at(5), to: 1, by: StepBy.rider),
+        for (var s = 1; s <= 5; s++)
+          QaStep(_at(6 + s * 100), to: s + 1, by: StepBy.clock),
+        QaStep(_at(620), to: 7, by: StepBy.rider),
+      ]),
+    );
+    final ride = report.rides.single;
+    expect(ride.boardedBy, StepBy.rider);
+    expect(ride.cues.keys, [TripCue.prepare, TripCue.getOff]);
+  });
+
   test('the replay goes on with the plan the app changed to', () {
     final line = miniNetwork().lines.first;
     final first = straightTrip();

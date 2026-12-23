@@ -114,7 +114,7 @@ class _TripState extends ConsumerState<_Trip> {
   DateTime? _waitingSince;
 
   /// Notices what happens without a fix: a wait that is too long, a GPS that
-  /// went quiet.
+  /// went quiet, a train on its way under the ground.
   Timer? _tick;
   late DateTime _lastFix;
 
@@ -138,13 +138,33 @@ class _TripState extends ConsumerState<_Trip> {
   int get _step => _trip.step;
   bool get _done => _trip.done;
 
-  /// Whether the rider has to say when a step is over: no permission, or a
-  /// tunnel.
+  /// The current step is on the Metro, where no GPS reaches.
+  bool get _underground {
+    final step = _trip.current;
+    if (step == null || step.kind == TripStepKind.walk) return false;
+    final line = _trip.itinerary.legs[step.legIndex].line;
+    return line?.mode.underground ?? false;
+  }
+
+  /// Whether the rider has to say when a step is over: no permission, a
+  /// tunnel, or a Metro station, where the GPS is about to go.
   bool get _manual =>
       !_done &&
       (!_tracking ||
+          _trip.estimated ||
+          (_underground && _trip.current!.kind == TripStepKind.board) ||
           ref.read(clockProvider)().difference(_lastFix) >
               const Duration(seconds: 45));
+
+  /// Why there is a button to press, and what it is for.
+  String get _whyManual => switch (_trip.current?.kind) {
+    TripStepKind.board when _underground =>
+      'En el Metro no hay GPS. Toca «Ya me subí» y te ubicamos por horario.',
+    TripStepKind.ride when _trip.estimated =>
+      'En el Metro no hay GPS: te ubicamos por horario.',
+    _ when _tracking => 'Sin señal de GPS: avanza con el botón.',
+    _ => 'Sin GPS: avanza con el botón.',
+  };
 
   @override
   void initState() {
@@ -155,9 +175,7 @@ class _TripState extends ConsumerState<_Trip> {
     _qa = ref.read(qaRecorderProvider.notifier);
     _life = AppLifecycleListener(onShow: _alerts.clear);
     _lastFix = _leftAt = ref.read(clockProvider)();
-    _tick = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted && !_done) setState(() {});
-    });
+    _tick = Timer.periodic(const Duration(seconds: 5), (_) => _onTick());
     _watchWait();
     _measureAfterFrame();
     ref.listenManual(
@@ -269,23 +287,25 @@ class _TripState extends ConsumerState<_Trip> {
     super.dispose();
   }
 
+  void _onTick() {
+    if (!mounted || _done) return;
+    final passed = _trip.tick(ref.read(clockProvider)());
+    _snap();
+    setState(() {});
+    if (passed.isNotEmpty) _arrived(StepBy.clock);
+  }
+
   void _onGps(LatLng p) {
+    final fix = ref.read(locationControllerProvider);
+    if (TripFollower.tooVague(fix.accuracy)) return;
     _gps.value = p;
     _lastFix = ref.read(clockProvider)();
-    final fix = ref.read(locationControllerProvider);
     final passed = _trip.add(
       p,
       accuracy: fix.accuracy,
       at: fix.fixAt ?? DateTime.now(),
     );
-    final live = _live;
-    _snapped.value =
-        !_done &&
-            live != null &&
-            live.onRoute &&
-            _trip.itinerary.legs[live.legIndex].type == LegType.ride
-        ? live.point
-        : null;
+    _snap();
     setState(() {});
     for (final s in passed) {
       if (s.kind == TripStepKind.board) _boarded(s);
@@ -296,6 +316,17 @@ class _TripState extends ConsumerState<_Trip> {
     } else if (!_rerouting) {
       _noWay = false;
     }
+  }
+
+  void _snap() {
+    final live = _live;
+    _snapped.value =
+        !_done &&
+            live != null &&
+            live.onRoute &&
+            _trip.itinerary.legs[live.legIndex].type == LegType.ride
+        ? live.point
+        : null;
   }
 
   /// The trip no longer gets the rider there from [here]: another one does,
@@ -344,7 +375,9 @@ class _TripState extends ConsumerState<_Trip> {
 
   void _advance([StepBy by = StepBy.rider]) {
     if (_done) return;
-    setState(_trip.advance);
+    _trip.advance(at: ref.read(clockProvider)());
+    _snap();
+    setState(() {});
     _arrived(by);
   }
 
@@ -428,10 +461,9 @@ class _TripState extends ConsumerState<_Trip> {
     final live = _live;
     final it = _trip.itinerary;
     final at = live?.arrival ?? it.departAt.add(it.duration);
-    return live == null
-        ? 'Llegas ~${Fmt.time(at)}'
-        : 'Llegas ${Fmt.time(at)}, en '
-              '${Fmt.duration(at.difference(ref.read(clockProvider)()))}';
+    if (live == null) return 'Llegas ~${Fmt.time(at)}';
+    return 'Llegas ${live.estimated ? '~' : ''}${Fmt.time(at)}, en '
+        '${Fmt.duration(at.difference(ref.read(clockProvider)()))}';
   }
 
   /// A new search from here to the same place, without [avoid].
@@ -461,6 +493,7 @@ class _TripState extends ConsumerState<_Trip> {
       _step,
       metersLeft: here ? live.metersLeftInLeg : null,
       timeLeft: here ? live.timeLeftInLeg : null,
+      estimated: _trip.stepEstimated,
     );
     final leg = step == null ? null : _trip.itinerary.legs[step.legIndex];
     final lineId = leg?.line?.id;
@@ -529,9 +562,7 @@ class _TripState extends ConsumerState<_Trip> {
                     ListenableBuilder(
                       listenable: _moved,
                       builder: (context, _) => UserLocationLayer(
-                        simulated: _gps.value == null
-                            ? _plan.positionBefore(_step)
-                            : null,
+                        simulated: _gps.value == null ? _position : null,
                         snapped: _snapped.value,
                       ),
                     ),
@@ -607,6 +638,7 @@ class _TripState extends ConsumerState<_Trip> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NumText(_arrivalText(), style: tt.titleLarge),
+                  if (_manual) Text(_whyManual, style: tt.bodyMedium),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(
                     label: 'Progreso del viaje',
@@ -626,7 +658,9 @@ class _TripState extends ConsumerState<_Trip> {
               ),
             ),
             if (lineId != null) ...[
-              const SectionHeader('¿Cómo va tu bus?'),
+              SectionHeader(
+                _underground ? '¿Cómo va el Metro?' : '¿Cómo va tu bus?',
+              ),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
@@ -637,6 +671,8 @@ class _TripState extends ConsumerState<_Trip> {
                     for (final t
                         in step?.kind == TripStepKind.board
                             ? kWaitingReports
+                            : _underground
+                            ? kMetroReports
                             : kRidingReports)
                       // The wait is known only once it has lasted.
                       if (t != ReportType.noPasa || waited > 0)
@@ -644,6 +680,9 @@ class _TripState extends ConsumerState<_Trip> {
                           padding: const EdgeInsets.only(right: AppSpacing.sm),
                           child: ReportChip(
                             type: t,
+                            label: _underground && t == ReportType.lleno
+                                ? 'Muy lleno'
+                                : null,
                             lineId: lineId,
                             onPressed: () => sendReportWithFeedback(
                               context,
@@ -679,16 +718,6 @@ class _TripState extends ConsumerState<_Trip> {
                 value: _simulate,
                 onChanged: _setSimulate,
                 title: const Text('Simular avance'),
-              ),
-            if (_manual)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.gutter),
-                child: Text(
-                  _tracking
-                      ? 'Sin señal de GPS: avanza con el botón.'
-                      : 'Sin GPS: avanza con el botón.',
-                  style: tt.bodySmall,
-                ),
               ),
           ],
           bottomBar: _manual

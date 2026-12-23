@@ -21,8 +21,9 @@ enum TripCue {
   here,
 }
 
-/// A [TripCue] and the stop to get off at.
-typedef TripAlert = ({TripCue cue, Stop stop});
+/// A [TripCue] and the stop to get off at; [estimated] when it comes from the
+/// timetable and not from a fix.
+typedef TripAlert = ({TripCue cue, Stop stop, bool estimated});
 
 /// What each ride of a trip took.
 typedef TripRides = ({Itinerary trip, List<RideObservation> rides});
@@ -35,7 +36,15 @@ typedef TripRides = ({Itinerary trip, List<RideObservation> rides});
 class TripFollower {
   TripFollower(this._itinerary, {this.walks})
     : _plan = TripPlan(_itinerary),
-      _tracker = TripTracker(_itinerary);
+      _tracker = TripTracker(_itinerary) {
+    // Already at the stop: there is no walk to speak of.
+    final first = _itinerary.legs.firstOrNull;
+    if (plan.length > 1 &&
+        first?.type == LegType.walk &&
+        first!.distanceMeters < _atOnce) {
+      _sure = _step = 1;
+    }
+  }
 
   /// Finds the way on foot after the rider takes another street. Null while
   /// the streets are not loaded.
@@ -49,7 +58,7 @@ class TripFollower {
   Itinerary get itinerary => _itinerary;
   TripPlan get plan => _plan;
 
-  /// Distance along its leg's path of each ride step's stop (cached).
+  /// What [_alongOf] found, by step.
   final Map<int, double> _alongTarget = {};
 
   int _step = 0;
@@ -75,6 +84,22 @@ class TripFollower {
   /// Set when the last fix jumped over the whole warning.
   Stop? _here;
 
+  /// Whether the place in the trip comes from the timetable: on the Metro,
+  /// without GPS.
+  bool get estimated =>
+      (live?.estimated ?? false) && live!.legIndex == current?.legIndex;
+
+  /// Whether the timetable, and nobody else, says that the train left the
+  /// last station behind.
+  bool get stepEstimated => _step > _sure;
+
+  /// The last that was certain of a ride under the ground: a fix, or the
+  /// rider saying which station this is.
+  ({int leg, double along, DateTime at})? _anchor;
+
+  /// Steps completed that did not come from the timetable.
+  int _sure = 0;
+
   /// Since when the tracker sees the rider on a later leg than the step's.
   DateTime? _aheadSince;
 
@@ -90,9 +115,19 @@ class TripFollower {
   /// Faster than this nobody is on foot.
   static const _wheels = 3.5;
 
+  /// A first walk shorter than this is over before it starts.
+  static const _atOnce = 25.0;
+
   /// Nearer than this to the stop the rider waits at it, whatever the GPS
   /// says.
   static const _atStop = 120.0;
+
+  /// A fix vaguer than this says neither which street nor which station. On
+  /// a real bus they are a few metres off; under the ground, a kilometre.
+  static const _vague = 100.0;
+
+  /// Without a fix for this long under the ground, the timetable takes over.
+  static const _silence = Duration(seconds: 20);
 
   /// A bus this far from its route, for this long, is not coming back soon.
   static const _awayMeters = 150.0;
@@ -100,25 +135,42 @@ class TripFollower {
 
   /// What to tell the rider at the current step.
   TripAlert? get alert {
-    if (_here case final stop?) return (cue: TripCue.here, stop: stop);
+    if (_here case final stop?) {
+      return (cue: TripCue.here, stop: stop, estimated: false);
+    }
     final step = current;
     if (step == null || step.kind != TripStepKind.ride) return null;
-    final stop = itinerary.legs[step.legIndex].to;
-    return switch (step.remainingInLeg) {
-      2 => (cue: TripCue.prepare, stop: stop),
-      1 => (cue: TripCue.getOff, stop: stop),
+    final cue = switch (step.remainingInLeg) {
+      2 => TripCue.prepare,
+      1 => TripCue.getOff,
       _ => null,
     };
+    if (cue == null) return null;
+    return (
+      cue: cue,
+      stop: itinerary.legs[step.legIndex].to,
+      estimated: stepEstimated,
+    );
   }
+
+  /// Whether a fix this vague is no help to follow a trip.
+  static bool tooVague(double? accuracy) => (accuracy ?? 0) > _vague;
 
   /// Takes a fix and returns the steps it completed. One fix can be past
   /// several stops (GPS lost in a tunnel, a fast Ecovía). Afterwards
   /// [itinerary] may be another one.
   List<TripStep> add(LatLng p, {double? accuracy, required DateTime at}) {
+    if (tooVague(accuracy)) return const [];
     _motion.add(p, at);
-    live =
+    final seen =
         _backOnRoute(p, accuracy, at) ??
         _tracker.add(p, accuracy: accuracy, at: at);
+    // One fix away from the trip is worth less than the timetable: the
+    // tracker still has the rider where the GPS was lost.
+    if (!estimated || _tracker.offSince == null || _tracker.offRoute) {
+      live = seen;
+    }
+    _undoEstimate();
     _watchAhead(at);
     final from = _step;
     while (!done && _passed(p, at)) {
@@ -140,21 +192,88 @@ class TripFollower {
     if (!identical(tracker, _tracker)) {
       live = _tracker.add(p, accuracy: accuracy, at: at);
     }
+    if (_tracker.offSince == null) {
+      _sure = _step;
+      final now = live, step = current;
+      if (now != null &&
+          step?.kind == TripStepKind.ride &&
+          now.legIndex == step!.legIndex) {
+        _anchor = (leg: now.legIndex, along: now.alongLeg, at: at);
+      }
+    }
     return passed;
   }
 
-  /// The rider says the current step is done.
-  void advance() {
-    if (done) return;
+  /// The rider says at [at] that the current step is done.
+  void advance({required DateTime at}) {
+    final step = current;
+    if (step == null) return;
     _here = null;
-    _step++;
+    _anchor = (
+      leg: step.legIndex,
+      along: step.kind == TripStepKind.ride ? _alongOf(_step) : 0,
+      at: at,
+    );
+    _sure = ++_step;
+    tick(at);
   }
+
+  /// Time goes by without a fix. Under the ground the timetable says where
+  /// the train is, from the last that was certain; returns the stations it
+  /// leaves behind, as [add] does. Getting off is for a fix or the rider to
+  /// say.
+  List<TripStep> tick(DateTime at) {
+    final step = current, anchor = _anchor;
+    if (step == null ||
+        step.kind != TripStepKind.ride ||
+        anchor?.leg != step.legIndex ||
+        !_underground(step.legIndex)) {
+      return const [];
+    }
+    final last = _motion.last;
+    if (last != null && at.difference(last) < _silence) return const [];
+    final now = live = _tracker.byTimetable(
+      step.legIndex,
+      from: anchor!.along,
+      since: anchor.at,
+      at: at,
+    );
+    final from = _step;
+    while (current!.remainingInLeg > 1 && now.alongLeg > _alongOf(_step) - 1) {
+      _step++;
+    }
+    if (_step > from) _here = null;
+    return plan.steps.sublist(from, _step);
+  }
+
+  /// The GPS is back and the train was not that far yet.
+  void _undoEstimate() {
+    final now = live;
+    if (now == null || now.estimated || _tracker.offSince != null) return;
+    while (_step > _sure &&
+        now.legIndex == plan.steps[_step - 1].legIndex &&
+        now.alongLeg < _alongOf(_step - 1) - 60) {
+      _step--;
+    }
+  }
+
+  bool _underground(int leg) =>
+      itinerary.legs[leg].line?.mode.underground ?? false;
+
+  /// Metres along the ride [leg] of the stop of the step [i]: one of its own
+  /// or, on the way there on foot, the one to board at.
+  double _alongOf(int i, {int? leg}) => _alongTarget[i] ??= () {
+    final step = plan.steps[i];
+    final path = itinerary.legs[leg ?? step.legIndex].path;
+    return GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
+  }();
 
   /// The same route planned again: only its times changed.
   void retime(Itinerary it) {
     _itinerary = it;
     _plan = TripPlan(it);
     _step = _step.clamp(0, plan.length);
+    _sure = _sure.clamp(0, _step);
   }
 
   /// Goes on with another trip from its step [step].
@@ -198,7 +317,8 @@ class TripFollower {
   void _switchTo(Itinerary it, int step, {TripTracker? tracker}) {
     _itinerary = it;
     _plan = TripPlan(it);
-    _step = step.clamp(0, plan.length);
+    _sure = _step = step.clamp(0, plan.length);
+    _anchor = null;
     _tracker = tracker ?? TripTracker(it, from: current?.legIndex ?? 0);
     _alongTarget.clear();
     _here = null;
@@ -345,10 +465,10 @@ class TripFollower {
     if (leg == null) return false;
     // The tracker knows which pass of a looping route this is.
     final now = live;
-    if (now == null || !now.onRoute || now.legIndex != leg) return false;
-    final path = itinerary.legs[leg].path;
-    final target = _alongTarget[_step] ??=
-        GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
+    if (now == null || now.estimated || !now.onRoute || now.legIndex != leg) {
+      return false;
+    }
+    final target = _alongOf(_step, leg: leg);
     // On the bus a stop counts once the rider is beyond it along the
     // route, even if no fix landed within 60 m of it.
     return step.kind == TripStepKind.ride

@@ -223,7 +223,7 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 - **Tres pestañas**: Mapa, Líneas y Mis viajes.
 - **Inicio**: el mapa, «¿A dónde vas?» y lo que pasa cerca. Una sola acción principal.
 - **Resultados**: la mejor ruta primero. Las líneas que quizá no pasan van al final, con el motivo.
-- **En viaje**: una instrucción a la vez. Si la espera se alarga, ofrece otra ruta.
+- **En viaje**: una instrucción a la vez. Si la espera se alarga, ofrece otra ruta. Lo que va por horario se dice con «unas», «~» o «puede ser», y no se pinta de alerta.
 - **Reportar**: ocho opciones en dos filas y una pregunta. Se envía al tocar y se puede deshacer 5 segundos.
 - **Bienvenida**: la red real de Quito trazándose y una sola pregunta, la que cambia el precio.
 

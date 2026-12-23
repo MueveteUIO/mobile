@@ -238,7 +238,51 @@ void main() {
       await _frames(tester, 2);
     }
     expect(find.textContaining('Toma '), findsOneWidget);
-    expect(find.text('Ya me subí'), findsNothing);
+    // The GPS will not see the train leave.
+    expect(ride.line!.mode.underground, isTrue);
+    expect(find.text('Ya me subí'), findsOneWidget);
+    expect(find.textContaining('En el Metro no hay GPS'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('under the ground the card goes on by the timetable', (
+    tester,
+  ) async {
+    var now = DateTime.now();
+    final c = await pumpApp(tester, clock: () => now);
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final plan = TripPlan(it);
+    final ride = plan.steps.indexWhere((s) => s.kind == TripStepKind.ride);
+    final leg = it.legs[plan.steps[ride].legIndex];
+    expect(leg.line!.mode.underground, isTrue);
+    for (var i = 0; i < ride; i++) {
+      await tester.tap(find.byType(FilledButton).last);
+      await _frames(tester, 3);
+    }
+    final first = tripStep(tester);
+    // Longer than the whole ride: it stops before the station to get off at.
+    for (var s = 0; s < leg.duration.inSeconds + 300; s += 5) {
+      now = now.add(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(tripStep(tester), isNot(first));
+    expect(find.text('Puede ser la próxima parada'), findsOneWidget);
+    expect(find.text('Ya me bajé'), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_active), findsNothing);
+    expect(find.textContaining('Llegas ~'), findsOneWidget);
+    // Below the fold: nothing of a bus in traffic.
+    Finder report(String text) => find.text(text, skipOffstage: false);
+    expect(report('¿Cómo va el Metro?'), findsOneWidget);
+    expect(report('Muy lleno'), findsOneWidget);
+    expect(report('Tráfico'), findsNothing);
+    expect(
+      find.text('En el Metro no hay GPS: te ubicamos por horario.'),
+      findsOneWidget,
+    );
     await tearDownApp(tester);
   });
 

@@ -112,6 +112,7 @@ class TripPlan {
     int index, {
     double? metersLeft,
     Duration? timeLeft,
+    bool estimated = false,
   }) {
     if (index >= steps.length) {
       return TripInstruction(
@@ -151,12 +152,15 @@ class TripPlan {
         );
         return TripInstruction(
           title: 'Bájate en ${leg.to.name}',
-          subtitle: n == 1
-              ? 'En la próxima parada'
-              : 'En $n paradas, ~$mins min',
+          subtitle: switch ((n, estimated)) {
+            (1, false) => 'En la próxima parada',
+            (1, true) => 'Puede ser la próxima parada',
+            (_, false) => 'En $n paradas, ~$mins min',
+            (_, true) => 'En unas $n paradas, ~$mins min',
+          },
           actionLabel: n == 1 ? 'Ya me bajé' : 'Siguiente parada',
-          nextStop: step.target.name,
-          alightNext: n == 1,
+          nextStop: n == 1 ? null : step.target.name,
+          alightNext: n == 1 && !estimated,
         );
     }
   }
