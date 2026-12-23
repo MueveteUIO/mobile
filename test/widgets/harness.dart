@@ -119,6 +119,7 @@ class FakeLocationService implements LocationService {
 /// Keeps the notifications instead of showing them.
 class FakeTripAlerts implements TripAlerts {
   final List<(TripCue, {bool vibrate})> shown = [];
+  final List<TripCue> said = [];
   bool prepared = false;
 
   /// Holds the permission dialog open until it completes.
@@ -133,6 +134,9 @@ class FakeTripAlerts implements TripAlerts {
   @override
   Future<void> show(TripAlert alert, {required bool vibrate}) async =>
       shown.add((alert.cue, vibrate: vibrate));
+
+  @override
+  Future<void> say(TripAlert alert) async => said.add(alert.cue);
 
   @override
   Future<void> clear() async => shown.clear();

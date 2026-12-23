@@ -429,15 +429,23 @@ class _TripState extends ConsumerState<_Trip> {
   /// last one. With the screen off or another app open they are
   /// notifications: the system ignores the haptics of an app nobody sees.
   /// The instruction card is a live region, so TalkBack and VoiceOver read
-  /// the new text on their own.
+  /// the new text on their own, and nobody needs to hear it twice.
   void _alert() {
     final alert = _trip.alert;
     if (alert == null) return;
-    final vibrate = ref.read(settingsProvider).vibration;
+    final AppSettings(vibration: vibrate, :voice) = ref.read(settingsProvider);
     final hidden = switch (WidgetsBinding.instance.lifecycleState) {
       AppLifecycleState.hidden || AppLifecycleState.paused => true,
       _ => false,
     };
+    final read =
+        !hidden &&
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .accessibleNavigation;
+    if (voice && !read) _alerts.say(alert);
     if (hidden) {
       _alerts.show(alert, vibrate: vibrate);
     } else if (vibrate) {

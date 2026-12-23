@@ -18,6 +18,7 @@ class AppSettings {
     this.reducedFare = false,
     this.reduceMotion = false,
     this.vibration = true,
+    this.voice = false,
     this.shareRides = false,
     this.onboardingDone = false,
   });
@@ -26,6 +27,10 @@ class AppSettings {
   final bool reducedFare;
   final bool reduceMotion;
   final bool vibration;
+
+  /// Whether the cues of a trip are also said aloud. Off until asked for: a
+  /// phone that speaks on a full bus is a surprise.
+  final bool voice;
 
   /// Whether finished rides help everybody's times. Off until asked for.
   final bool shareRides;
@@ -36,6 +41,7 @@ class AppSettings {
     bool? reducedFare,
     bool? reduceMotion,
     bool? vibration,
+    bool? voice,
     bool? shareRides,
     bool? onboardingDone,
   }) => AppSettings(
@@ -43,6 +49,7 @@ class AppSettings {
     reducedFare: reducedFare ?? this.reducedFare,
     reduceMotion: reduceMotion ?? this.reduceMotion,
     vibration: vibration ?? this.vibration,
+    voice: voice ?? this.voice,
     shareRides: shareRides ?? this.shareRides,
     onboardingDone: onboardingDone ?? this.onboardingDone,
   );
@@ -54,6 +61,7 @@ class AppSettings {
       other.reducedFare == reducedFare &&
       other.reduceMotion == reduceMotion &&
       other.vibration == vibration &&
+      other.voice == voice &&
       other.shareRides == shareRides &&
       other.onboardingDone == onboardingDone;
 
@@ -63,6 +71,7 @@ class AppSettings {
     reducedFare,
     reduceMotion,
     vibration,
+    voice,
     shareRides,
     onboardingDone,
   );
@@ -74,6 +83,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _kReduced = 'settings.reducedFare';
   static const _kMotion = 'settings.reduceMotion';
   static const _kVibration = 'settings.vibration';
+  static const _kVoice = 'settings.voice';
   static const _kShare = 'settings.shareRides';
   static const _kOnboarding = 'settings.onboardingDone';
 
@@ -91,6 +101,7 @@ class SettingsController extends Notifier<AppSettings> {
       reducedFare: p.getBool(_kReduced) ?? false,
       reduceMotion: p.getBool(_kMotion) ?? false,
       vibration: p.getBool(_kVibration) ?? true,
+      voice: p.getBool(_kVoice) ?? false,
       shareRides: p.getBool(_kShare) ?? false,
       onboardingDone: p.getBool(_kOnboarding) ?? false,
     );
@@ -114,6 +125,11 @@ class SettingsController extends Notifier<AppSettings> {
   void setVibration(bool v) {
     state = state.copyWith(vibration: v);
     _prefs.setBool(_kVibration, v);
+  }
+
+  void setVoice(bool v) {
+    state = state.copyWith(voice: v);
+    _prefs.setBool(_kVoice, v);
   }
 
   void setShareRides(bool v) {

@@ -44,7 +44,9 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
   funciona sin señal y aprende de los viajes. MapLibre nació de su misma librería.
 - **El viaje sigue con la pantalla apagada.** Un servicio en primer plano, con su
   notificación visible, lee el GPS solo desde «Iniciar viaje» hasta que llegas.
-  Los avisos de bajada son notificaciones locales, sin servidor de por medio.
+  Los avisos de bajada son notificaciones locales, sin servidor de por medio. Quien
+  lo activa también los oye, con la voz del propio teléfono y las mismas palabras:
+  baja la música mientras habla y, en silencio, solo suena por los audífonos.
 - **«Sal a las 07:12» sin servidor.** La hora de salir se calcula en el teléfono y se
   programa como notificación semanal. Se recalcula una vez al día y cuando cambian los
   viajes o la red. Sin el permiso de alarmas exactas, Android puede retrasarla hasta

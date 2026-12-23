@@ -9,7 +9,7 @@ Antes de salir
 - Qué líneas no pasan en feriado.
 
 En el viaje
-- Sigue tu recorrido en el mapa y te avisa antes de tu parada.
+- Sigue tu recorrido en el mapa y te avisa antes de tu parada, también por voz si quieres.
 - Si el bus se desvía, busca otra ruta desde donde estás.
 - Comparte la ruta o tu hora de llegada con quien te espera.
 

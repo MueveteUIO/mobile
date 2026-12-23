@@ -25,6 +25,9 @@ Para cambiarla se edita ese archivo, nunca un PNG.
 | `mark-mono.svg` | Un solo color (`currentColor`); la parada es un hueco |
 | `icon_master_1024.png`, `icon_play_store_512.png` | Tiendas |
 
+Las capturas y el gráfico de Google Play salen de `uv run tool/store.py`
+(ver [LANZAMIENTO.md](../LANZAMIENTO.md)).
+
 También salen de ahí el ícono adaptativo y temático de Android, la pantalla de
 arranque y los 15 tamaños de iOS.
 

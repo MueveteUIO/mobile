@@ -69,6 +69,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- The voice of the phone, for the cues of a trip. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <!-- url_launcher: open https links (OSM copyright page). -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
