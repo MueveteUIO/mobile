@@ -74,7 +74,11 @@ class Place {
       Place(name: _here, position: p, kind: PlaceKind.mapPoint);
 
   /// [name] inside a sentence: "Desde tu ubicación", "Desde El Recreo".
-  String get spoken => name == _here ? 'tu ubicación' : name;
+  String get spoken => switch (name) {
+    _here => 'tu ubicación',
+    _onMap => 'un punto en el mapa',
+    _ => name,
+  };
 
   /// [name], if it says something to someone else: "tu ubicación" would be
   /// theirs.

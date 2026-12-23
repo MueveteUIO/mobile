@@ -134,7 +134,7 @@ Future<List<DepartureNotice>> planNotices(
       );
       final before = s.arriveAt.difference(leave) + kNoticeLead;
       final by =
-          'para llegar a ${trip.to.name} a las '
+          'para llegar a ${trip.to.spoken} a las '
           '${Fmt.timeOfDay(trip.arriveBy)}';
       final ride = s.itinerary.rides.firstOrNull;
       for (final arrive in arrivals) {

@@ -748,7 +748,7 @@ class _TripState extends ConsumerState<_Trip> {
                 child: LegTimeline(
                   itinerary: _trip.itinerary,
                   originName: widget.query.origin.spoken,
-                  destinationName: widget.query.destination.name,
+                  destinationName: widget.query.destination.spoken,
                   currentLeg: step.legIndex,
                   delay:
                       live?.arrival.difference(_trip.itinerary.arriveAt) ??
