@@ -28,19 +28,10 @@ class Fare {
         for (final m in jsonList(json['integratesWith']))
           TransitMode.fromJson(m),
       ],
-      validFrom: _day(json['validFrom']),
-      validUntil: _day(json['validUntil']),
+      validFrom: jsonDay(json['validFrom']),
+      validUntil: jsonDay(json['validUntil']),
       confirmed: json['confirmed'] != false,
     );
-  }
-
-  /// Parses `YYYY-MM-DD` as a local calendar day (fares change at midnight
-  /// in Quito, not at a UTC instant).
-  static DateTime? _day(Object? raw) {
-    final parsed = DateTime.tryParse(jsonString(raw) ?? '');
-    return parsed == null
-        ? null
-        : DateTime(parsed.year, parsed.month, parsed.day);
   }
 
   /// Parses a fare or throws [FormatException].

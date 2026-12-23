@@ -3,6 +3,7 @@ library;
 
 export 'fare.dart';
 export 'schedule.dart';
+export 'section_fares.dart';
 export 'stop.dart';
 export 'transit_line.dart';
 export 'transit_mode.dart';

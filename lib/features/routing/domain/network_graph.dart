@@ -90,6 +90,7 @@ class RoutePattern {
     required this.shape,
     required this.shapeCum,
     required this.stopCum,
+    this.zones,
   }) : cumSeconds = [for (final m in stopCum) m / (line.avgSpeedKmh / 3.6)];
 
   /// Index in [NetworkGraph.patterns].
@@ -112,6 +113,9 @@ class RoutePattern {
 
   /// Meters along [shape] at each stop position.
   final List<double> stopCum;
+
+  /// Fare zone at each stop position, on a line with [TransitLine.sections].
+  final List<int>? zones;
 
   /// Seconds from the first stop at each stop position.
   final List<double> cumSeconds;
@@ -292,6 +296,7 @@ class NetworkGraph {
       cum = GeoUtils.cumulativeDistances(geom);
       stopCum = List.of(cum);
     }
+    final zones = line.sections?.zonesOf(back: reversed);
     return RoutePattern(
       index: index,
       line: line,
@@ -300,6 +305,7 @@ class NetworkGraph {
       shape: geom,
       shapeCum: cum,
       stopCum: stopCum,
+      zones: zones?.length == stopIdx.length ? zones : null,
     );
   }
 

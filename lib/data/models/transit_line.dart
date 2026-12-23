@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'json_utils.dart';
 import 'schedule.dart';
+import 'section_fares.dart';
 import 'stop.dart';
 import 'transit_mode.dart';
 
@@ -33,6 +34,7 @@ class TransitLine {
     this.verified = false,
     this.source,
     this.lastVerified,
+    this.sections,
   });
 
   /// Parses a line. When `shape` is missing or has fewer than two points the
@@ -48,6 +50,19 @@ class TransitLine {
       for (final s in jsonStringList(raw))
         if (stopsById.isEmpty || stopsById.containsKey(s)) s,
     ];
+    // Zones go one to one with the ids of the file: a stop that is dropped
+    // takes its own along.
+    List<int>? zones(Object? raw, Object? ids) {
+      final zones = jsonList(raw), stops = jsonList(ids);
+      if (zones.length != stops.length) return null;
+      return [
+        for (final (i, s) in stops.indexed)
+          if (jsonString(s) case final id?
+              when stopsById.isEmpty || stopsById.containsKey(id))
+            jsonDouble(zones[i])?.toInt() ?? -1,
+      ];
+    }
+
     List<LatLng> points(Object? raw) => [
       for (final p in jsonList(raw)) ?jsonLatLng(p),
     ];
@@ -62,6 +77,7 @@ class TransitLine {
       shape = [for (final s in stopIds) ?stopsById[s]?.position];
     }
     final speed = jsonDouble(json['avgSpeedKmh']);
+    final sections = jsonMap(json['sections']);
     return TransitLine(
       id: id,
       code: jsonString(json['code']) ?? id,
@@ -85,6 +101,13 @@ class TransitLine {
       verified: jsonBool(json['verified']) ?? false,
       source: jsonString(json['source']),
       lastVerified: jsonString(json['lastVerified']),
+      sections: SectionFares.tryFromJson(
+        sections,
+        stops: zones(sections?['stops'], json['stopIds'] ?? json['stops']),
+        returnStops: ownReturn
+            ? zones(sections?['returnStops'], json['returnStopIds'])
+            : const [],
+      ),
     );
   }
 
@@ -213,6 +236,9 @@ class TransitLine {
   /// Date of last verification (ISO string).
   final String? lastVerified;
 
+  /// Prices by stretch, on the lines that do not charge the fare of [mode].
+  final SectionFares? sections;
+
   /// Line color.
   Color get color => Color(colorValue);
 
@@ -250,6 +276,7 @@ class TransitLine {
     'verified': verified,
     if (source != null) 'source': source,
     if (lastVerified != null) 'lastVerified': lastVerified,
+    'sections': ?sections?.toJson(),
   };
 
   @override
