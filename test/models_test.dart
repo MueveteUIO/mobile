@@ -53,10 +53,14 @@ void main() {
     });
 
     test('fareFor and linesAt', () {
-      expect(net.fareFor(TransitMode.metro)!.full, 0.45);
-      expect(net.fareFor(TransitMode.metro)!.reduced, 0.22);
+      final at = monday(10);
+      expect(net.fareFor(TransitMode.metro, at: at)!.full, 0.45);
+      expect(net.fareFor(TransitMode.metro, at: at)!.reduced, 0.22);
       // Missing mode falls back to the bus fare.
-      expect(net.fareFor(TransitMode.alimentador)!.mode, TransitMode.busUrbano);
+      expect(
+        net.fareFor(TransitMode.alimentador, at: at)!.mode,
+        TransitMode.busUrbano,
+      );
       expect(net.linesAt('trole_el_ejido').single.id, 'trole_c1');
     });
 

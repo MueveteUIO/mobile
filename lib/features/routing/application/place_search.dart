@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../map/traffic/road_network.dart';
 import 'places.dart';
@@ -737,6 +738,6 @@ final placeIndexProvider = FutureProvider<PlaceIndex>((ref) async {
     pois: pois,
     curated: curated,
     known: known,
-    now: DateTime.now(),
+    now: ref.read(clockProvider)(),
   ));
 });

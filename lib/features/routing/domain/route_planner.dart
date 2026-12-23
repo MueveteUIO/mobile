@@ -13,14 +13,14 @@ import 'walking.dart';
 
 /// Multicriteria public-transport trip planner (see `docs/CALCULO.md`).
 abstract class RoutePlanner {
-  /// Plans trips from [origin] to [destination] leaving at [departAt]
-  /// (default: now). Returns a deduplicated set of Pareto-optimal options
+  /// Plans trips from [origin] to [destination] leaving at [departAt].
+  /// Returns a deduplicated set of Pareto-optimal options
   /// (transfers, cost, duration) sorted by [criterion]; empty if none.
   /// Lines in [avoid] are not used: the rider knows they are not running.
   Future<List<Itinerary>> plan({
     required LatLng origin,
     required LatLng destination,
-    DateTime? departAt,
+    required DateTime departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
     Set<String> avoid = const {},
@@ -289,7 +289,7 @@ class RaptorRoutePlanner implements RoutePlanner {
   Future<List<Itinerary>> plan({
     required LatLng origin,
     required LatLng destination,
-    DateTime? departAt,
+    required DateTime departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
     Set<String> avoid = const {},
@@ -306,12 +306,11 @@ class RaptorRoutePlanner implements RoutePlanner {
   List<Itinerary> planSync({
     required LatLng origin,
     required LatLng destination,
-    DateTime? departAt,
+    required DateTime departAt,
     RouteCriterion criterion = RouteCriterion.fastest,
     bool reducedFare = false,
     Set<String> avoid = const {},
   }) {
-    final depart = departAt ?? DateTime.now();
     final n = graph.stops.length;
     final rounds = config.maxTransfers + 1;
     final journeys = <_Label>[];
@@ -378,9 +377,13 @@ class RaptorRoutePlanner implements RoutePlanner {
       for (final MapEntry(key: pi, value: start) in queue.entries) {
         final pattern = graph.patterns[pi];
         final line = pattern.line;
-        final fare = graph.network.fareFor(line.mode, at: depart);
-        final sections = _sectionsOf(pattern, depart, reducedFare: reducedFare);
-        final pace = times.rideFactor(line, depart);
+        final fare = graph.network.fareFor(line.mode, at: departAt);
+        final sections = _sectionsOf(
+          pattern,
+          departAt,
+          reducedFare: reducedFare,
+        );
+        final pace = times.rideFactor(line, departAt);
         final routeBag = <_Ride>[];
         for (var pos = start; pos < pattern.stops.length; pos++) {
           final s = pattern.stops[pos];
@@ -419,7 +422,7 @@ class RaptorRoutePlanner implements RoutePlanner {
           if (labels == null) continue;
           for (final l in labels) {
             if (l.lineId == line.id) continue;
-            final at = depart.add(Duration(seconds: l.time));
+            final at = departAt.add(Duration(seconds: l.time));
             if (!line.isOperating(at)) continue;
             final wait = times.waitSeconds(line, at).round();
             final f = sections != null
@@ -504,7 +507,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       final soonest = SoonestRides(
         graph,
         access: access.stops,
-        departAt: depart,
+        departAt: departAt,
         limit: bestArrival,
         times: times,
         maxTransfers: config.maxTransfers,
@@ -514,7 +517,7 @@ class RaptorRoutePlanner implements RoutePlanner {
         final last = _retrace(
           way,
           access.stops,
-          depart,
+          departAt,
           reducedFare: reducedFare,
         );
         if (last != null) journeys.add(last);
@@ -528,12 +531,12 @@ class RaptorRoutePlanner implements RoutePlanner {
           origin,
           destination,
           egress.stops[j.stop]!,
-          depart,
+          departAt,
           avoid,
           reducedFare: reducedFare,
         ),
       if (direct <= config.walkOnlyMaxMeters)
-        ?_walkOnly(origin, destination, depart),
+        ?_walkOnly(origin, destination, departAt),
     ];
     return [
       for (final it in _select(itineraries, criterion))

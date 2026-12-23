@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/clock.dart';
 import '../../../../core/geo/geo.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -255,7 +256,7 @@ class UserLocationLayer extends ConsumerWidget {
   }
 }
 
-class _AnimatedUserDot extends StatefulWidget {
+class _AnimatedUserDot extends ConsumerStatefulWidget {
   const _AnimatedUserDot({
     required this.target,
     this.accuracy,
@@ -271,10 +272,10 @@ class _AnimatedUserDot extends StatefulWidget {
   final DateTime? fixAt;
 
   @override
-  State<_AnimatedUserDot> createState() => _AnimatedUserDotState();
+  ConsumerState<_AnimatedUserDot> createState() => _AnimatedUserDotState();
 }
 
-class _AnimatedUserDotState extends State<_AnimatedUserDot>
+class _AnimatedUserDotState extends ConsumerState<_AnimatedUserDot>
     with SingleTickerProviderStateMixin {
   // A bit shorter than the ~1 s between fixes, so the dot rests a moment
   // instead of arriving late to every fix.
@@ -285,6 +286,8 @@ class _AnimatedUserDotState extends State<_AnimatedUserDot>
   late LatLng _from = widget.target;
   late LatLng _to = widget.target;
   Timer? _staleTimer;
+
+  DateTime get _now => ref.read(clockProvider)();
 
   LatLng get _shown =>
       GeoUtils.lerp(_from, _to, Curves.easeOut.transform(_glide.value));
@@ -318,7 +321,7 @@ class _AnimatedUserDotState extends State<_AnimatedUserDot>
     _staleTimer?.cancel();
     final at = widget.fixAt;
     if (at == null) return;
-    final left = at.add(LocationState.staleAfter).difference(DateTime.now());
+    final left = at.add(LocationState.staleAfter).difference(_now);
     if (left.isNegative) return;
     _staleTimer = Timer(left + const Duration(milliseconds: 50), () {
       if (mounted) setState(() {});
@@ -336,8 +339,7 @@ class _AnimatedUserDotState extends State<_AnimatedUserDot>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final at = widget.fixAt;
-    final stale =
-        at != null && DateTime.now().difference(at) > LocationState.staleAfter;
+    final stale = at != null && _now.difference(at) > LocationState.staleAfter;
     final color = stale ? cs.outline : cs.primary;
     final accuracy = widget.accuracy;
     final heading = stale ? null : widget.heading;
@@ -562,7 +564,7 @@ class PinLayer extends StatelessWidget {
 }
 
 /// Heat halos + individual 32 dp markers for live reports.
-class ReportsOverlay extends StatelessWidget {
+class ReportsOverlay extends ConsumerWidget {
   const ReportsOverlay({
     super.key,
     required this.reports,
@@ -575,13 +577,14 @@ class ReportsOverlay extends StatelessWidget {
   final bool showMarkers;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider)();
     final cs = Theme.of(context).colorScheme;
     final heat = AppSemanticColors.of(context).heat;
     final camera = MapCamera.of(context);
     return Stack(
       children: [
-        ReportHeatLayer(reports: reports, colorForType: (_) => heat),
+        ReportHeatLayer(reports: reports, now: now, colorForType: (_) => heat),
         if (showMarkers && camera.zoom >= 13)
           MarkerLayer(
             markers: [
@@ -595,7 +598,8 @@ class ReportsOverlay extends StatelessWidget {
                       final s = r.type.style(context);
                       return Semantics(
                         button: onTap != null,
-                        label: 'Reporte: ${s.label}, ${Fmt.ago(r.createdAt)}',
+                        label:
+                            'Reporte: ${s.label}, ${Fmt.ago(r.createdAt, now)}',
                         excludeSemantics: true,
                         onTap: onTap == null ? null : () => onTap!(r),
                         child: GestureDetector(

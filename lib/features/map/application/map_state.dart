@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../../../core/geo/geo.dart';
 import '../../../data/providers.dart';
 import '../../routing/domain/routing.dart';
@@ -63,7 +64,7 @@ final nearbyStopsProvider = Provider<List<NearbyStop>?>((ref) {
   final network = ref.watch(transitNetworkProvider).value;
   final stops = ref.watch(stopsOnFootProvider(ref.watch(mapFocusProvider)));
   if (stops == null || network == null) return null;
-  final now = DateTime.now();
+  final now = ref.watch(clockProvider)();
   final seen = <String>{};
   final out = <NearbyStop>[];
   for (final (:stop, :walk) in stops) {

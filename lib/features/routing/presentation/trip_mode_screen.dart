@@ -310,7 +310,7 @@ class _TripState extends ConsumerState<_Trip> {
     final passed = _trip.add(
       p,
       accuracy: fix.accuracy,
-      at: fix.fixAt ?? DateTime.now(),
+      at: fix.fixAt ?? _lastFix,
     );
     _snap();
     setState(() {});
