@@ -735,6 +735,26 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('a route for another day says which one', (tester) async {
+      final link = RouteQuery(
+        origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
+        destination: Place.point(epn, name: 'EPN'),
+        departAt: DateTime(2026, 3, 9, 7, 9),
+      );
+      final c = await pumpApp(tester, clock: () => DateTime(2026, 3, 6, 20));
+      await pushTo(tester, c, link.location());
+      expect(
+        find.text('El lunes a las 07:09 desde CC El Recreo'),
+        findsOneWidget,
+      );
+      await pushTo(tester, c, link.location('/0'));
+      expect(
+        find.textContaining(RegExp(r'^Llegas el lunes a las 0[78]:')),
+        findsOneWidget,
+      );
+      await tearDownApp(tester);
+    });
+
     testWidgets('a route from here waits for the GPS, and says so without it', (
       tester,
     ) async {

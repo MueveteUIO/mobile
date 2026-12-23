@@ -79,6 +79,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final byLine = reportsByLine(reports);
     final now = ref.watch(clockProvider)();
     final travelDay = query.departAt ?? now;
+    final when = query.departAt == null ? null : Fmt.when(travelDay, now);
     final tt = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
@@ -87,7 +88,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         // long place name never pushes the results below the fold.
         title: Semantics(
           label:
-              'Rutas de ${query.origin.spoken} a ${query.destination.spoken}',
+              'Rutas de ${query.origin.spoken} a ${query.destination.spoken}'
+              '${when == null ? '' : ', $when'}',
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,10 +101,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               NumText(
-                [
-                  'Desde ${query.origin.spoken}',
-                  if (query.departAt case final at?) 'a las ${Fmt.time(at)}',
-                ].join(', '),
+                // The hour first: a long name may be cut, and not the hour.
+                when == null
+                    ? 'Desde ${query.origin.spoken}'
+                    : '${when[0].toUpperCase()}${when.substring(1)} '
+                          'desde ${query.origin.spoken}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tt.bodyMedium!.copyWith(
