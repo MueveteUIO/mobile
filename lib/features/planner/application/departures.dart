@@ -61,7 +61,7 @@ class Departure {
   /// way and not the hour.
   final String reach;
 
-  /// Where a tap leads: the routes from there, planned at that moment.
+  /// Where a tap leads: the routes leaving at that hour.
   final String link;
 
   /// DepartureWidget.kt reads this too.
@@ -152,6 +152,7 @@ Future<List<Departure>> planDepartures(
             link: RouteQuery(
               origin: trip.from,
               destination: trip.to,
+              departAt: arrive.subtract(before),
               sort: trip.criterion,
             ).location(),
           ),

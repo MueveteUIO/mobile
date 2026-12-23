@@ -147,11 +147,14 @@ void main() {
       expect(list.single.at.isBefore(monday(7, 55)), isFalse);
     });
 
-    test('a tap plans from that moment, not from when it was set', () async {
-      final list = await _notices([_trip()], monday(5));
-      final link = Uri.parse(list.first.link);
+    test('a tap leads to the routes of the hour it says', () async {
+      final notice = (await _notices([_trip()], monday(5))).first;
+      final link = Uri.parse(notice.link);
       expect(link.path, '/routes');
-      expect(link.queryParameters, isNot(contains('at')));
+      expect(
+        link.queryParameters['at'],
+        '${notice.at.add(kNoticeLead).millisecondsSinceEpoch}',
+      );
       expect(link.queryParameters['toName'], 'EPN');
     });
 
@@ -282,27 +285,41 @@ void main() {
     testWidgets('a tap leads to the routes, with the map underneath', (
       tester,
     ) async {
-      final link = (await tester.runAsync(
+      final next = (await tester.runAsync(
         () => _departures([_trip()], monday(5)),
-      ))!.first.link;
+      ))!.first;
+      final link = next.link;
+      var now = monday(5);
       listen(tester);
       await pumpApp(
         tester,
         prefs: _prefs([_trip()]),
         notices: FakeDepartureNotices(),
-        clock: () => monday(5),
+        clock: () => now,
       );
       expect(find.byType(ResultsScreen), findsNothing);
+      DateTime? leaving() => tester
+          .widget<ResultsScreen>(find.byType(ResultsScreen))
+          .query!
+          .departAt;
 
       tapped = link;
       await _comeBack(tester);
-      expect(find.byType(ResultsScreen), findsOneWidget);
+      expect(leaving(), next.leave);
       // Tapped again: it is already there.
       tapped = link;
       await _comeBack(tester);
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.byType(ResultsScreen), findsNothing);
+
+      // Running late: that bus has gone, the ones of now.
+      now = next.leave.add(const Duration(minutes: 5));
+      tapped = link;
+      await _comeBack(tester);
+      expect(leaving(), isNull);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
 
       tapped = '/profile';
       await _comeBack(tester);

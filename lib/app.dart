@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/clock.dart';
 import 'core/notifications.dart';
 import 'core/platform/home_widget.dart';
 import 'core/theme/app_theme.dart';
@@ -269,14 +270,20 @@ class _MuevemeAppState extends ConsumerState<MuevemeApp> {
   }
 
   /// A notice or the widget lead to their routes, or to where the trips are
-  /// saved, and nowhere else. The map stays underneath.
+  /// saved, and nowhere else. The map stays underneath. Once the hour they
+  /// told has passed, the routes are the ones of now.
   void _open(String link) {
     final router = ref.read(routerProvider);
     if (link == '/planner') {
       router.go(link);
-    } else if (link.startsWith('/routes?') &&
-        router.state.uri != Uri.parse(link)) {
-      unawaited(router.push(link));
+    } else if (link.startsWith('/routes?')) {
+      var uri = Uri.parse(link);
+      final q = {...uri.queryParameters};
+      final at = int.tryParse(q.remove('at') ?? '');
+      if (at != null && at < ref.read(clockProvider)().millisecondsSinceEpoch) {
+        uri = uri.replace(queryParameters: q);
+      }
+      if (router.state.uri != uri) unawaited(router.push('$uri'));
     }
   }
 
