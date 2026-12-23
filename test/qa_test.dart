@@ -51,6 +51,7 @@ void main() {
       _fix(1, 0),
       QaStep(_at(2), to: 1, by: StepBy.rider),
       QaMarked(_at(3), mark: QaMark.note, text: 'Iba lleno'),
+      QaRoute(_at(3), trip),
       QaScreen(_at(4), on: false),
     ];
     final file = [
@@ -103,6 +104,26 @@ void main() {
     );
     expect(report.rides.single.boardedBy, StepBy.rider);
     expect(report.rides.single.cues, isEmpty);
+  });
+
+  test('the replay goes on with the plan the app changed to', () {
+    final line = miniNetwork().lines.first;
+    final first = straightTrip();
+    final report = QaReport(
+      TripRecording([
+        QaStart(tripStart, title: 'A a B', build: 'abc1234', trip: first),
+        for (var s = 0; s < 20; s++) _fix(s, 0),
+        QaRoute(_at(20), straightTrip(line: line)),
+        for (var s = 20; s <= 395; s++) _fix(s, (s - 20) * 8.0),
+      ]),
+    );
+    expect(report.rides.single.leg.line!.id, line.id);
+    expect(report.rides.single.boardedBy, StepBy.gps);
+    // What the rider pastes in a message.
+    final lines = report.text.split('\n');
+    expect(lines.first, startsWith('A a B, '));
+    expect(lines.first, endsWith('(abc1234)'));
+    expect(lines, hasLength(report.rows.length + 1));
   });
 
   group('recorder', () {

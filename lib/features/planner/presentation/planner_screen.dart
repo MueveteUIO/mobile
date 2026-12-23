@@ -10,7 +10,7 @@ import '../../routing/presentation/widgets/route_card.dart';
 import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
 
-/// S9 · Planner: saved places + recurring trips with suggested departure.
+/// S9: Planner: saved places + recurring trips with suggested departure.
 class PlannerScreen extends ConsumerWidget {
   const PlannerScreen({super.key});
 
@@ -151,7 +151,7 @@ class _TripCard extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
               NumText(
-                '${trip.daysLabel} · Llegar ${Fmt.timeOfDay(trip.arriveBy)}',
+                '${trip.daysLabel}, llegar a las ${Fmt.timeOfDay(trip.arriveBy)}',
                 style: tt.bodyMedium!.copyWith(
                   fontFeatures: AppTypography.tabular,
                 ),

@@ -15,19 +15,19 @@ import 'package:flutter/material.dart';
 /// neutrals; the dark theme is andesita, the volcanic stone of the
 /// Centro Histórico.
 abstract final class AppColorsLight {
-  // Primary · Azul bandera de Quito
+  // Primary: Azul bandera de Quito
   static const Color primary = Color(0xFF1C4396); // 9.16:1 vs onPrimary
   static const Color onPrimary = Color(0xFFFFFFFF); // 9.16:1
   static const Color primaryContainer = Color(0xFFDCE4FA);
   static const Color onPrimaryContainer = Color(0xFF0A1E4F); // 12.60:1
 
-  // Secondary · Rojo bandera (CTA "Reportar", alerts of the community)
+  // Secondary: Rojo bandera (CTA "Reportar", alerts of the community)
   static const Color secondary = Color(0xFFB5141B); // 6.82:1
   static const Color onSecondary = Color(0xFFFFFFFF); // 6.82:1
   static const Color secondaryContainer = Color(0xFFFFDAD5);
   static const Color onSecondaryContainer = Color(0xFF410003); // 13.25:1
 
-  // Tertiary · Sol equinoccial (reduced fare, highlights, badges)
+  // Tertiary: Sol equinoccial (reduced fare, highlights, badges)
   static const Color tertiary = Color(0xFF7A5800); // 6.51:1
   static const Color onTertiary = Color(0xFFFFFFFF); // 6.51:1
   static const Color tertiaryContainer = Color(0xFFFFD66B);
@@ -38,7 +38,7 @@ abstract final class AppColorsLight {
   static const Color errorContainer = Color(0xFFF9DEDC);
   static const Color onErrorContainer = Color(0xFF410E0B); // 12.77:1
 
-  // Neutrals · Cal y andesita
+  // Neutrals: Cal y andesita
   static const Color surface = Color(0xFFF7F8FB);
   static const Color onSurface = Color(0xFF191C22); // 16.07:1
   static const Color onSurfaceVariant = Color(0xFF434750); // 8.77:1

@@ -57,7 +57,7 @@ class ItineraryLoader extends ConsumerWidget {
   }
 }
 
-/// S4 · Itinerary detail.
+/// S4: Itinerary detail.
 class ItineraryDetailScreen extends StatelessWidget {
   const ItineraryDetailScreen({
     super.key,
@@ -255,7 +255,7 @@ class _DetailState extends ConsumerState<_Detail> {
                             ),
                         ],
                         '${Fmt.distance(it.walkMeters)} a pie',
-                      ].join(' · '),
+                      ].join(', '),
                       style: tt.bodyLarge!.copyWith(
                         color: reduced ? cs.tertiary : null,
                       ),

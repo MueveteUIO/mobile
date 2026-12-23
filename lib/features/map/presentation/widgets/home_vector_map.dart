@@ -169,7 +169,7 @@ class HomeVectorMap extends ConsumerStatefulWidget {
 /// Layer ids per toggle of the layers sheet.
 enum _Group { lines, stops, reports, traffic, liveTraffic }
 
-class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
+class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false;
   String? _style;
@@ -220,6 +220,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
 
   void _onMapCreated(ml.MapLibreMapController c) {
     _map = c;
+    restWhenCovered(c);
     c.onFeatureTapped.add(_onFeatureTap);
   }
 
@@ -273,9 +274,8 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
         imageScale,
       );
 
-      final own = isVectorStyle(_style ?? '');
       // Routes and traffic run under the street names.
-      final names = own ? firstLabelLayer : null;
+      final names = hasOwnLabels(_style ?? '') ? firstLabelLayer : null;
 
       // Traffic, right above the basemap.
       if (liveTrafficAvailable) {
@@ -776,7 +776,6 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
 
-    final reduce = AppMotion.reduced(context);
     return ColoredBox(
       color: theme.colorScheme.surfaceContainer,
       child: ml.MapLibreMap(
@@ -802,12 +801,12 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> {
         locationSource: const ml.ManualLocationSource(),
         myLocationEnabled: true,
         myLocationRenderMode: ml.MyLocationRenderMode.compass,
-        myLocationStyle: ml.MyLocationStyle(
-          fillColor: const Color(0xFF1A3E96),
-          bearingColor: const Color(0xFF1A3E96),
-          accuracyColor: const Color(0xFF1A3E96),
-          pulseEnabled: !reduce,
-          pulseColor: const Color(0xFF1A3E96),
+        myLocationStyle: const ml.MyLocationStyle(
+          fillColor: Color(0xFF1A3E96),
+          bearingColor: Color(0xFF1A3E96),
+          accuracyColor: Color(0xFF1A3E96),
+          // A pulse redraws the whole map all the time, even standing still.
+          pulseEnabled: false,
         ),
         compassEnabled: false,
         // The bottom belongs to the thumb; credits stay visible on top.

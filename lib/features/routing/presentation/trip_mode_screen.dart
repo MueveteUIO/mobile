@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -40,12 +42,12 @@ import 'widgets/trip_vector_map.dart';
 /// `--dart-define=MUEVETE_DEMO=true`.
 const bool kTripDemo = kDebugMode || bool.fromEnvironment('MUEVETE_DEMO');
 
-/// S5 · Trip mode (step by step). Works without GPS: manual buttons or a
-/// simulated progress. With GPS (the same filtered stream as the home map,
-/// never a second one) the dot snaps onto the bus route, stops advance
-/// when the bus passes them, and the rider is warned two stops before
-/// getting off and again at the last one, like Moovit or Google Maps. All of
-/// it goes on with the screen off.
+/// Trip mode, step by step. The GPS moves it forward (the same filtered
+/// stream as the home map, never a second one): stops pass when the bus
+/// passes them, the route is made again when the rider leaves it, and the
+/// rider is warned two stops before getting off and again at the last one.
+/// All of it goes on with the screen off. Only without GPS is there a button
+/// to go to the next step.
 class TripModeScreen extends StatelessWidget {
   const TripModeScreen({super.key, required this.query, required this.index});
 
@@ -80,10 +82,21 @@ class _Trip extends ConsumerStatefulWidget {
 
 class _TripState extends ConsumerState<_Trip> {
   late TripFollower _trip = TripFollower(widget.itinerary);
+
+  /// The part of the map under the card and the sheet: the rider is drawn in
+  /// the middle of the rest.
+  final ValueNotifier<EdgeInsets> _covered = ValueNotifier(EdgeInsets.zero);
+  final GlobalKey _card = GlobalKey();
+  double _sheet = _sheetSize;
+
+  /// Just what a trip needs, to leave the rest to the map.
+  static const _sheetSize = 0.36;
+
   final MapController _map = MapController();
   final ValueNotifier<LatLng?> _gps = ValueNotifier(null);
 
-  /// [_gps] snapped onto the current leg's path, when close to it.
+  /// [_gps] on the line of the bus the rider is on. Null on foot: people
+  /// cross parks and change pavements, and the dot has to say so.
   final ValueNotifier<LatLng?> _snapped = ValueNotifier(null);
   late final Learning _learning;
   late final TripAlerts _alerts;
@@ -92,10 +105,19 @@ class _TripState extends ConsumerState<_Trip> {
 
   late final Listenable _moved = Listenable.merge([_gps, _snapped]);
 
-  /// Since when the rider stands at the stop of the current step, and the
-  /// clock that notices it has been too long.
+  /// Since when the rider stands at the stop of the current step.
   DateTime? _waitingSince;
-  Timer? _waitTick;
+
+  /// Notices what happens without a fix: a wait that is too long, a GPS that
+  /// went quiet.
+  Timer? _tick;
+  late DateTime _lastFix;
+
+  /// Another plan is on its way, when the last one was asked for, and whether
+  /// it found nothing.
+  bool _rerouting = false;
+  DateTime? _reroutedAt;
+  bool _noWay = false;
   (int, int)? _spokenAt;
   String _spoken = '';
   bool _simulate = false;
@@ -108,6 +130,14 @@ class _TripState extends ConsumerState<_Trip> {
   int get _step => _trip.step;
   bool get _done => _trip.done;
 
+  /// Whether the rider has to say when a step is over: no permission, or a
+  /// tunnel.
+  bool get _manual =>
+      !_done &&
+      (!_tracking ||
+          ref.read(clockProvider)().difference(_lastFix) >
+              const Duration(seconds: 45));
+
   @override
   void initState() {
     super.initState();
@@ -116,7 +146,17 @@ class _TripState extends ConsumerState<_Trip> {
     _alerts = ref.read(tripAlertsProvider);
     _qa = ref.read(qaRecorderProvider.notifier);
     _life = AppLifecycleListener(onShow: _alerts.clear);
+    _lastFix = ref.read(clockProvider)();
+    _tick = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && !_done) setState(() {});
+    });
     _watchWait();
+    _measureAfterFrame();
+    ref.listenManual(
+      networkGraphProvider,
+      (_, graph) => _trip.walks = graph.value?.walks,
+      fireImmediately: true,
+    );
     // Starting a trip is the choice that says what this rider values.
     ref
         .read(routeOptionsProvider(widget.query.base))
@@ -139,17 +179,21 @@ class _TripState extends ConsumerState<_Trip> {
 
   /// The loader may rebuild with a re-planned itinerary (e.g. after the
   /// network reloads). Keep the progress when it is the same route (only
-  /// times changed); otherwise start over.
+  /// times changed); otherwise start over. A route already changed on the way
+  /// is newer than the loader's.
   @override
   void didUpdateWidget(covariant _Trip old) {
     super.didUpdateWidget(old);
-    if (identical(old.itinerary, widget.itinerary)) return;
+    if (identical(old.itinerary, widget.itinerary) ||
+        !identical(old.itinerary, _trip.itinerary)) {
+      return;
+    }
     final sameRoute =
         tripRouteKey(old.itinerary) == tripRouteKey(widget.itinerary);
     if (sameRoute) {
       _trip.retime(widget.itinerary);
     } else {
-      _trip = TripFollower(widget.itinerary);
+      _trip = TripFollower(widget.itinerary, walks: _trip.walks);
       _sim?.cancel();
       _sim = null;
       _simulate = false;
@@ -170,36 +214,49 @@ class _TripState extends ConsumerState<_Trip> {
     trip: widget.itinerary,
   );
 
+  void _measureAfterFrame() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+
+  void _measure() {
+    if (!mounted) return;
+    final height = MediaQuery.sizeOf(context).height;
+    final card = _card.currentContext?.findRenderObject();
+    _covered.value = EdgeInsets.only(
+      top: card is RenderBox && card.hasSize
+          ? card.localToGlobal(Offset(0, card.size.height)).dy
+          : 0,
+      // With the sheet over the whole map there is no middle to look for.
+      bottom: height * math.min(_sheet, AppSizes.sheetHalf),
+    );
+  }
+
   /// Starts or stops counting the wait, after any change of step.
   void _watchWait() {
     final waiting = !_done && _plan.steps[_step].kind == TripStepKind.board;
-    _waitTick?.cancel();
-    _waitTick = null;
     _waitingSince = waiting ? ref.read(clockProvider)() : null;
-    if (waiting) {
-      _waitTick = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (mounted) setState(() {});
-      });
-    }
   }
 
   @override
   void dispose() {
     _sim?.cancel();
-    _waitTick?.cancel();
+    _tick?.cancel();
     _life.dispose();
     _alerts.clear();
     _qa.stop(this);
-    _learning.ridesFinished(widget.itinerary, _trip.finish());
+    for (final (:trip, :rides) in _trip.finish()) {
+      _learning.ridesFinished(trip, rides);
+    }
     if (_tracking) _location.stopTracking(holder: this);
     _gps.dispose();
     _snapped.dispose();
+    _covered.dispose();
     _map.dispose();
     super.dispose();
   }
 
   void _onGps(LatLng p) {
     _gps.value = p;
+    _lastFix = ref.read(clockProvider)();
     final fix = ref.read(locationControllerProvider);
     final passed = _trip.add(
       p,
@@ -207,12 +264,67 @@ class _TripState extends ConsumerState<_Trip> {
       at: fix.fixAt ?? DateTime.now(),
     );
     final live = _live;
-    _snapped.value = !_done && live != null && live.onRoute ? live.point : null;
+    _snapped.value =
+        !_done &&
+            live != null &&
+            live.onRoute &&
+            _trip.itinerary.legs[live.legIndex].type == LegType.ride
+        ? live.point
+        : null;
     setState(() {});
     for (final s in passed) {
       if (s.kind == TripStepKind.board) _boarded(s);
     }
     if (passed.isNotEmpty) _arrived(StepBy.gps);
+    if (_trip.lost) {
+      _reroute(p);
+    } else if (!_rerouting) {
+      _noWay = false;
+    }
+  }
+
+  /// The trip no longer gets the rider there from [here]: another one does,
+  /// without asking. The rider may be on a bus, looking out of the window.
+  Future<void> _reroute(LatLng here) async {
+    final now = ref.read(clockProvider)();
+    final last = _reroutedAt;
+    if (_rerouting ||
+        (last != null && now.difference(last) < const Duration(minutes: 1))) {
+      return;
+    }
+    _rerouting = true;
+    _reroutedAt = now;
+    try {
+      final planner = await ref.read(routePlannerProvider.future);
+      final options = await planner.plan(
+        origin: here,
+        destination: widget.query.destination.position,
+        departAt: now,
+        reducedFare: ref.read(settingsProvider).reducedFare,
+        avoid: {
+          for (final id in widget.query.avoid.split(','))
+            if (id.isNotEmpty) id,
+        },
+      );
+      // Back on the route meanwhile, or home already.
+      if (!mounted || !_trip.lost) return;
+      _noWay = options.isEmpty;
+      if (options.isNotEmpty) {
+        final next = _learning.choice.rank(options).first;
+        _trip.follow(next);
+        _qa.route(next);
+        _watchWait();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nueva ruta desde donde estás')),
+        );
+      }
+      setState(() {});
+    } catch (e) {
+      debugPrint('Trip mode: no other plan ($e)');
+      if (mounted) setState(() => _noWay = true);
+    } finally {
+      _rerouting = false;
+    }
   }
 
   void _advance([StepBy by = StepBy.rider]) {
@@ -225,7 +337,7 @@ class _TripState extends ConsumerState<_Trip> {
   /// on, that is the news. Only with permission, and it carries the stop, not
   /// the rider's position.
   void _boarded(TripStep s) {
-    final line = widget.itinerary.legs[s.legIndex].line;
+    final line = _trip.itinerary.legs[s.legIndex].line;
     if (line == null ||
         !ref.read(settingsProvider).shareRides ||
         ref.read(mueveteApiProvider) == null) {
@@ -298,12 +410,11 @@ class _TripState extends ConsumerState<_Trip> {
   String _arrivalText() {
     if (_done) return 'Llegaste';
     final live = _live;
-    final at =
-        live?.arrival ??
-        widget.itinerary.departAt.add(widget.itinerary.duration);
+    final it = _trip.itinerary;
+    final at = live?.arrival ?? it.departAt.add(it.duration);
     return live == null
         ? 'Llegas ~${Fmt.time(at)}'
-        : 'Llegas ${Fmt.time(at)} · '
+        : 'Llegas ${Fmt.time(at)}, en '
               '${Fmt.duration(at.difference(ref.read(clockProvider)()))}';
   }
 
@@ -312,11 +423,7 @@ class _TripState extends ConsumerState<_Trip> {
     final here = _gps.value ?? _plan.positionBefore(_step);
     context.pushReplacement(
       RouteQuery(
-        origin: Place(
-          name: 'Mi ubicación',
-          position: here,
-          kind: PlaceKind.mapPoint,
-        ),
+        origin: Place.left(here),
         destination: widget.query.destination,
         avoid: [
           if (widget.query.avoid.isNotEmpty) widget.query.avoid,
@@ -339,14 +446,10 @@ class _TripState extends ConsumerState<_Trip> {
       metersLeft: here ? live.metersLeftInLeg : null,
       timeLeft: here ? live.timeLeftInLeg : null,
     );
-    final leg = step == null ? null : widget.itinerary.legs[step.legIndex];
+    final leg = step == null ? null : _trip.itinerary.legs[step.legIndex];
     final lineId = leg?.line?.id;
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final style = leg == null ? null : legStyle(context, leg);
-    // Quito red is "alert" (Flag Roles): the card turns red only for
-    // "get off now", always with its own icon and words.
-    final getOff = ins.alightNext;
     final prepare =
         step?.kind == TripStepKind.ride && step!.remainingInLeg == 2;
     // TalkBack and VoiceOver read the card when it changes: on every step
@@ -363,11 +466,10 @@ class _TripState extends ConsumerState<_Trip> {
         if (prepare) 'Prepárate para bajar',
         ins.title,
         ins.subtitle,
-        if (ins.nextStop != null && !getOff) 'Próxima parada: ${ins.nextStop}',
+        if (ins.nextStop != null && !ins.alightNext)
+          'Próxima parada: ${ins.nextStop}',
       ].join('. ');
     }
-    final cardBg = getOff ? cs.secondaryContainer : cs.primaryContainer;
-    final cardFg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
     final next = _plan.nextLegHeadline(_step);
     final line = leg?.line;
     final waited = _waitingSince == null
@@ -378,10 +480,14 @@ class _TripState extends ConsumerState<_Trip> {
           ref.read(reportsControllerProvider.notifier).flush(),
       child: Scaffold(
         body: MapSheetLayout(
-          initialSize: AppSizes.sheetHalf,
+          initialSize: _sheetSize,
+          onSizeChanged: (size) {
+            _sheet = size;
+            _measure();
+          },
           map: ref.watch(vectorMapsProvider)
               ? TripVectorMap(
-                  itinerary: widget.itinerary,
+                  itinerary: _trip.itinerary,
                   legIndex: step?.legIndex,
                   step: _step,
                   position: () => _position,
@@ -393,14 +499,15 @@ class _TripState extends ConsumerState<_Trip> {
                         ? live.alongLeg
                         : null;
                   },
+                  course: () => ref.read(locationControllerProvider).heading,
                   listenable: _moved,
-                  bottomPadding: MediaQuery.sizeOf(context).height * 0.5,
+                  covered: _covered,
                 )
               : ItineraryMap(
-                  itinerary: widget.itinerary,
+                  itinerary: _trip.itinerary,
                   animate: false,
                   controller: _map,
-                  bottomPadding: MediaQuery.sizeOf(context).height * 0.5,
+                  bottomPadding: MediaQuery.sizeOf(context).height * _sheetSize,
                   extraLayers: [
                     ListenableBuilder(
                       listenable: _moved,
@@ -422,87 +529,18 @@ class _TripState extends ConsumerState<_Trip> {
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.gutter),
-                  child: Semantics(
-                    liveRegion: true,
-                    container: true,
-                    label: _spoken,
-                    excludeSemantics: true,
-                    child: Material(
-                      color: cardBg,
-                      borderRadius: AppRadii.card,
-                      elevation: AppElevation.level2,
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (getOff) ...[
-                              Icon(
-                                Icons.notifications_active,
-                                color: cardFg,
-                                size: 32,
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                            ] else if (style != null) ...[
-                              ModeIconCircle(style: style),
-                              const SizedBox(width: AppSpacing.md),
-                            ] else ...[
-                              Icon(Icons.flag, color: cardFg),
-                              const SizedBox(width: AppSpacing.md),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (prepare)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: AppSpacing.xs,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.notifications_none,
-                                            size: 18,
-                                            color: cardFg,
-                                          ),
-                                          const SizedBox(width: AppSpacing.xs),
-                                          Flexible(
-                                            child: Text(
-                                              'Prepárate para bajar',
-                                              style: tt.labelLarge!.copyWith(
-                                                color: cardFg,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  Text(
-                                    ins.title,
-                                    style: tt.titleLarge!.copyWith(
-                                      color: cardFg,
-                                    ),
-                                  ),
-                                  NumText(
-                                    ins.subtitle,
-                                    style: tt.titleMedium!.copyWith(
-                                      color: cardFg,
-                                      fontFeatures: AppTypography.tabular,
-                                    ),
-                                  ),
-                                  if (ins.nextStop != null && !ins.alightNext)
-                                    Text(
-                                      'Próxima parada: ${ins.nextStop}',
-                                      style: tt.bodyMedium!.copyWith(
-                                        color: cardFg,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                  child: NotificationListener<SizeChangedLayoutNotification>(
+                    onNotification: (_) {
+                      _measureAfterFrame();
+                      return true;
+                    },
+                    child: SizeChangedLayoutNotifier(
+                      key: _card,
+                      child: _InstructionCard(
+                        instruction: ins,
+                        spoken: _spoken,
+                        prepare: prepare,
+                        style: style,
                       ),
                     ),
                   ),
@@ -511,6 +549,39 @@ class _TripState extends ConsumerState<_Trip> {
             ),
           ],
           sheetChildren: [
+            // What needs an answer goes first, in sight without dragging.
+            if (_noWay && !_done)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter,
+                  0,
+                  AppSpacing.gutter,
+                  AppSpacing.lg,
+                ),
+                child: FilledButton.tonalIcon(
+                  onPressed: _replan,
+                  icon: const Icon(Icons.alt_route),
+                  label: const Text('Te saliste de la ruta. Buscar otra'),
+                ),
+              ),
+            if (step != null &&
+                line != null &&
+                leg != null &&
+                waited >= suspiciousWait(leg.wait))
+              _LongWait(
+                line: line,
+                minutes: waited,
+                onReport: () => sendReportWithFeedback(
+                  context,
+                  ref,
+                  type: ReportType.noPasa,
+                  position: step.target.position,
+                  lineId: line.id,
+                  stopId: step.target.id,
+                  waitedMin: waited,
+                ),
+                onReplan: () => _replan(avoid: line),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.gutter,
@@ -537,33 +608,6 @@ class _TripState extends ConsumerState<_Trip> {
                 ],
               ),
             ),
-            if (_live case final live? when !live.onRoute && !_done)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.gutter),
-                child: FilledButton.tonalIcon(
-                  onPressed: _replan,
-                  icon: const Icon(Icons.alt_route),
-                  label: const Text('Te saliste de la ruta. Buscar otra'),
-                ),
-              ),
-            if (step != null &&
-                line != null &&
-                leg != null &&
-                waited >= suspiciousWait(leg.wait))
-              _LongWait(
-                line: line,
-                minutes: waited,
-                onReport: () => sendReportWithFeedback(
-                  context,
-                  ref,
-                  type: ReportType.noPasa,
-                  position: step.target.position,
-                  lineId: line.id,
-                  stopId: step.target.id,
-                  waitedMin: waited,
-                ),
-                onReplan: () => _replan(avoid: line),
-              ),
             if (lineId != null) ...[
               const SectionHeader('¿Cómo va tu bus?'),
               SingleChildScrollView(
@@ -606,30 +650,140 @@ class _TripState extends ConsumerState<_Trip> {
                 onChanged: _setSimulate,
                 title: const Text('Simular avance'),
               ),
-            if (!_tracking)
+            if (_manual)
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.gutter),
                 child: Text(
-                  'Sin GPS: avanza con el botón.',
+                  _tracking
+                      ? 'Sin señal de GPS: avanza con el botón.'
+                      : 'Sin GPS: avanza con el botón.',
                   style: tt.bodySmall,
                 ),
               ),
           ],
-          bottomBar: Row(
+          bottomBar: _manual
+              ? Row(
+                  children: [
+                    IconButton.outlined(
+                      tooltip: 'Terminar viaje',
+                      onPressed: () => context.pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _advance,
+                        child: Text(
+                          ins.actionLabel,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : SizedBox(
+                  width: double.infinity,
+                  child: _done
+                      ? FilledButton(
+                          onPressed: () => context.pop(),
+                          child: const Text('Terminar viaje'),
+                        )
+                      : OutlinedButton(
+                          onPressed: () => context.pop(),
+                          child: const Text('Terminar viaje'),
+                        ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What to do now, over the map. Quito red is "alert" (Flag Roles): the card
+/// turns red only for "get off now", always with its own icon and words.
+class _InstructionCard extends StatelessWidget {
+  const _InstructionCard({
+    required this.instruction,
+    required this.spoken,
+    required this.prepare,
+    required this.style,
+  });
+
+  final TripInstruction instruction;
+
+  /// For TalkBack and VoiceOver, which read it when it changes.
+  final String spoken;
+
+  /// Two stops left.
+  final bool prepare;
+
+  /// Of the current leg; null once arrived.
+  final TransitModeStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final getOff = instruction.alightNext;
+    final fg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      label: spoken,
+      excludeSemantics: true,
+      child: Material(
+        color: getOff ? cs.secondaryContainer : cs.primaryContainer,
+        borderRadius: AppRadii.card,
+        elevation: AppElevation.level2,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton.outlined(
-                tooltip: 'Terminar viaje',
-                onPressed: () => context.pop(),
-                icon: const Icon(Icons.close),
-              ),
-              const SizedBox(width: AppSpacing.sm),
+              if (getOff)
+                Icon(Icons.notifications_active, color: fg, size: 32)
+              else if (style case final style?)
+                ModeIconCircle(style: style)
+              else
+                Icon(Icons.flag, color: fg),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: FilledButton(
-                  onPressed: _done ? () => context.pop() : _advance,
-                  child: Text(
-                    _done ? 'Terminar viaje' : ins.actionLabel,
-                    textAlign: TextAlign.center,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (prepare)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                        child: Row(
+                          children: [
+                            Icon(Icons.notifications_none, size: 18, color: fg),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                'Prepárate para bajar',
+                                style: tt.labelLarge!.copyWith(color: fg),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Text(
+                      instruction.title,
+                      style: tt.titleLarge!.copyWith(color: fg),
+                    ),
+                    NumText(
+                      instruction.subtitle,
+                      style: tt.titleMedium!.copyWith(
+                        color: fg,
+                        fontFeatures: AppTypography.tabular,
+                      ),
+                    ),
+                    if (instruction.nextStop != null && !getOff)
+                      Text(
+                        'Próxima parada: ${instruction.nextStop}',
+                        style: tt.bodyMedium!.copyWith(color: fg),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -658,9 +812,9 @@ class _LongWait extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
       AppSpacing.gutter,
-      AppSpacing.lg,
-      AppSpacing.gutter,
       0,
+      AppSpacing.gutter,
+      AppSpacing.lg,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

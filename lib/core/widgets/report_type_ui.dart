@@ -86,7 +86,7 @@ class ReportTypeTag extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              trailing == null ? s.label : '${s.label} · $trailing',
+              trailing == null ? s.label : '${s.label}, $trailing',
               style: text.copyWith(color: s.onContainer),
             ),
           ),

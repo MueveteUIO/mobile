@@ -5,7 +5,7 @@ medición lo dice.
 
 ## La mejor ruta
 
-`route_planner.dart` · McRAPTOR (Delling, Pajor y Werneck, 2012), la familia de
+`route_planner.dart`: McRAPTOR (Delling, Pajor y Werneck, 2012), la familia de
 algoritmos que usa OpenTripPlanner 2.
 
 Avanza por rondas: la ronda *k* encuentra lo mejor con *k* vehículos. En cada
@@ -18,7 +18,7 @@ enero de 2027 ya cobra 0,40.
 
 ## Caminar
 
-`walking.dart` · Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
+`walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
 
 Las 217.070 calles alrededor de las paradas van en la app con su altura
 ([de dónde salen](https://github.com/MueveteUIO/database/blob/main/docs/INVESTIGACION.md)).
@@ -43,7 +43,7 @@ Sin el archivo de calles, la línea recta por 1,3.
 
 ## La espera
 
-`service_times.dart` · Osuna y Newell, 1972.
+`service_times.dart`: Osuna y Newell, 1972.
 
 Esperar la mitad de la frecuencia solo es cierto si los buses pasan parejos. La
 gente llega más veces en los huecos largos:
@@ -55,7 +55,7 @@ llegue. El *CV* por modo es un supuesto inicial que los viajes van corrigiendo.
 
 ## Dónde estás
 
-`route_matcher.dart` · Modelo oculto de Markov (Newson y Krumm, 2009) en línea.
+`route_matcher.dart`: Modelo oculto de Markov (Newson y Krumm, 2009) en línea.
 
 El GPS salta entre edificios. En vez de pegar el punto a lo más cercano, cada
 posición posible sobre la ruta compite por dos cosas: qué tan cerca queda del GPS
@@ -64,7 +64,7 @@ basta una dimensión: los metros recorridos.
 
 ## Cuándo llegas
 
-`pace_estimator.dart` · Estimador bayesiano gamma.
+`pace_estimator.dart`: Estimador bayesiano gamma.
 
 El horario cuenta como unos metros ya observados y cada tramo real se suma. Lo
 viejo se desvanece, así que un trancón se nota en un par de minutos y se olvida
@@ -78,6 +78,22 @@ primer bus del día, se cuenta desde que empieza el servicio.
 Estar en la parada no es haberse subido. La app te da por embarcado cuando
 avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
 400 m a cualquier velocidad.
+
+## Si vas por otro lado
+
+`trip_follower.dart`. La ruta sigue a la persona, no al revés:
+
+- **A pie por otra calle**: el camino se vuelve a trazar desde donde estás. Si ya
+  es 150 m más largo que al empezar, o ninguna calle lleva allá, ese plan no
+  sirve y se busca otro.
+- **En el bus**: alejarse más de 150 m del recorrido durante 45 segundos es un
+  desvío. Se busca otro plan, pero el anterior se sigue mirando 15 minutos: si el
+  bus vuelve a su recorrido, vuelve también el plan.
+- **Al llegar**: a menos de 60 m del destino. En un centro comercial o un campus,
+  donde el punto puede quedar lejos de la puerta, basta quedarse quieto 3 minutos
+  a menos de 250 m.
+
+Con GPS todo eso pasa solo. El botón para avanzar a mano aparece cuando no hay.
 
 ## Lo que aprende
 

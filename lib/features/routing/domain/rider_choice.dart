@@ -5,7 +5,7 @@ import 'itinerary.dart';
 /// Learns what this rider values from the trips they pick, on the phone.
 ///
 /// A multinomial logit (McFadden, 1974): the chance of choosing a trip falls
-/// with its generalized cost Σ wᵢ·xᵢ. Every choice is one step of stochastic
+/// with its generalized cost Σ wᵢ xᵢ. Every choice is one step of stochastic
 /// gradient on the log-likelihood, pulled back toward the starting weights so
 /// a few odd choices cannot turn the ranking upside down.
 class RiderChoice {

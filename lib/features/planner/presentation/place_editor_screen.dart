@@ -67,7 +67,7 @@ class PlaceField extends StatelessWidget {
   }
 }
 
-/// `/planner/place/:id` · create or edit a saved place.
+/// `/planner/place/:id`: create or edit a saved place.
 class PlaceEditorScreen extends ConsumerStatefulWidget {
   const PlaceEditorScreen({super.key, required this.placeId, this.kind});
 

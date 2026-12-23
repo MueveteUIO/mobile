@@ -17,7 +17,6 @@ class TripUpdate {
     required this.metersLeftInLeg,
     required this.timeLeftInLeg,
     required this.aboard,
-    required this.arrived,
   });
 
   final int legIndex;
@@ -27,6 +26,9 @@ class TripUpdate {
 
   /// Stops until getting off (ride legs), including the last one.
   final int stopsLeft;
+
+  /// Where to draw the rider: on the street the vehicle follows or, on foot,
+  /// where the phone says. People cross squares and change pavements.
   final LatLng point;
   final bool onRoute;
 
@@ -39,7 +41,6 @@ class TripUpdate {
 
   /// On the vehicle of this leg. Standing at the stop is not.
   final bool aboard;
-  final bool arrived;
 }
 
 /// What one ride took, to learn from (see `TravelTimeModel`).
@@ -67,7 +68,9 @@ class RideObservation {
 /// Turns GPS fixes into "where am I on this trip and when do I arrive".
 /// Pure Dart: no Flutter, no clock, so a recorded trace replays exactly.
 class TripTracker {
-  TripTracker(this.itinerary) : _matcher = RouteMatcher(itinerary.legs) {
+  /// Follows [itinerary] from the leg [from] on.
+  TripTracker(this.itinerary, {int from = 0})
+    : _matcher = RouteMatcher(itinerary.legs, from: from) {
     for (final leg in itinerary.legs) {
       final path = leg.path.length > 1
           ? leg.path
@@ -102,6 +105,14 @@ class TripTracker {
   double _stillAt = 0;
   DateTime? _stillSince;
   int _offRouteFixes = 0;
+  DateTime? _offSince;
+
+  /// Whether the last fixes were all away from the trip, also before the
+  /// rider was ever seen on it.
+  bool get offRoute => _offRouteFixes >= offRouteAfter;
+
+  /// Time of the first of those fixes; null on the route.
+  DateTime? get offSince => _offSince;
 
   /// Finished rides, each reported once.
   List<RideObservation> takeObservations() {
@@ -123,6 +134,7 @@ class TripTracker {
     final m = _matcher.add(fix, accuracy: accuracy, at: at);
     final on = m != null && m.onRoute;
     _offRouteFixes = on ? 0 : _offRouteFixes + 1;
+    _offSince = on ? null : _offSince ?? at;
     if (on) _progress(m, at);
     // Not on the route yet: nothing to say until the trip starts.
     if (_leg < 0) return null;
@@ -139,16 +151,15 @@ class TripTracker {
       stopsLeft: leg.type == LegType.ride
           ? _stopsAt[_leg].where((s) => s > _along + 15).length
           : 0,
-      point: on ? m.point : fix,
-      onRoute: _offRouteFixes < offRouteAfter,
+      point: on && leg.type == LegType.ride ? m.point : fix,
+      onRoute: !offRoute,
       arrival: arrival,
-      // On foot the path is a straight line and the distance is not.
+      // Without streets the path is a straight line and the distance is not.
       metersLeftInLeg: leg.type == LegType.walk && _length[_leg] > 0
           ? left * leg.distanceMeters / _length[_leg]
           : left,
       timeLeftInLeg: inLeg,
       aboard: _aboard(leg, at),
-      arrived: _leg == itinerary.legs.length - 1 && left < 30,
     );
   }
 
@@ -253,5 +264,8 @@ class TripTracker {
   }
 
   /// Call when the rider ends the trip, so the last ride counts too.
-  void finish() => _finishLeg();
+  void finish() {
+    _finishLeg();
+    _legSince = null;
+  }
 }

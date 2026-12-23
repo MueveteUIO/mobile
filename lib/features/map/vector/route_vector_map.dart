@@ -84,7 +84,7 @@ class RouteVectorMap extends StatefulWidget {
 }
 
 class _RouteVectorMapState extends State<RouteVectorMap>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false, _pushing = false;
   late final AnimationController _draw = AnimationController(
@@ -299,6 +299,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       ),
       onMapCreated: (c) {
         _map = c;
+        restWhenCovered(c);
         _frame(pts);
       },
       onStyleLoadedCallback: _onStyle,

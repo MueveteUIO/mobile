@@ -62,6 +62,33 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('after a look around the map goes back to the rider', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: _epn,
+      ),
+    );
+    await _fly(tester);
+    await tester.drag(find.byType(FlutterMap), const Offset(-250, 300));
+    await _fly(tester);
+    await tester.pump(const Duration(seconds: 12));
+    expect(find.byTooltip('Mostrar mi ubicación'), findsOneWidget);
+    // Still looking: every touch starts the wait again.
+    await tester.drag(find.byType(FlutterMap), const Offset(-40, 0));
+    await _fly(tester);
+    await tester.pump(const Duration(seconds: 12));
+    expect(find.byTooltip('Mostrar mi ubicación'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    await _fly(tester);
+    expect(_distance(_camera(tester).center, _epn), lessThan(5));
+    expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
   testWidgets('outside Quito the button explains instead of pinning', (
     tester,
   ) async {

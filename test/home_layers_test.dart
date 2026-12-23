@@ -36,17 +36,32 @@ void main() {
         homeStyle(MapBaseType.predeterminado, dark: true),
         VectorStyle.dark,
       );
-      expect(isVectorStyle(VectorStyle.light), isTrue);
+      expect(hasOwnLabels(VectorStyle.light), isTrue);
     });
 
-    test('satellite keeps its label overlays as raster sources', () {
+    test('satellite is one photo with the names of the app over it', () {
       final style = homeStyle(MapBaseType.satelite, dark: false);
-      expect(isVectorStyle(style), isFalse);
+      expect(hasOwnLabels(style), isTrue);
       final json = jsonDecode(style) as Map<String, dynamic>;
-      expect(json['version'], 8);
       expect(json['glyphs'], contains('{fontstack}'));
-      expect((json['sources'] as Map), hasLength(3));
-      expect((json['layers'] as List).first['type'], 'raster');
+      final types = [for (final l in json['layers'] as List) l['type']];
+      expect(types.first, 'raster');
+      expect(types.skip(1).toSet(), {'symbol'});
+      final sources = json['sources'] as Map;
+      expect([
+        for (final l in json['layers'] as List)
+          sources.containsKey(l['source']),
+      ], everyElement(isTrue));
+    });
+
+    test('relief and transport are one raster source', () {
+      for (final base in [MapBaseType.relieve, MapBaseType.transporte]) {
+        final style = homeStyle(base, dark: true);
+        expect(hasOwnLabels(style), isFalse);
+        final json = jsonDecode(style) as Map<String, dynamic>;
+        expect(json['sources'] as Map, hasLength(1));
+        expect((json['layers'] as List).single['type'], 'raster');
+      }
     });
   });
 

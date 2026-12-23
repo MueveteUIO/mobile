@@ -8,7 +8,7 @@ import '../../../data/providers.dart';
 import '../../profile/application/settings_controller.dart';
 import 'network_poster.dart';
 
-/// S0 · First launch: the city, one sentence and the only question that
+/// S0: first launch. The city, one sentence and the only question that
 /// changes what the rider pays. Everything else explains itself in use.
 class OnboardingScreen extends ConsumerWidget {
   const OnboardingScreen({super.key});

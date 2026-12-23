@@ -14,7 +14,7 @@ String _placeName(Stop s, String originName, String destinationName) =>
       _ => s.name,
     };
 
-/// Vertical list of steps (DESIGN.md › S4 · Detalle del itinerario).
+/// Vertical list of steps (DESIGN.md › S4: Detalle del itinerario).
 class LegTimeline extends StatelessWidget {
   const LegTimeline({
     super.key,
@@ -67,7 +67,7 @@ class LegTimeline extends StatelessWidget {
             'Camina',
             ' ${Fmt.distance(leg.distanceMeters)} '
                 '(${Fmt.minutes(leg.duration)} min) hasta $to'
-                '${transfer ? ' · transbordo' : ''}',
+                '${transfer ? ' y haz transbordo' : ''}',
           ),
           children: [
             if (leg.isUphill)
@@ -96,9 +96,9 @@ class LegTimeline extends StatelessWidget {
           ),
           children: [
             NumText(
-              '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} · '
-              '${Fmt.minutes(leg.inMotion)} min · cada $headway min'
-              '${leg.wait > Duration.zero ? ' · espera ~${Fmt.minutes(leg.wait)} min' : ''}',
+              '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en '
+              '${Fmt.minutes(leg.inMotion)} min. Pasa cada $headway min'
+              '${leg.wait > Duration.zero ? ', espera ~${Fmt.minutes(leg.wait)} min' : ''}',
               style: Theme.of(context).textTheme.bodyMedium!
                   .copyWith(color: cs.onSurfaceVariant),
             ),
@@ -149,7 +149,7 @@ class LegTimeline extends StatelessWidget {
             _rich(
               context,
               'Bájate',
-              ' en ${leg.to.name} · ${Fmt.time(leg.endTime)}',
+              ' en ${leg.to.name} a las ${Fmt.time(leg.endTime)}',
             ),
           ],
         );
@@ -344,7 +344,7 @@ class _StopsExpanderState extends State<_StopsExpander> {
             for (final s in widget.stops)
               Padding(
                 padding: const EdgeInsets.only(left: 8, bottom: 4),
-                child: Text('· ${s.name}', style: tt.bodyMedium),
+                child: Text(s.name, style: tt.bodyMedium),
               ),
         ],
       ),

@@ -574,7 +574,7 @@ class ReportTile extends ConsumerWidget {
       ?lineName,
       if (report.waitedMin case final m?) 'esperó $m min',
       Fmt.ago(report.createdAt),
-    ].join(' · ');
+    ].join(', ');
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.gutter,

@@ -17,7 +17,7 @@ import '../application/route_query.dart';
 
 enum _Field { origin, destination }
 
-/// S2 · Origin / destination search.
+/// S2: Origin / destination search.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -37,15 +37,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.initState();
     final draft = ref.read(tripDraftProvider);
     final loc = ref.read(locationControllerProvider);
-    if (draft.origin == null && loc.position != null) {
+    // The draft outlives the screen, and the rider moves.
+    if (loc.position case final p?
+        when draft.origin == null ||
+            draft.origin!.kind == PlaceKind.currentLocation) {
       // Defer the provider write until after the first frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && ref.read(tripDraftProvider).origin == null) {
-          ref
-              .read(tripDraftProvider.notifier)
-              .setOrigin(Place.current(loc.position!));
-          _originCtrl.text = 'Tu ubicación';
-        }
+        if (!mounted) return;
+        final here = Place.current(p);
+        ref.read(tripDraftProvider.notifier).setOrigin(here);
+        _originCtrl.text = here.name;
       });
     }
     _originCtrl.text = draft.origin?.name ?? '';

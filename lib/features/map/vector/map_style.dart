@@ -101,7 +101,28 @@ List<Object> _is(String key, List<String> values) => [
 ];
 
 /// The style as MapLibre JSON.
-String mapStyle({required bool dark}) {
+String mapStyle({required bool dark}) => _style(dark: dark);
+
+/// Aerial photo with the app's own names over it. One layer of images: the
+/// provider's own names would be two more, three times the download and the
+/// drawing, and blurred on a phone screen.
+String satelliteStyle({
+  required String tiles,
+  required int maxzoom,
+  required String attribution,
+}) => _style(
+  // Light names with a dark edge, which read over any photo.
+  dark: true,
+  photo: {
+    'type': 'raster',
+    'tiles': [tiles],
+    'tileSize': 256,
+    'maxzoom': maxzoom,
+    'attribution': attribution,
+  },
+);
+
+String _style({required bool dark, Map<String, Object>? photo}) {
   final p = dark ? MapPalette.night : MapPalette.day;
   const name = [
     'coalesce',
@@ -218,6 +239,159 @@ String mapStyle({required bool dark}) {
     for (final (z, x) in w) (z, x + (z < 13 ? 0.6 : 1.6)),
   ];
 
+  final layers = [
+    {
+      'id': 'land',
+      'type': 'background',
+      'paint': {'background-color': _hex(p.land)},
+    },
+    fill(
+      'blocks',
+      'landuse',
+      p.block,
+      filter: _is('class', ['residential', 'suburb', 'neighbourhood']),
+    ),
+    fill(
+      'wild',
+      'landcover',
+      p.green,
+      filter: _is('class', ['wood', 'grass', 'farmland', 'wetland']),
+      opacity: 0.7,
+    ),
+    // The World Heritage area of Quito is a "protected area" too, and the
+    // Centro Histórico is anything but a lawn. Real woods come from 'wild'.
+    fill(
+      'parks',
+      'park',
+      p.green,
+      filter: [
+        '!=',
+        ['get', 'class'],
+        'protected_area',
+      ],
+    ),
+    fill(
+      'campus',
+      'landuse',
+      p.campus,
+      filter: _is('class', ['university', 'college', 'school', 'hospital']),
+      minzoom: 12,
+    ),
+    {
+      'id': 'relief',
+      'type': 'hillshade',
+      'source': 'relief',
+      'maxzoom': 16,
+      'paint': {
+        'hillshade-exaggeration': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          p.reliefStrength,
+          14,
+          p.reliefStrength * 0.6,
+          16,
+          0,
+        ],
+        'hillshade-shadow-color': _hex(p.shade),
+        'hillshade-highlight-color': _hex(p.light),
+        'hillshade-accent-color': _hex(p.shade),
+      },
+    },
+    fill('water', 'water', p.water),
+    {
+      'id': 'rivers',
+      'type': 'line',
+      'source': 'openmaptiles',
+      'source-layer': 'waterway',
+      'minzoom': 12,
+      'paint': {
+        'line-color': _hex(p.water),
+        'line-width': _grow([(12, 0.8), (18, 6)]),
+      },
+    },
+    fill('buildings', 'building', p.building, minzoom: 15),
+    road(
+      'paths',
+      ['path', 'pedestrian', 'track'],
+      p.path,
+      [(15, 1), (19, 4)],
+      minzoom: 15,
+      dash: [2, 1.2],
+    ),
+    road('small-edge', small, p.streetEdge, edge(smallWidth), minzoom: 13.5),
+    road('middle-edge', middle, p.streetEdge, edge(middleWidth), minzoom: 11),
+    road('big-edge', big, p.avenueEdge, edge(bigWidth), minzoom: 9),
+    road('small', small, p.street, smallWidth, minzoom: 13),
+    road('middle', middle, p.street, middleWidth, minzoom: 11),
+    road('big', big, p.avenue, bigWidth, minzoom: 9),
+    label(
+      firstLabelLayer,
+      'transportation_name',
+      p.labelQuiet,
+      [(15, 11), (18, 14)],
+      filter: _is('class', small),
+      minzoom: 15.5,
+      alongLine: true,
+    ),
+    label(
+      'names-major',
+      'transportation_name',
+      p.label,
+      [(13, 11), (18, 15)],
+      filter: _is('class', [...big, ...middle]),
+      minzoom: 13,
+      alongLine: true,
+    ),
+    label(
+      'names-parks',
+      'poi',
+      p.labelGreen,
+      [(14, 11), (18, 14)],
+      filter: _is('class', ['park', 'garden', 'zoo']),
+      minzoom: 14.5,
+    ),
+    label(
+      'names-landmarks',
+      'poi',
+      p.labelQuiet,
+      [(15, 11), (18, 13)],
+      filter: _is('class', [
+        'college',
+        'hospital',
+        'stadium',
+        'museum',
+        'town_hall',
+        'library',
+      ]),
+      minzoom: 15.5,
+    ),
+    label('names-peaks', 'mountain_peak', p.labelGreen, [
+      (10, 11),
+      (14, 14),
+    ], minzoom: 10),
+    label(
+      'names-barrios',
+      'place',
+      p.labelQuiet,
+      [(12, 11), (15, 14)],
+      filter: _is('class', ['suburb', 'quarter', 'neighbourhood']),
+      minzoom: 12,
+      maxzoom: 16,
+      spacing: 0.02,
+    ),
+    label(
+      'names-towns',
+      'place',
+      p.label,
+      [(8, 12), (13, 17)],
+      filter: _is('class', ['city', 'town', 'village']),
+      maxzoom: 13,
+      bold: true,
+    ),
+  ];
+
   return jsonEncode({
     'version': 8,
     'name': 'MuéveteUIO ${dark ? 'noche' : 'día'}',
@@ -228,171 +402,28 @@ String mapStyle({required bool dark}) {
       'openmaptiles': {
         'type': 'vector',
         'url': 'https://tiles.openfreemap.org/planet',
-        'attribution': '© OpenStreetMap · OpenFreeMap',
+        'attribution': '© OpenStreetMap, OpenFreeMap',
       },
-      'relief': {
-        'type': 'raster-dem',
-        'tiles': [
-          'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-        ],
-        'encoding': 'terrarium',
-        'tileSize': 256,
-        // Coarse on purpose: relief is a backdrop, and a rider pays for data.
-        'maxzoom': 11,
-        'attribution': 'Relieve: Mapzen, SRTM',
-      },
-    },
-    'layers': [
-      {
-        'id': 'land',
-        'type': 'background',
-        'paint': {'background-color': _hex(p.land)},
-      },
-      fill(
-        'blocks',
-        'landuse',
-        p.block,
-        filter: _is('class', ['residential', 'suburb', 'neighbourhood']),
-      ),
-      fill(
-        'wild',
-        'landcover',
-        p.green,
-        filter: _is('class', ['wood', 'grass', 'farmland', 'wetland']),
-        opacity: 0.7,
-      ),
-      // The World Heritage area of Quito is a "protected area" too, and the
-      // Centro Histórico is anything but a lawn. Real woods come from 'wild'.
-      fill(
-        'parks',
-        'park',
-        p.green,
-        filter: [
-          '!=',
-          ['get', 'class'],
-          'protected_area',
-        ],
-      ),
-      fill(
-        'campus',
-        'landuse',
-        p.campus,
-        filter: _is('class', ['university', 'college', 'school', 'hospital']),
-        minzoom: 12,
-      ),
-      {
-        'id': 'relief',
-        'type': 'hillshade',
-        'source': 'relief',
-        'maxzoom': 16,
-        'paint': {
-          'hillshade-exaggeration': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            10,
-            p.reliefStrength,
-            14,
-            p.reliefStrength * 0.6,
-            16,
-            0,
+      if (photo != null)
+        'photo': photo
+      else
+        'relief': {
+          'type': 'raster-dem',
+          'tiles': [
+            'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
           ],
-          'hillshade-shadow-color': _hex(p.shade),
-          'hillshade-highlight-color': _hex(p.light),
-          'hillshade-accent-color': _hex(p.shade),
+          'encoding': 'terrarium',
+          'tileSize': 256,
+          // Coarse on purpose: relief is a backdrop, and a rider pays for data.
+          'maxzoom': 11,
+          'attribution': 'Relieve: Mapzen, SRTM',
         },
-      },
-      fill('water', 'water', p.water),
-      {
-        'id': 'rivers',
-        'type': 'line',
-        'source': 'openmaptiles',
-        'source-layer': 'waterway',
-        'minzoom': 12,
-        'paint': {
-          'line-color': _hex(p.water),
-          'line-width': _grow([(12, 0.8), (18, 6)]),
-        },
-      },
-      fill('buildings', 'building', p.building, minzoom: 15),
-      road(
-        'paths',
-        ['path', 'pedestrian', 'track'],
-        p.path,
-        [(15, 1), (19, 4)],
-        minzoom: 15,
-        dash: [2, 1.2],
-      ),
-      road('small-edge', small, p.streetEdge, edge(smallWidth), minzoom: 13.5),
-      road('middle-edge', middle, p.streetEdge, edge(middleWidth), minzoom: 11),
-      road('big-edge', big, p.avenueEdge, edge(bigWidth), minzoom: 9),
-      road('small', small, p.street, smallWidth, minzoom: 13),
-      road('middle', middle, p.street, middleWidth, minzoom: 11),
-      road('big', big, p.avenue, bigWidth, minzoom: 9),
-      label(
-        firstLabelLayer,
-        'transportation_name',
-        p.labelQuiet,
-        [(15, 11), (18, 14)],
-        filter: _is('class', small),
-        minzoom: 15.5,
-        alongLine: true,
-      ),
-      label(
-        'names-major',
-        'transportation_name',
-        p.label,
-        [(13, 11), (18, 15)],
-        filter: _is('class', [...big, ...middle]),
-        minzoom: 13,
-        alongLine: true,
-      ),
-      label(
-        'names-parks',
-        'poi',
-        p.labelGreen,
-        [(14, 11), (18, 14)],
-        filter: _is('class', ['park', 'garden', 'zoo']),
-        minzoom: 14.5,
-      ),
-      label(
-        'names-landmarks',
-        'poi',
-        p.labelQuiet,
-        [(15, 11), (18, 13)],
-        filter: _is('class', [
-          'college',
-          'hospital',
-          'stadium',
-          'museum',
-          'town_hall',
-          'library',
-        ]),
-        minzoom: 15.5,
-      ),
-      label('names-peaks', 'mountain_peak', p.labelGreen, [
-        (10, 11),
-        (14, 14),
-      ], minzoom: 10),
-      label(
-        'names-barrios',
-        'place',
-        p.labelQuiet,
-        [(12, 11), (15, 14)],
-        filter: _is('class', ['suburb', 'quarter', 'neighbourhood']),
-        minzoom: 12,
-        maxzoom: 16,
-        spacing: 0.02,
-      ),
-      label(
-        'names-towns',
-        'place',
-        p.label,
-        [(8, 12), (13, 17)],
-        filter: _is('class', ['city', 'town', 'village']),
-        maxzoom: 13,
-        bold: true,
-      ),
-    ],
+    },
+    'layers': photo == null
+        ? layers
+        : [
+            {'id': 'photo', 'type': 'raster', 'source': 'photo'},
+            ...layers.where((l) => l['type'] == 'symbol'),
+          ],
   });
 }

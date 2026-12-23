@@ -127,7 +127,7 @@ class TripPlan {
         return TripInstruction(
           title: 'Camina hasta ${_place(leg.to)}',
           subtitle:
-              '${Fmt.distance(metersLeft ?? leg.distanceMeters)} · '
+              '${Fmt.distance(metersLeft ?? leg.distanceMeters)}, '
               '~${Fmt.minutes(timeLeft ?? leg.duration)} min',
           actionLabel: leg.to.id == 'destination'
               ? 'Ya llegué'
@@ -138,7 +138,7 @@ class TripPlan {
         return TripInstruction(
           title: 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}',
           subtitle:
-              'Pasa cada ~$headway min · espera ~${Fmt.minutes(leg.wait)} min',
+              'Pasa cada ~$headway min, espera ~${Fmt.minutes(leg.wait)} min',
           actionLabel: 'Ya me subí',
         );
       case TripStepKind.ride:
@@ -153,7 +153,7 @@ class TripPlan {
           title: 'Bájate en ${leg.to.name}',
           subtitle: n == 1
               ? 'En la próxima parada'
-              : 'En $n paradas · ~$mins min',
+              : 'En $n paradas, ~$mins min',
           actionLabel: n == 1 ? 'Ya me bajé' : 'Siguiente parada',
           nextStop: step.target.name,
           alightNext: n == 1,

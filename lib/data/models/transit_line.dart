@@ -135,9 +135,9 @@ class TransitLine {
   /// Label for badges/chips: [badge] for buses, otherwise the official code.
   String get badgeLabel => badge ?? code;
 
-  /// Rider-facing name: "Guadalajara · Pueblo Blanco – Asamblea",
-  /// "Trole C4 · Quitumbe – La Colón"; falls back to mode + code.
-  String get displayName => sign == null ? shortName : '$shortName · $sign';
+  /// Rider-facing name: "Guadalajara, Pueblo Blanco – Asamblea",
+  /// "Trole C4, Quitumbe – La Colón"; falls back to mode + code.
+  String get displayName => sign == null ? shortName : '$shortName, $sign';
 
   /// What a rider calls it inside a sentence: "Guadalajara", "Trole C4".
   String get shortName => badge ?? '${popularName ?? mode.label} $code';

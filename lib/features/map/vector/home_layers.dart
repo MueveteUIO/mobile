@@ -11,6 +11,7 @@ import '../presentation/widgets/map_layers.dart' show smoothShape;
 import '../traffic/road_network.dart';
 import '../traffic/traffic_model.dart';
 import '../widgets/uio_map.dart';
+import 'map_style.dart';
 import 'vector_map.dart';
 
 /// What the home map draws on the vector engine, as GeoJSON over the
@@ -21,40 +22,43 @@ import 'vector_map.dart';
 /// vector style.
 const _glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
-/// Style for [base]: the app's vector basemap for the normal map,
-/// a one-source raster style for satellite, relief and transport, so every
-/// map type of the layers sheet keeps working on the vector engine.
+/// Style for [base]: the app's vector basemap for the normal map, the same
+/// names over the photo for satellite, and a raster style for relief and
+/// transport.
 String homeStyle(MapBaseType base, {required bool dark}) {
   if (base == MapBaseType.predeterminado) return VectorStyle.of(dark: dark);
   final t = base.tileStyle(dark ? Brightness.dark : Brightness.light);
-  return rasterStyle(t);
+  return base == MapBaseType.satelite
+      ? satelliteStyle(
+          tiles: t.urlTemplate,
+          maxzoom: t.maxNativeZoom,
+          attribution: t.attribution,
+        )
+      : rasterStyle(t);
 }
 
-/// MapLibre style JSON with [t]'s tiles (and its label overlays).
+/// MapLibre style JSON with [t]'s tiles.
 String rasterStyle(UioTileStyle t) {
-  final urls = [t.urlTemplate, ...t.overlayTemplates];
   return jsonEncode({
     'version': 8,
     'glyphs': _glyphs,
     'sources': {
-      for (var i = 0; i < urls.length; i++)
-        'raster$i': {
-          'type': 'raster',
-          'tiles': [urls[i]],
-          'tileSize': 256,
-          'maxzoom': t.maxNativeZoom,
-          if (i == 0) 'attribution': t.attribution,
-        },
+      'raster': {
+        'type': 'raster',
+        'tiles': [t.urlTemplate],
+        'tileSize': 256,
+        'maxzoom': t.maxNativeZoom,
+        'attribution': t.attribution,
+      },
     },
     'layers': [
-      for (var i = 0; i < urls.length; i++)
-        {'id': 'raster$i', 'type': 'raster', 'source': 'raster$i'},
+      {'id': 'raster', 'type': 'raster', 'source': 'raster'},
     ],
   });
 }
 
-/// Whether [style] is the vector basemap (has OpenMapTiles buildings).
-bool isVectorStyle(String style) => style.contains('"openmaptiles"');
+/// Whether [style] has the app's street names, for the routes to go under.
+bool hasOwnLabels(String style) => style.contains('"$firstLabelLayer"');
 
 bool _isBus(TransitLine l) =>
     l.mode == TransitMode.busUrbano || l.mode == TransitMode.interparroquial;

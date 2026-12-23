@@ -57,7 +57,7 @@ class ItineraryBadges extends StatelessWidget {
   }
 }
 
-/// Result card (DESIGN.md › S3 · Resultados de rutas).
+/// Result card (DESIGN.md › S3: Resultados de rutas).
 class RouteCard extends StatelessWidget {
   const RouteCard({
     super.key,
@@ -154,7 +154,7 @@ class RouteCard extends StatelessWidget {
                     'Llegas ${Fmt.time(it.arriveAt)}',
                     '$walkMin min a pie',
                     if (it.usesUnverifiedData) 'dato aprox.',
-                  ].join(' · '),
+                  ].join(', '),
                   style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                 ),
                 if (warning != null ||

@@ -1,18 +1,100 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../live/application/live.dart';
+import '../../map/application/location_controller.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
 import '../domain/routing.dart';
 import 'widgets/route_card.dart';
 
-/// S3 · Route results, in the order this rider usually prefers.
+/// Results for a trip from (or to) where the rider is: first finds out
+/// where that is, now. Nothing is planned from an old position.
+class ResultsFromHere extends ConsumerStatefulWidget {
+  const ResultsFromHere({super.key, required this.params});
+
+  final Map<String, String> params;
+
+  @override
+  ConsumerState<ResultsFromHere> createState() => _ResultsFromHereState();
+}
+
+class _ResultsFromHereState extends ConsumerState<ResultsFromHere> {
+  late LatLng? _here;
+  late bool _asking;
+
+  @override
+  void initState() {
+    super.initState();
+    final location = ref.read(locationControllerProvider.notifier);
+    _here = location.now;
+    _asking = _here == null;
+    if (!_asking) return;
+    location.fresh().then((p) {
+      if (!mounted) return;
+      setState(() {
+        _here = p;
+        _asking = false;
+      });
+    });
+  }
+
+  /// The rider writes where they are; the destination stays.
+  void _write() {
+    final d = RouteQuery.draft(widget.params);
+    ref
+        .read(tripDraftProvider.notifier)
+        .reset(
+          origin: d.origin,
+          destination: d.destination,
+          departAt: d.departAt,
+        );
+    context.pushReplacement('/search');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_here case final p?) {
+      return ResultsScreen(
+        query: RouteQuery.fromParams(widget.params, here: p),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.params['toName'] ?? 'Rutas')),
+      body: Center(
+        child: _asking
+            ? Semantics(
+                liveRegion: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Buscando tu ubicación',
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ],
+                ),
+              )
+            : EmptyState(
+                icon: Icons.location_off_outlined,
+                message: 'No encontramos tu ubicación.',
+                actionLabel: 'Escribir desde dónde salgo',
+                onAction: _write,
+              ),
+      ),
+    );
+  }
+}
+
+/// S3: Route results, in the order this rider usually prefers.
 class ResultsScreen extends ConsumerStatefulWidget {
   const ResultsScreen({super.key, required this.query});
 
@@ -68,8 +150,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
               NumText(
                 [
                   'Desde ${query.origin.spoken}',
-                  if (query.departAt case final at?) 'sales ${Fmt.time(at)}',
-                ].join(' · '),
+                  if (query.departAt case final at?) 'a las ${Fmt.time(at)}',
+                ].join(', '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tt.bodyMedium!.copyWith(

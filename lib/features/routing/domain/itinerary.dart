@@ -98,16 +98,29 @@ class Leg {
   /// what the terrain model gets wrong on flat ground.
   bool get isUphill => climbMeters >= 15 && climbMeters >= distanceMeters * .03;
 
-  /// This walk along the streets of [path], climbing [climb] metres.
-  Leg walking(List<LatLng> path, double climb) => Leg(
+  /// This leg with some of its details changed.
+  Leg copyWith({
+    Stop? from,
+    List<LatLng>? path,
+    Duration? duration,
+    DateTime? startTime,
+    double? distanceMeters,
+    double? climbMeters,
+  }) => Leg(
     type: type,
-    from: from,
+    line: line,
+    from: from ?? this.from,
     to: to,
-    path: path,
-    duration: duration,
-    startTime: startTime,
-    distanceMeters: distanceMeters,
-    climbMeters: climb,
+    intermediate: intermediate,
+    path: path ?? this.path,
+    duration: duration ?? this.duration,
+    wait: wait,
+    startTime: startTime ?? this.startTime,
+    distanceMeters: distanceMeters ?? this.distanceMeters,
+    cost: cost,
+    alternatives: alternatives,
+    towards: towards,
+    climbMeters: climbMeters ?? this.climbMeters,
   );
 
   /// Time spent moving (duration − wait).
@@ -170,6 +183,17 @@ class Itinerary {
 
   /// Whether any line used is flagged as not verified in the dataset.
   bool get usesUnverifiedData => lines.any((l) => !l.verified);
+
+  /// This trip with the walk of leg [index] done another way. The rides keep
+  /// their planned times: they say when the service begins.
+  Itinerary withWalk(int index, Leg walk) => Itinerary(
+    legs: [...legs]..[index] = walk,
+    duration: duration + walk.duration - legs[index].duration,
+    cost: cost,
+    transfers: transfers,
+    walkMeters: walkMeters + walk.distanceMeters - legs[index].distanceMeters,
+    departAt: departAt,
+  );
 
   /// Total waiting time.
   Duration get totalWait => legs.fold(Duration.zero, (acc, l) => acc + l.wait);

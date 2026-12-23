@@ -19,6 +19,7 @@ import 'package:muevete_uio/features/reports/presentation/report_widgets.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/presentation/search_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
 
@@ -249,15 +250,19 @@ void main() {
       Itinerary walk(double climb) {
         Stop at(double lat) =>
             Stop(id: '$lat', name: '$lat', position: LatLng(lat, -78.5));
-        final leg = Leg(
-          type: LegType.walk,
-          from: at(-.21),
-          to: at(-.215),
-          path: const [],
-          duration: const Duration(minutes: 10),
-          startTime: DateTime(2026, 12, 22),
-          distanceMeters: 600,
-        ).walking(const [LatLng(-.21, -78.5), LatLng(-.215, -78.5)], climb);
+        final leg =
+            Leg(
+              type: LegType.walk,
+              from: at(-.21),
+              to: at(-.215),
+              path: const [],
+              duration: const Duration(minutes: 10),
+              startTime: DateTime(2026, 12, 22),
+              distanceMeters: 600,
+            ).copyWith(
+              path: const [LatLng(-.21, -78.5), LatLng(-.215, -78.5)],
+              climbMeters: climb,
+            );
         return Itinerary(
           legs: [leg],
           duration: leg.duration,
@@ -537,6 +542,41 @@ void main() {
       await settle(tester, 5);
       expect(c.read(mapLayersProvider).stops, isFalse);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('a route from here waits for the GPS, and says so without it', (
+      tester,
+    ) async {
+      const link = '/routes?from=here&to=-0.2985,-78.5553&toName=Quitumbe';
+      var c = await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          position: ccElRecreo,
+        ),
+      );
+      await pushTo(tester, c, link);
+      expect(find.textContaining('Desde tu ubicación'), findsOneWidget);
+      await tearDownApp(tester);
+
+      c = await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          failCurrent: true,
+        ),
+      );
+      await pushTo(tester, c, link);
+      await settle(tester, 80);
+      expect(find.text('No encontramos tu ubicación.'), findsOneWidget);
+      await tester.tap(find.text('Escribir desde dónde salgo'));
+      await settle(tester);
+      expect(find.byType(SearchScreen), findsOneWidget);
+      final draft = c.read(tripDraftProvider);
+      expect(draft.origin, isNull);
+      expect(draft.destination?.name, 'Quitumbe');
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });

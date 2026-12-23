@@ -42,6 +42,10 @@ sealed class QaEvent {
             _ => null,
           },
         ),
+        'route' => QaRoute(
+          at,
+          itineraryFromJson(j['trip']! as Map<String, Object?>),
+        ),
         'fix' => QaFix(
           at,
           position: LatLng(n('lat')!, n('lng')!),
@@ -90,6 +94,20 @@ class QaStart extends QaEvent {
     'title': title,
     'build': build,
     if (trip case final t?) 'trip': itineraryToJson(t),
+  };
+}
+
+/// The app planned the trip again from where the rider was.
+class QaRoute extends QaEvent {
+  const QaRoute(super.at, this.trip);
+
+  final Itinerary trip;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'e': 'route',
+    'at': at.millisecondsSinceEpoch,
+    'trip': itineraryToJson(trip),
   };
 }
 

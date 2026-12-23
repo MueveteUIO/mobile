@@ -40,7 +40,7 @@ class PaceEstimator {
       (plannedPace * priorMeters + _seconds) / (priorMeters + _meters);
 
   /// Time to cover [meters] from here. The deviation from the plan fades
-  /// with distance: ∫(p₀ + (p−p₀)·e^(−x/L))dx.
+  /// with distance: ∫(p₀ + (p−p₀) e^(−x/L))dx.
   Duration timeFor(double meters) {
     final x = math.max(0.0, meters);
     final extra =
