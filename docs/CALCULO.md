@@ -21,6 +21,21 @@ viaje depende de dónde te bajas y no se sabe al subir. Si dos opciones van en e
 subió antes solo descarta a la otra cuando no sale más cara en ninguna de las paradas que quedan.
 Por eso aparece la opción de caminar hasta la parada donde empieza el tramo barato.
 
+## Hasta dónde llegas
+
+`soonest_rides.dart`, `reach.dart` y `contours.dart`.
+
+En vez de un destino, todos. Primero, lo antes que te bajas en cada parada. Después
+se camina desde todas a la vez por las calles (Dijkstra con cientos de salidas, cada
+una con su hora y con los metros que le quedan) y el tiempo se anota en una
+cuadrícula de 75 m. Las líneas de 15, 30, 45 y 60 minutos salen de ahí con
+*marching squares*, como las curvas de nivel de un mapa de montaña.
+
+El tiempo de un punto se calcula sobre su calle, no sobre la cuadrícula, y coincide
+con el de la mejor ruta. Puede ganarle por unos minutos cuando para llegar hay
+que caminar más de 1 km desde la última parada, porque el planificador no propone
+esas caminatas.
+
 ## El último bus
 
 `last_departure.dart`: la misma búsqueda, al revés.
@@ -74,8 +89,25 @@ gente llega más veces en los huecos largos:
 
 $$E[W] = \frac{H}{2}\,(1 + CV^2)$$
 
-Si varias líneas sirven igual, se suman sus frecuencias: tomas la primera que
-llegue. El *CV* por modo es un supuesto inicial que los viajes van corrigiendo.
+El *CV* por modo es un supuesto inicial que los viajes van corrigiendo.
+
+**El primero que pase.** Si varias líneas te llevan, no hace falta esperar a una:
+se suman sus frecuencias. Pero no todas valen. Una que da la vuelta larga conviene
+dejarla pasar si la rápida viene seguido, y conviene tomarla si no. Se ordenan por
+lo que tarda el recorrido y se añaden mientras bajen el total (Chriqui y Robillard,
+1975):
+
+$$E[T] = \frac{1 + \sum f_i\, t_i}{\sum f_i}$$
+
+con $f_i$ la frecuencia y $t_i$ el recorrido de cada una. Lo que pierden las más
+lentas va dentro de la espera, para no prometer el primer bus con el viaje del más
+rápido. Solo cuentan las que circulan a esa hora, son del mismo tipo y no cuestan
+más.
+
+Las rondas del planificador esperan a una sola línea, porque de cada una guardan
+también el precio. Por eso al final `soonest_rides.dart` busca otra vez mirando
+solo el tiempo y tomando siempre el primero que pase: así aparece el corredor con
+muchos buses que, línea por línea, parecía lento.
 
 ## Dónde estás
 
@@ -158,6 +190,8 @@ ruta sin esa línea.
 - Delling, Pajor, Werneck. *Round-Based Public Transit Routing*. ALENEX 2012.
 - Newson, Krumm. *Hidden Markov Map Matching Through Noise and Sparseness*. ACM GIS 2009.
 - Osuna, Newell. *Control Strategies for an Idealized Public Transportation System*. Transportation Science, 1972.
+- Chriqui, Robillard. *Common Bus Lines*. Transportation Science, 1975.
+- Lorensen, Cline. *Marching Cubes*. SIGGRAPH 1987 (en dos dimensiones, *marching squares*).
 - Tobler. *Three Presentations on Geographical Analysis and Modeling*. NCGIA 93-1, 1993.
 - McFadden. *Conditional Logit Analysis of Qualitative Choice Behavior*. 1974.
 - [OpenTripPlanner 2](https://docs.opentripplanner.org/)

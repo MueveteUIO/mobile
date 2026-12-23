@@ -1,12 +1,16 @@
 /// Routing engine public API.
 library;
 
+export 'contours.dart';
 export 'fare_policy.dart';
 export 'itinerary.dart';
 export 'last_departure.dart';
+export 'min_heap.dart';
 export 'network_graph.dart';
+export 'reach.dart';
 export 'route_planner.dart';
 export 'routing_providers.dart';
 export 'service_hours.dart';
+export 'soonest_rides.dart';
 export 'street_graph.dart';
 export 'walking.dart';

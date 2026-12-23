@@ -349,6 +349,87 @@ void main() {
       expect(alone.wait, greaterThan(both.wait));
     });
   });
+
+  group('Whichever comes first', () {
+    const west = -78.500, east = -78.460;
+    Map<String, Object> stop(String id, double lng) => {
+      'id': id,
+      'name': id,
+      'lat': -0.200,
+      'lng': lng,
+      'modes': ['bus_urbano'],
+    };
+    Map<String, Object> bus(
+      String id, {
+      double detour = 0,
+      int every = 10,
+      String until = '22:00',
+    }) => {
+      'id': id,
+      'mode': 'bus_urbano',
+      'code': id,
+      'name': id,
+      'stopIds': ['a', 'b'],
+      'oneWay': true,
+      'avgSpeedKmh': 18,
+      'headwayMin': every,
+      'schedule': {
+        'weekday': {'start': '05:30', 'end': until},
+      },
+      'shape': [
+        [-0.200, west],
+        if (detour > 0) [-0.200 + detour, (west + east) / 2],
+        [-0.200, east],
+      ],
+    };
+    Leg ride(List<Map<String, Object>> lines) =>
+        RaptorRoutePlanner.fromNetwork(
+              TransitNetwork.fromJson({
+                'stops': [stop('a', west), stop('b', east)],
+                'lines': lines,
+              }),
+            )
+            .planSync(
+              origin: const LatLng(-0.200, west),
+              destination: const LatLng(-0.200, east),
+              departAt: monday(21),
+            )
+            .first
+            .legs
+            .firstWhere((l) => l.type == LegType.ride);
+    List<String> others(Leg l) => [for (final a in l.alternatives) a.id];
+
+    test('a bus that goes round about is not as good', () {
+      final leg = ride([bus('one'), bus('two'), bus('round', detour: 0.06)]);
+      expect([leg.line!.id, ...others(leg)]..sort(), ['one', 'two']);
+      expect(
+        leg.wait.inSeconds,
+        closeTo(ride([bus('one')]).wait.inSeconds / 2, 1),
+      );
+    });
+
+    test('nor one that no longer runs', () {
+      final leg = ride([bus('one'), bus('early', until: '20:00')]);
+      expect(others(leg), isEmpty);
+      expect(leg.wait, ride([bus('one')]).wait);
+    });
+
+    test('what a slower one loses on the way counts', () {
+      final alone = ride([bus('one')]);
+      final leg = ride([bus('one'), bus('slower', detour: 0.012)]);
+      expect(leg.line!.id, 'one');
+      expect(others(leg), ['slower']);
+      expect(leg.wait, lessThan(alone.wait));
+      expect(leg.wait.inSeconds, greaterThan(alone.wait.inSeconds / 2 + 20));
+    });
+
+    test('many slow buses can beat a quick one that hardly comes', () {
+      final many = [for (var i = 0; i < 4; i++) bus('$i', detour: 0.006)];
+      final leg = ride([bus('rare', every: 60), ...many]);
+      expect(leg.wait.inMinutes, lessThan(4));
+      expect(others(leg).length, greaterThanOrEqualTo(3));
+    });
+  });
 }
 
 /// Grid-like synthetic city: N–S and E–W lines over a Quito-sized area.

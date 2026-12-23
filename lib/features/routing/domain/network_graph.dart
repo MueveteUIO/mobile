@@ -13,6 +13,7 @@ class RoutingConfig {
     this.fallbackAccessMeters = 2500,
     this.fallbackAccessStops = 3,
     this.maxTransferMeters = 500,
+    this.sameCornerMeters = 60,
     this.walkSpeedKmh = 5,
     this.walkDetourFactor = 1.3,
     this.walkReachFactor = 1.6,
@@ -36,6 +37,10 @@ class RoutingConfig {
 
   /// Max straight-line distance of a walking transfer between stops.
   final double maxTransferMeters;
+
+  /// Stops this near are one for the rider, who sees the buses of all of them
+  /// come.
+  final double sameCornerMeters;
 
   /// Walking speed.
   final double walkSpeedKmh;

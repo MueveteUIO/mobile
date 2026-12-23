@@ -172,7 +172,37 @@ class StreetGraph {
 
   /// Metres per 1e-5 degrees. Quito lies on the equator, where a flat map is
   /// right to a few millimetres per street.
-  static const double _ky = 1.10574, _kx = 1.11319;
+  static const double metersPerLat = 1.10574, metersPerLng = 1.11319;
+  static const double _ky = metersPerLat, _kx = metersPerLng;
+
+  /// Where [node] is, in 1e-5 degrees.
+  (int lat, int lng) positionOf(int node) => (_lat[node], _lng[node]);
+
+  /// Goes over the inside of [edge] every [step] metres or less, ends left
+  /// out: where each point is (1e-5 degrees) and its share of the length.
+  void inside(
+    int edge,
+    double step,
+    void Function(double lat, double lng, double share) visit,
+  ) {
+    final length = _meters[edge];
+    final parts = (length / step).ceil();
+    var i = 0;
+    var done = 0.0, piece = _step(edge, 0);
+    for (var k = 1; k < parts; k++) {
+      final at = length * k / parts;
+      while (done + piece < at && i < _points(edge) - 2) {
+        done += piece;
+        piece = _step(edge, ++i);
+      }
+      final t = piece <= 0 ? 0.0 : ((at - done) / piece).clamp(0.0, 1.0);
+      visit(
+        _latAt(edge, i) + (_latAt(edge, i + 1) - _latAt(edge, i)) * t,
+        _lngAt(edge, i) + (_lngAt(edge, i + 1) - _lngAt(edge, i)) * t,
+        k / parts,
+      );
+    }
+  }
 
   /// Number of points of a piece, ends included.
   int _points(int edge) => _inner[edge + 1] - _inner[edge] + 2;

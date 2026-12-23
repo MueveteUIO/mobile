@@ -40,15 +40,26 @@ class TimetableTimes implements ServiceTimes {
   }
 }
 
-/// Wait for whichever of several lines comes first: frequencies add up
+/// What to expect where several [lines] do the same ride: one takes whichever
+/// comes first, except those so slow that it pays to let them go by
 /// (Chriqui & Robillard, 1975).
-double combinedWait(Iterable<double> waits) {
-  var rate = 0.0;
-  for (final w in waits) {
-    if (w <= 0) return 0;
-    rate += 1 / w;
+///
+/// The lines taken, the wait and the ride on average, in seconds.
+({List<T> taken, double wait, double ride}) whicheverFirst<T>(
+  Iterable<({T line, double wait, double ride})> lines,
+) {
+  final taken = <T>[];
+  var rate = 0.0, weighted = 0.0;
+  for (final l in lines.toList()..sort((a, b) => a.ride.compareTo(b.ride))) {
+    if (rate > 0 && l.ride >= (1 + weighted) / rate) break;
+    final often = 1 / math.max(1.0, l.wait);
+    taken.add(l.line);
+    rate += often;
+    weighted += l.ride * often;
   }
-  return rate == 0 ? 0 : 1 / rate;
+  return rate == 0
+      ? (taken: taken, wait: 0, ride: 0)
+      : (taken: taken, wait: 1 / rate, ride: weighted / rate);
 }
 
 /// Part of the week with similar traffic.
