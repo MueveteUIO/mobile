@@ -13,7 +13,7 @@ import '../application/settings_controller.dart';
 
 const String kAppVersion = '0.1.0';
 
-/// S11 · Profile & settings.
+/// S11: Profile & settings.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 

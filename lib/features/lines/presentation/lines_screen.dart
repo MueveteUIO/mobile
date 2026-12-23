@@ -17,17 +17,17 @@ String lineEnds(TransitLine line, TransitNetwork network) {
   return line.oneWay ? '$a → $b' : '$a – $b';
 }
 
-/// "05:30–23:00 · cada 4–8 min", with "~" when nobody has checked it.
+/// "05:30–23:00, cada 4–8 min", with "~" when nobody has checked it.
 String lineServiceSummary(TransitLine line) {
   final w = line.schedule.weekday;
   final hours = w == null
       ? 'Sin servicio entre semana'
       : '${w.startLabel}–${w.endLabel}';
   final every = Fmt.headway(line.headway.peakMin, line.headway.offPeakMin);
-  return '$hours · ${line.verified ? every : every.replaceFirst('cada ', 'cada ~')}';
+  return '$hours, ${line.verified ? every : every.replaceFirst('cada ', 'cada ~')}';
 }
 
-/// S7 · Lines explorer.
+/// S7: Lines explorer.
 class LinesScreen extends ConsumerStatefulWidget {
   const LinesScreen({super.key});
 

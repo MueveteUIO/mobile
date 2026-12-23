@@ -116,8 +116,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/routes',
         parentNavigatorKey: _rootKey,
-        builder: (_, s) =>
-            ResultsScreen(query: RouteQuery.fromParams(s.uri.queryParameters)),
+        builder: (_, s) => RouteQuery.needsHere(s.uri.queryParameters)
+            ? ResultsFromHere(params: s.uri.queryParameters)
+            : ResultsScreen(
+                query: RouteQuery.fromParams(s.uri.queryParameters),
+              ),
         routes: [
           GoRoute(
             path: ':index',
@@ -143,7 +146,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Shell with the three top-level sections (Mapa · Líneas · Mis viajes): a bottom NavigationBar on phones, a NavigationRail from the
+/// Shell with the three top-level sections (Mapa, Líneas, Mis viajes): a bottom NavigationBar on phones, a NavigationRail from the
 /// medium window size class (>= 600 dp: tablets, foldables, landscape).
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -232,11 +235,13 @@ class MuevemeApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
       builder: (context, child) {
-        if (!reduceMotion) return child!;
         final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(disableAnimations: true),
-          child: child!,
+        return StatusBarIcons(
+          light: Theme.of(context).brightness == Brightness.dark,
+          child: MediaQuery(
+            data: reduceMotion ? mq.copyWith(disableAnimations: true) : mq,
+            child: child!,
+          ),
         );
       },
     );

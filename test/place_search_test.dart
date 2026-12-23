@@ -54,26 +54,26 @@ void main() {
           'El Hornero República',
           -0.1783,
           -78.4798,
-          sub: 'Pizzería · Av. República de El Salvador',
+          sub: 'Pizzería, Av. República de El Salvador',
         ),
         poi(
           'El Hornero Quitumbe',
           -0.2992,
           -78.5471,
-          sub: 'Pizzería · Av. Llira Ñan',
+          sub: 'Pizzería, Av. Llira Ñan',
         ),
         poi('Horno de leña Doña Rosa', -0.21, -78.50, sub: 'Panadería'),
         poi(
           'Farmacia Cruz Azul',
           -0.20,
           -78.49,
-          sub: 'Farmacia · Av. 10 de Agosto y Colón',
+          sub: 'Farmacia, Av. 10 de Agosto y Colón',
         ),
         poi(
           'Heladería Pingüino',
           -0.201,
           -78.491,
-          sub: 'Heladería · 10 de Agosto y Cristóbal Colón',
+          sub: 'Heladería, 10 de Agosto y Cristóbal Colón',
         ),
       ],
       priors: [80, 80, 40, 50, 50],
@@ -191,7 +191,7 @@ void main() {
       ));
       final r = index.search(queryTokens('epn'));
       expect(r.first.place.name, 'Escuela Politécnica Nacional');
-      expect(r.first.place.subtitle, 'Universidad · centro de Quito');
+      expect(r.first.place.subtitle, 'Universidad, centro de Quito');
       // The other one is kilometres away: not the same place.
       expect(r.map((h) => h.place.position.latitude), [-0.21, -0.3]);
     });
@@ -205,7 +205,7 @@ void main() {
       ));
       expect(index.length, 2);
       final h = index.search(queryTokens('hornero')).single.place;
-      expect(h.subtitle, 'Pizzería · avenida de la Prensa N51-20');
+      expect(h.subtitle, 'Pizzería, avenida de la Prensa N51-20');
       expect(h.group, 'comida');
       expect(h.icon, isNotNull);
       final m = index.search(queryTokens('estacionamiento')).single.place;
@@ -308,7 +308,7 @@ void main() {
     test('says where a neighbourhood is', () {
       final p = searchPlaces('solanda', pois: index).first;
       expect(p.kind, PlaceKind.landmark);
-      expect(p.subtitle, 'Sector · sur de Quito');
+      expect(p.subtitle, 'Sector, sur de Quito');
       expect(p.icon, Icons.location_city_outlined);
     });
 

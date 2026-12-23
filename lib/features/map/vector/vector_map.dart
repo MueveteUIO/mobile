@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
@@ -38,6 +39,35 @@ abstract final class VectorStyle {
 
   /// Brand blue of the rider dot (matches the raster map's).
   static const rider = '#1A3E96';
+}
+
+/// Rests the map of a widget while another screen covers it: its last frame
+/// stays, and the phone does no work for a map nobody sees.
+mixin RestingMap<T extends StatefulWidget> on State<T> {
+  ml.MapLibreMapController? _resting;
+  bool _seen = true;
+
+  /// Call it from `onMapCreated`.
+  void restWhenCovered(ml.MapLibreMapController map) {
+    _resting = map;
+    // A 120 Hz screen would draw the city twice as often to look the same.
+    _try(map.setMaximumFps(60));
+    if (!_seen) _try(map.pauseMap());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Flutter stops the tickers of a covered route and of a hidden tab.
+    final seen = TickerMode.valuesOf(context).enabled;
+    if (seen == _seen) return;
+    _seen = seen;
+    final map = _resting;
+    if (map != null) _try(seen ? map.resumeMap() : map.pauseMap());
+  }
+
+  void _try(Future<void> call) =>
+      unawaited(call.catchError((Object e) => debugPrint('RestingMap: $e')));
 }
 
 /// `#RRGGBB` for an ARGB int (MapLibre ignores alpha in colors here).

@@ -10,7 +10,7 @@ import '../../../data/providers.dart';
 import '../../planner/application/recurring_trips.dart';
 
 /// Window during which the same report type on the same line is disabled
-/// (DESIGN.md › S6 · Hoja Reportar, antispam).
+/// (DESIGN.md › S6: Hoja Reportar, antispam).
 const Duration kReportCooldown = Duration(minutes: 2);
 
 /// Local, anonymous UI state for reports (nothing identifies the user).

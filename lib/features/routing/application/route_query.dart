@@ -50,8 +50,8 @@ class TripDraftController extends Notifier<TripDraft> {
     departAt: state.departAt,
   );
 
-  void reset({Place? origin, Place? destination}) =>
-      state = TripDraft(origin: origin, destination: destination);
+  void reset({Place? origin, Place? destination, DateTime? departAt}) => state =
+      TripDraft(origin: origin, destination: destination, departAt: departAt);
 }
 
 final tripDraftProvider = NotifierProvider<TripDraftController, TripDraft>(
@@ -83,6 +83,7 @@ extension RouteCriterionUi on RouteCriterion {
 
 /// Serializable trip query carried in the URL:
 /// `/routes?from=lat,lng&fromName=…&to=lat,lng&toName=…&at=ms&sort=fastest`.
+/// `from=here` starts wherever the rider is when it opens.
 @immutable
 class RouteQuery {
   const RouteQuery({
@@ -103,8 +104,19 @@ class RouteQuery {
   /// Line the rider already knows is not coming.
   final String avoid;
 
+  /// In the place of coordinates: wherever the rider is when it opens.
+  static const _hereParam = 'here';
+
   static String _ll(LatLng p) =>
       '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
+
+  static String _end(Place p) =>
+      p.kind == PlaceKind.currentLocation ? _hereParam : _ll(p.position);
+
+  /// Whether [q] starts or ends where the rider is now, which has to be
+  /// found out before planning.
+  static bool needsHere(Map<String, String> q) =>
+      q['from'] == _hereParam || q['to'] == _hereParam;
 
   static LatLng? _parseLl(String? s) {
     if (s == null) return null;
@@ -118,33 +130,54 @@ class RouteQuery {
   }
 
   Map<String, String> toParams() => {
-    'from': _ll(origin.position),
+    'from': _end(origin),
     'fromName': origin.name,
-    'to': _ll(destination.position),
+    'to': _end(destination),
     'toName': destination.name,
     if (departAt != null) 'at': '${departAt!.millisecondsSinceEpoch}',
     'sort': ?sort?.param,
     if (avoid.isNotEmpty) 'avoid': avoid,
   };
 
-  /// Parses query parameters; null when coordinates are missing / invalid.
-  static RouteQuery? fromParams(Map<String, String> q) {
-    final from = _parseLl(q['from']);
-    final to = _parseLl(q['to']);
-    if (from == null || to == null) return null;
+  static Place? _parseEnd(
+    Map<String, String> q,
+    String key,
+    String fallback,
+    LatLng? here,
+  ) {
+    if (q[key] == _hereParam) return here == null ? null : Place.left(here);
+    final p = _parseLl(q[key]);
+    return p == null
+        ? null
+        : Place(
+            name: q['${key}Name'] ?? fallback,
+            position: p,
+            kind: PlaceKind.mapPoint,
+          );
+  }
+
+  static DateTime? _parseAt(Map<String, String> q) {
     final at = int.tryParse(q['at'] ?? '');
+    return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+  }
+
+  /// What [q] says without knowing where the rider is, to go on searching.
+  static TripDraft draft(Map<String, String> q) => TripDraft(
+    origin: _parseEnd(q, 'from', 'Origen', null),
+    destination: _parseEnd(q, 'to', 'Destino', null),
+    departAt: _parseAt(q),
+  );
+
+  /// Parses query parameters; null when coordinates are missing / invalid.
+  /// [here] is where the rider is, when it [needsHere].
+  static RouteQuery? fromParams(Map<String, String> q, {LatLng? here}) {
+    final from = _parseEnd(q, 'from', 'Origen', here);
+    final to = _parseEnd(q, 'to', 'Destino', here);
+    if (from == null || to == null) return null;
     return RouteQuery(
-      origin: Place(
-        name: q['fromName'] ?? 'Origen',
-        position: from,
-        kind: PlaceKind.mapPoint,
-      ),
-      destination: Place(
-        name: q['toName'] ?? 'Destino',
-        position: to,
-        kind: PlaceKind.mapPoint,
-      ),
-      departAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      origin: from,
+      destination: to,
+      departAt: _parseAt(q),
       sort: RouteCriterionUi.fromParam(q['sort']),
       avoid: q['avoid'] ?? '',
     );

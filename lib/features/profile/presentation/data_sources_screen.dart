@@ -18,7 +18,7 @@ Future<void> _open(BuildContext context, String url) async {
   }
 }
 
-/// `/profile/sources` · data sources, disclaimer and map attribution.
+/// `/profile/sources`: data sources, disclaimer and map attribution.
 class DataSourcesScreen extends ConsumerWidget {
   const DataSourcesScreen({super.key});
 

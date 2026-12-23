@@ -548,7 +548,7 @@ class RaptorRoutePlanner implements RoutePlanner {
         path.addAll(walks.path(other).skip(path.isEmpty ? 0 : 1));
         climb += walks.walk(other)?.climb ?? 0;
       }
-      return leg.walking(path, climb);
+      return leg.copyWith(path: path, climbMeters: climb);
     }
 
     return Itinerary(

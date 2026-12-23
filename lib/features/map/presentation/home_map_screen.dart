@@ -41,7 +41,7 @@ import 'widgets/map_layers.dart';
 import 'widgets/stop_sheet.dart';
 import 'widgets/traffic_legend.dart';
 
-/// S1 · Map home.
+/// S1: Map home.
 ///
 /// Interaction model taken from Google Maps and Waze:
 /// * The location button cycles like Google Maps: a tap flies to you and
@@ -89,7 +89,16 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   late final LocationController _location;
   late final CompassController _compass;
   Timer? _debounce;
+
+  /// Following mode a pan interrupted, and the wait to go back to it.
+  CameraMode? _interrupted;
+  Timer? _return;
+  static const _lookAround = Duration(seconds: 20);
+
   bool _mapReady = false;
+
+  /// Not covered by another screen or tab.
+  bool _seen = true;
 
   /// A flight asked for before the map was laid out (first GPS fix at
   /// launch): replayed from [_onMapReady].
@@ -108,10 +117,12 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     );
     _lifecycle = AppLifecycleListener(
       onHide: () => _compass.stop(this),
-      onShow: () => _compass.start(this),
+      onShow: () {
+        if (_seen) _compass.start(this);
+      },
     );
     ref.listenManual(riderHeadingProvider, (_, h) {
-      // The vector map turns with MapLibre's own compass tracking.
+      // The vector map turns by itself (see HomeVectorMap).
       if (_vector) return;
       if (h == null || _mode.value != CameraMode.followHeading) return;
       _followCam.follow(rotation: -h, jump: AppMotion.reduced(context));
@@ -150,12 +161,27 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final seen = TickerMode.valuesOf(context).enabled;
+    if (seen == _seen) return;
+    _seen = seen;
+    // Covered by another screen: the sensor rests too. After the frame,
+    // because the widgets that draw the heading hear about it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _seen ? _compass.start(this) : _compass.stop(this);
+    });
+  }
+
+  @override
   void dispose() {
     _location.stopTracking(holder: this);
     _compass.stop(this);
     _lifecycle.dispose();
     _mapEvents.cancel();
     _debounce?.cancel();
+    _return?.cancel();
     _followCam.dispose();
     _camera.dispose();
     _sheet.dispose();
@@ -232,25 +258,62 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     }
   }
 
+  /// The rider took the map: it is theirs to look around.
+  void _free() {
+    if (_mode.value == CameraMode.free) return;
+    _interrupted = _mode.value;
+    _mode.value = CameraMode.free;
+  }
+
+  /// Back to the rider once the map has been still for a while, unless the
+  /// rider is reading something that opened from it.
+  void _waitToReturn() {
+    _return?.cancel();
+    if (_interrupted == null) return;
+    _return = Timer(_lookAround, () {
+      if (!mounted) return;
+      final before = _interrupted;
+      final p = ref.read(locationControllerProvider).position;
+      if (before == null || _mode.value != CameraMode.free) {
+        _interrupted = null;
+        return;
+      }
+      final reading =
+          !_seen ||
+          !(ModalRoute.of(context)?.isCurrent ?? true) ||
+          (_sheet.isAttached && _sheet.size > AppSizes.sheetPeek + 0.05);
+      if (reading || p == null || !QuitoGeo.contains(p)) {
+        _waitToReturn();
+        return;
+      }
+      _interrupted = null;
+      _mode.value = before;
+      _follow(p);
+    });
+  }
+
   /// A finger started moving the vector map. Following ends only when a
   /// pan dismisses MapLibre's tracking ([_onTrackingDismissed]): a pinch
   /// zoom keeps following, like Google Maps.
   void _onVectorGesture() {
     _userMoved = true;
     _gestureSinceIdle = true;
+    _return?.cancel();
     _collapseSheet();
   }
 
   void _onTrackingDismissed() {
     _userMoved = true;
-    if (_mode.value != CameraMode.free) _mode.value = CameraMode.free;
+    _free();
   }
 
   void _onVectorIdle(LatLng center) {
     if (!_gestureSinceIdle) return;
     _gestureSinceIdle = false;
     _collapsedThisGesture = false;
-    if (mounted) ref.read(mapFocusProvider.notifier).set(center);
+    if (!mounted) return;
+    ref.read(mapFocusProvider.notifier).set(center);
+    _waitToReturn();
   }
 
   void _collapseSheet() {
@@ -280,7 +343,8 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     _userMoved = true;
     _camera.cancel();
     _followCam.stop();
-    if (_mode.value != CameraMode.free) _mode.value = CameraMode.free;
+    _free();
+    _waitToReturn();
     _collapseSheet();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 700), () {
@@ -468,56 +532,61 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
               ),
             ],
           );
-    return Scaffold(
-      body: MapSheetLayout(
-        map: map,
-        controller: _sheet,
-        overlays: [
-          if (layers.traffic)
-            const Positioned(
-              top: 0,
-              left: AppSpacing.gutter,
-              child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.sm),
-                  child: TrafficLegendPill(),
+    return StatusBarIcons(
+      light:
+          layers.base == MapBaseType.satelite ||
+          Theme.of(context).brightness == Brightness.dark,
+      child: Scaffold(
+        body: MapSheetLayout(
+          map: map,
+          controller: _sheet,
+          overlays: [
+            if (layers.traffic)
+              const Positioned(
+                top: 0,
+                left: AppSpacing.gutter,
+                child: SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.sm),
+                    child: TrafficLegendPill(),
+                  ),
                 ),
               ),
-            ),
-          Positioned.fill(
-            child: _MapControls(
-              mode: _mode,
-              rotation: _rotation,
-              onLocate: _locate,
-              onNorth: _resetNorth,
-              onReport: _report,
-            ),
-          ),
-        ],
-        sheetChildren: [
-          _SearchPill(
-            onTap: () {
-              ref.read(hapticsProvider).tap();
-              context.push('/search');
-            },
-          ),
-          const _QuickPlaces(),
-          const _NetworkStatus(),
-          const _TripGreeting(),
-          if (layers.traffic) ...[
-            SectionHeader(
-              'Tráfico ahora',
-              trailing: IconButton(
-                tooltip: '¿De dónde sale el tráfico?',
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => showTrafficInfo(context),
+            Positioned.fill(
+              child: _MapControls(
+                mode: _mode,
+                rotation: _rotation,
+                onLocate: _locate,
+                onNorth: _resetNorth,
+                onReport: _report,
               ),
             ),
-            const TrafficNowCard(),
           ],
-          const _NearbyReports(),
-          const _NearbyStops(),
-        ],
+          sheetChildren: [
+            _SearchPill(
+              onTap: () {
+                ref.read(hapticsProvider).tap();
+                context.push('/search');
+              },
+            ),
+            const _QuickPlaces(),
+            const _NetworkStatus(),
+            const _TripGreeting(),
+            if (layers.traffic) ...[
+              SectionHeader(
+                'Tráfico ahora',
+                trailing: IconButton(
+                  tooltip: '¿De dónde sale el tráfico?',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => showTrafficInfo(context),
+                ),
+              ),
+              const TrafficNowCard(),
+            ],
+            const _NearbyReports(),
+            const _NearbyStops(),
+          ],
+        ),
       ),
     );
   }
@@ -610,15 +679,15 @@ class _SearchPill extends StatelessWidget {
   }
 }
 
-/// Prepares navigation to [destination]: straight to results when the user
-/// position is known, otherwise to the search screen with the destination
-/// pre-filled. Returns the location to push.
+/// Prepares navigation to [destination]: straight to results from where the
+/// rider is when the app may know it, otherwise to the search screen with
+/// the destination pre-filled. Returns the location to push.
 String prepareGoToPlace(WidgetRef ref, Place destination) {
-  final pos = ref.read(locationControllerProvider).position;
+  final loc = ref.read(locationControllerProvider);
   ref.read(recentPlacesProvider.notifier).add(destination);
-  if (pos != null) {
+  if (loc.granted) {
     return RouteQuery(
-      origin: Place.current(pos),
+      origin: Place.current(loc.position ?? QuitoGeo.center),
       destination: destination,
     ).location();
   }

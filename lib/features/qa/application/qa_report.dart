@@ -2,7 +2,7 @@ import '../../../core/widgets/formatters.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/application/location_filter.dart';
 import '../../routing/application/trip_progress.dart';
-import '../../routing/domain/itinerary.dart';
+import '../../routing/domain/routing.dart';
 import '../../tracking/application/trip_follower.dart';
 import '../domain/trip_recording.dart';
 
@@ -34,14 +34,12 @@ class RideReport {
 /// How the current code does on a recorded trip: the fixes go again through
 /// the same filter and the same [TripFollower] as on the bus.
 class QaReport {
-  QaReport(TripRecording recording) {
+  /// With [walks], the walks are made again on the way as in the app.
+  QaReport(TripRecording recording, {WalkRouter? walks})
+    : _start = recording.start {
     final trip = recording.start?.trip;
-    final follower = trip == null ? null : TripFollower(trip);
-    if (trip != null) {
-      for (final (i, leg) in trip.legs.indexed) {
-        if (leg.type == LegType.ride) _byLeg[i] = RideReport(leg);
-      }
-    }
+    final follower = trip == null ? null : TripFollower(trip, walks: walks);
+    if (trip != null) _follows(trip);
     final filter = LocationFilter();
     var state = const LocationState();
     var on = 0, off = 0;
@@ -61,19 +59,27 @@ class QaReport {
             e.at,
           );
           if (follower == null) continue;
-          final before = follower.step;
-          follower.add(state.position!, accuracy: state.accuracy, at: e.at);
-          _moved(follower, before, e.at, StepBy.gps);
+          final passed = follower.add(
+            state.position!,
+            accuracy: state.accuracy,
+            at: e.at,
+          );
+          _follows(follower.itinerary);
+          _moved(follower, passed, e.at, StepBy.gps);
           if (follower.live case final live? when arrivedAt == null) {
             _expected.add((e.at, live.arrival));
             if (!live.onRoute) _offRoute++;
           }
         case QaStep(by: != StepBy.gps) when follower != null:
-          final before = follower.step;
+          final passed = <TripStep>[];
           while (follower.step < e.to && !follower.done) {
+            passed.add(follower.current!);
             follower.advance();
           }
-          _moved(follower, before, e.at, e.by);
+          _moved(follower, passed, e.at, e.by);
+        case QaRoute(:final trip) when follower != null:
+          follower.follow(trip);
+          _follows(trip);
         case QaMarked(mark: QaMark.boarded):
           rides.elementAtOrNull(on++)?.markedOn = e.at;
         case QaMarked(mark: QaMark.alighted):
@@ -82,7 +88,7 @@ class QaReport {
           notes.add((e.at, text));
         case QaScreen():
           _screenOn = e.on;
-        case QaStart() || QaStep():
+        case QaStart() || QaStep() || QaRoute():
           break;
       }
     }
@@ -90,8 +96,13 @@ class QaReport {
     _accuracies.sort();
   }
 
+  final QaStart? _start;
+
+  /// The rides that happened, then those the trip still has.
+  List<RideReport> rides = [];
   final Map<int, RideReport> _byLeg = {};
-  List<RideReport> get rides => _byLeg.values.toList();
+  Itinerary? _trip;
+
   final List<(DateTime, String)> notes = [];
 
   DateTime? arrivedAt;
@@ -141,9 +152,34 @@ class QaReport {
     _lastFix = e.at;
   }
 
-  void _moved(TripFollower f, int before, DateTime at, StepBy by) {
-    if (f.step == before) return;
-    for (final s in f.plan.steps.sublist(before, f.step)) {
+  /// Keeps the report of each ride when the trip changes on the way.
+  void _follows(Itinerary trip) {
+    if (identical(trip, _trip)) return;
+    _trip = trip;
+    _byLeg.clear();
+    final before = rides;
+    rides = [
+      for (final r in before)
+        if (r.boarded != null || r.markedOn != null) r,
+    ];
+    for (final (i, leg) in trip.legs.indexed) {
+      if (leg.type != LegType.ride) continue;
+      final known = before
+          .where(
+            (r) =>
+                r.leg.line?.id == leg.line?.id &&
+                r.leg.from.id == leg.from.id &&
+                r.leg.to.id == leg.to.id,
+          )
+          .lastOrNull;
+      final ride = _byLeg[i] = known ?? RideReport(leg);
+      if (!rides.contains(ride)) rides.add(ride);
+    }
+  }
+
+  void _moved(TripFollower f, List<TripStep> passed, DateTime at, StepBy by) {
+    if (passed.isEmpty) return;
+    for (final s in passed) {
       if (s.kind != TripStepKind.board) continue;
       _byLeg[s.legIndex]!
         ..boarded = at
@@ -199,6 +235,13 @@ class QaReport {
       ),
     for (final (at, text) in notes) ('Nota de las ${Fmt.time(at)}', text),
   ];
+
+  /// [rows] to paste in a message.
+  String get text => [
+    if (_start case final s?)
+      '${s.title}, ${Fmt.dayMonth(s.at)}, ${Fmt.time(s.at)} (${s.build})',
+    for (final (label, value) in rows) '$label: $value',
+  ].join('\n');
 
   static String _by(StepBy? by) => switch (by) {
     StepBy.gps => 'por GPS',

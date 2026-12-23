@@ -124,7 +124,8 @@ void main() {
       position: _epn,
       fixes: fixes.stream,
     );
-    final c = await pumpApp(tester, locationService: service);
+    var now = DateTime.now();
+    final c = await pumpApp(tester, locationService: service, clock: () => now);
     await pushTo(tester, c, routesLocation('/0/trip'));
     expect(find.byType(TripModeScreen), findsOneWidget);
     // Home map and trip mode, one GPS subscription: opened again, to go on
@@ -143,6 +144,10 @@ void main() {
       (s) => s.kind == TripStepKind.ride && s.remainingInLeg >= 2,
     );
     expect(ride, isNot(-1), reason: 'fixture needs a multi-stop ride');
+    // The GPS moves the trip, so there is nothing to tap until it is quiet.
+    expect(find.byType(FilledButton), findsNothing);
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 15));
     for (var i = 0; i < ride; i++) {
       await tester.tap(find.byType(FilledButton).last);
       await _frames(tester, 3);
@@ -168,6 +173,38 @@ void main() {
     fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
     await _frames(tester, 3);
     expect(tripStep(tester), startsWith('Paso ${ride + 2} de '));
+    expect(find.byType(FilledButton), findsNothing);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('far from the trip, it goes on with another one from there', (
+    tester,
+  ) async {
+    final fixes = StreamController<LocationFix>();
+    addTearDown(fixes.close);
+    final c = await pumpApp(
+      tester,
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: _epn,
+        fixes: fixes.stream,
+      ),
+    );
+    final q = RouteQuery.fromParams(
+      Uri.parse(routesLocation()).queryParameters,
+    )!;
+    await pushTo(tester, c, routesLocation('/0/trip'));
+    // 600 m short of the destination: a walk, and no bus of the first plan.
+    final to = q.destination.position;
+    final here = LatLng(to.latitude - 0.0054, to.longitude);
+    for (var s = 0; s < 8; s++) {
+      fixes.add(
+        LocationFix(here, accuracy: 5, time: DateTime(2026, 1, 1, 0, 0, s)),
+      );
+      await _frames(tester, 2);
+    }
+    expect(find.text('Nueva ruta desde donde estás'), findsOneWidget);
+    expect(tripStep(tester), 'Paso 1 de 1');
     await tearDownApp(tester);
   });
 
@@ -201,7 +238,7 @@ void main() {
       await _frames(tester, 2);
     }
     expect(find.textContaining('Toma '), findsOneWidget);
-    expect(find.text('Ya me subí'), findsOneWidget);
+    expect(find.text('Ya me subí'), findsNothing);
     await tearDownApp(tester);
   });
 
@@ -295,10 +332,18 @@ void main() {
       current_: LocationStatus.granted,
       position: _epn,
     );
-    final c = await pumpApp(tester, locationService: service, alerts: alerts);
+    var now = DateTime.now();
+    final c = await pumpApp(
+      tester,
+      locationService: service,
+      alerts: alerts,
+      clock: () => now,
+    );
     await pushTo(tester, c, routesLocation('/0/trip'));
     expect(service.keptAlive, isFalse);
     alerts.dialog!.complete();
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 15));
     await _frames(tester, 3);
     expect(service.keptAlive, isTrue);
 
@@ -308,8 +353,11 @@ void main() {
       await tester.tap(find.byType(FilledButton).last);
       await _frames(tester, 3);
     }
-    expect(find.text('Terminar viaje'), findsOneWidget);
+    expect(find.text('Llegaste a tu destino'), findsOneWidget);
     expect(service.keptAlive, isFalse);
+    await tester.tap(find.text('Terminar viaje'));
+    await _frames(tester, 10);
+    expect(currentLocation(c), '/');
     await tearDownApp(tester);
   });
 

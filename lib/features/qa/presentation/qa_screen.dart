@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../map/application/location_controller.dart';
+import '../../profile/application/settings_controller.dart';
+import '../../routing/domain/routing_providers.dart';
 import '../application/qa_recorder.dart';
 import '../application/qa_report.dart';
 import '../domain/trip_recording.dart';
@@ -77,7 +80,7 @@ class QaScreen extends ConsumerWidget {
               ListTile(
                 title: Text(start.title),
                 subtitle: Text(
-                  '${Fmt.dayMonth(start.at)}, ${Fmt.time(start.at)} · '
+                  '${Fmt.dayMonth(start.at)}, ${Fmt.time(start.at)}, '
                   '${Fmt.duration(e.recording.events.last.at.difference(start.at))}',
                 ),
                 onTap: () => showModalBottomSheet<void>(
@@ -104,28 +107,52 @@ class _Report extends ConsumerWidget {
   final _Entry entry;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (label, value) in QaReport(entry.recording).rows)
-            ListTile(title: Text(label), subtitle: Text(value)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: TextButton.icon(
-              onPressed: () {
-                entry.file.deleteSync();
-                ref.invalidate(_recordingsProvider);
-                Navigator.of(context).pop();
-              },
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Borrar esta grabación'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = QaReport(
+      entry.recording,
+      walks: ref.watch(networkGraphProvider).value?.walks,
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (label, value) in report.rows)
+              ListTile(title: Text(label), subtitle: Text(value)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: report.text));
+                      ref.read(hapticsProvider).selection();
+                      // The sheet would cover the message.
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Informe copiado')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copiar informe'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      entry.file.deleteSync();
+                      ref.invalidate(_recordingsProvider);
+                      Navigator.of(context).pop();
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Borrar esta grabación'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

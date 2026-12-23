@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/clock.dart';
 import '../../profile/application/settings_controller.dart';
 import 'location_filter.dart';
 
@@ -280,7 +281,7 @@ class LocationState {
   /// GPS course (degrees) while moving; null when standing still.
   final double? heading;
 
-  /// When [position] last came from a live fix (null: cached / one-shot).
+  /// When [position] last came from the GPS (null: a cached one).
   final DateTime? fixAt;
 
   bool get granted => status == LocationStatus.granted;
@@ -356,10 +357,15 @@ class LocationController extends Notifier<LocationState> {
   /// two dialogs).
   bool _locating = false;
 
-  /// Locates the user if permission is already granted.
-  Future<LatLng?> locate() async {
-    // A second tap while a fix is on its way must not start another one.
-    if (_locating) return state.position;
+  Future<LatLng?>? _pending;
+
+  /// A new fix, if permission is already granted. Null when there is none:
+  /// the last known place stays on the map, but it is not the answer.
+  /// Asking again while one is on its way waits for the same one.
+  Future<LatLng?> locate() =>
+      _pending ??= _locate().whenComplete(() => _pending = null);
+
+  Future<LatLng?> _locate() async {
     _locating = true;
     var failed = false;
     try {
@@ -370,7 +376,7 @@ class LocationController extends Notifier<LocationState> {
       // refines it a moment later.
       if (state.position == null) {
         final last = await _service.lastKnown();
-        if (!ref.mounted) return last;
+        if (!ref.mounted) return null;
         if (last != null) state = state.copyWith(position: last);
       }
       LatLng? p;
@@ -380,23 +386,58 @@ class LocationController extends Notifier<LocationState> {
         failed = true;
       }
       if (!ref.mounted) return p;
-      state = LocationState(
-        status: s,
-        position: p ?? state.position,
-        accuracy: state.accuracy,
-        heading: state.heading,
-        fixAt: state.fixAt,
-      );
-      return state.position;
+      state = state.copyWith(position: p, busy: false);
+      if (p != null) {
+        final now = _now;
+        _fixed(p, now);
+        state = state.copyWith(fixAt: now);
+      }
+      return p;
     } finally {
       _locating = false;
       if (ref.mounted) {
         // "No thanks" (or no fix at all): a stream now would only pop the
         // dialog again. A tap on the location button retries.
-        if (failed) _stalled = true;
+        if (failed && _tracking == null) _stalled = true;
         if (_holders.isNotEmpty) _begin();
       }
     }
+  }
+
+  DateTime get _now => ref.read(clockProvider)();
+
+  /// When a fix last moved the position (not one the filter threw away).
+  DateTime? _fixedAt;
+  Completer<LatLng?>? _next;
+
+  void _fixed(LatLng p, DateTime at) {
+    _fixedAt = at;
+    _next?.complete(p);
+    _next = null;
+  }
+
+  /// The position if it is from the last seconds.
+  LatLng? get now {
+    final at = _fixedAt;
+    return at != null && _now.difference(at) < const Duration(seconds: 10)
+        ? state.position
+        : null;
+  }
+
+  /// Where the rider is now, to plan from: [now], or else the next fix.
+  /// Null when there is none, never where they were an hour ago.
+  Future<LatLng?> fresh() async {
+    if (now case final p?) return p;
+    // The open stream answers by itself: back from the background it takes
+    // a moment to wake up.
+    if (_tracking != null) {
+      final p = await (_next ??= Completer()).future.timeout(
+        const Duration(seconds: 6),
+        onTimeout: () => null,
+      );
+      if (p != null || !ref.mounted) return p;
+    }
+    return locate();
   }
 
   StreamSubscription<LocationFix>? _tracking;
@@ -481,9 +522,11 @@ class LocationController extends Notifier<LocationState> {
 
   void _onFix(LocationFix f) {
     if (!ref.mounted) return;
-    final now = DateTime.now();
-    onRawFix?.call(f, now);
-    state = state.after(f, _filter, now);
+    final at = _now;
+    onRawFix?.call(f, at);
+    final before = state.position;
+    state = state.after(f, _filter, at);
+    if (state.position case final p? when !identical(p, before)) _fixed(p, at);
   }
 
   /// Releases [holder]'s claim; the GPS stops when nobody needs it.

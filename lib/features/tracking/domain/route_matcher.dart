@@ -57,20 +57,32 @@ class _Hypothesis {
 /// distance, with the fix's own accuracy as sigma) and the movement since the
 /// previous one (exponential in |progress − distance moved|).
 class RouteMatcher {
-  RouteMatcher(List<Leg> legs) {
+  /// Follows [legs] from the leg [from] on: what was already travelled is not
+  /// where the rider is.
+  RouteMatcher(List<Leg> legs, {this.from = 0}) {
     var offset = 0.0;
     for (final leg in legs) {
       final path = leg.path.length > 1
           ? leg.path
           : [leg.from.position, leg.to.position];
       final cum = GeoUtils.cumulativeDistances(path);
-      _legs.add((path: path, cum: cum, start: offset, type: leg.type));
+      _legs.add((
+        path: path,
+        cum: cum,
+        start: offset,
+        // A walk without streets is a line between its ends, and the way
+        // walked strays from it by about a block.
+        slack: leg.type == LegType.walk && path.length < 3 ? 35 : 0,
+      ));
       offset += cum.last;
     }
   }
 
+  /// First leg looked at.
+  final int from;
+
   final List<
-    ({List<LatLng> path, List<double> cum, double start, LegType type})
+    ({List<LatLng> path, List<double> cum, double start, double slack})
   >
   _legs = [];
   List<_Hypothesis> _beam = const [];
@@ -109,7 +121,7 @@ class RouteMatcher {
       final emission = -0.5 * math.pow(h.offset / s, 2) - math.log(s);
       var arrive = previous.isEmpty
           // Nothing known yet: people open trip mode at the beginning.
-          ? -h.along / 4000
+          ? (_legs[from].start - h.along) / 4000
           : _offRoute + _return;
       for (final q in previous) {
         final progress = h.along - q.along;
@@ -152,15 +164,12 @@ class RouteMatcher {
     );
   }
 
-  /// Walking legs are drawn as straight lines between stops, so the real
-  /// path strays from them by about a block.
-  double _sigmaOf(int leg, double sigma) =>
-      _legs[leg].type == LegType.walk ? sigma + 35 : sigma;
+  double _sigmaOf(int leg, double sigma) => sigma + _legs[leg].slack;
 
   /// The closest point of every stretch of the route within reach.
   List<_Hypothesis> _candidates(LatLng p, double sigma) {
     final out = <_Hypothesis>[];
-    for (var l = 0; l < _legs.length; l++) {
+    for (var l = from; l < _legs.length; l++) {
       final leg = _legs[l];
       final reach = _sigmaOf(l, sigma) * 5;
       _Hypothesis? run;

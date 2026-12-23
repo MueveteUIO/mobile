@@ -74,7 +74,7 @@ class TrafficLegendPill extends ConsumerWidget {
     final source = liveTrafficAvailable
         ? 'Tráfico en vivo'
         : 'Tráfico estimado';
-    final when = time == null ? '' : ' · ${Fmt.time(time)}';
+    final when = time == null ? '' : ' a las ${Fmt.time(time)}';
     return Semantics(
       button: true,
       label: '$source$when${peak == null ? '' : ', $peak'}. Ver detalles',
@@ -236,7 +236,7 @@ class TrafficNowCard extends ConsumerWidget {
         subtitle: NumText(
           liveTrafficAvailable
               ? 'En vivo'
-              : 'Estimado · ${Fmt.time(snap.time)}',
+              : 'Estimado a las ${Fmt.time(snap.time)}',
         ),
       );
     }

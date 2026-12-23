@@ -201,7 +201,7 @@ class NetworkGraph {
     required this.index,
   });
 
-  /// Builds the graph. O(stops · neighbours + Σ shape points).
+  /// Builds the graph. O(stops × neighbours + Σ shape points).
   ///
   /// With [streets], walks follow them; [transfers] are then the ones of
   /// [walkingTransfers], worked out here when not given.

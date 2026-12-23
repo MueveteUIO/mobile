@@ -590,7 +590,7 @@ Place? findIntersection(String query, {RoadNetwork? roads, PlaceIndex? pois}) {
         }
         return Place(
           name: '${_pretty(m.group(1)!)} y ${_pretty(m.group(2)!)}',
-          subtitle: 'Esquina aproximada · según ${near.length} direcciones',
+          subtitle: 'Esquina aproximada, según ${near.length} direcciones',
           position: LatLng(lat / near.length, lng / near.length),
           kind: PlaceKind.intersection,
         );
@@ -636,7 +636,7 @@ PlaceIndex buildPoiIndex(PoiSources src) {
         Place(
           name: name,
           // A parish says where it is on its own.
-          subtitle: what == 'Parroquia' ? what : '$what · ${r[5]}',
+          subtitle: what == 'Parroquia' ? what : '$what, ${r[5]}',
           position: at,
           kind: PlaceKind.landmark,
           group: group,
@@ -672,7 +672,7 @@ PlaceIndex buildPoiIndex(PoiSources src) {
             if (raw['category'] case final String c) c,
             if (raw['address'] case final String a) a,
             if (raw['approx'] == true) 'ubicación aproximada',
-          ].join(' · '),
+          ].join(', '),
           position: LatLng(lat.toDouble(), lng.toDouble()),
           kind: PlaceKind.poi,
           refId: raw['id'] as String?,
@@ -705,7 +705,7 @@ PlaceIndex buildPoiIndex(PoiSources src) {
     places.add(
       Place(
         name: name,
-        subtitle: [?cat, if (addr.isNotEmpty) addr].join(' · '),
+        subtitle: [?cat, if (addr.isNotEmpty) addr].join(', '),
         position: at,
         kind: PlaceKind.poi,
         group: ci < groups.length ? groups[ci] : null,

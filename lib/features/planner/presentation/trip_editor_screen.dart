@@ -13,7 +13,7 @@ import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
 import 'place_editor_screen.dart';
 
-/// `/planner/trip/:id` · create or edit a recurring trip.
+/// `/planner/trip/:id`: create or edit a recurring trip.
 class TripEditorScreen extends ConsumerStatefulWidget {
   const TripEditorScreen({super.key, required this.tripId});
 

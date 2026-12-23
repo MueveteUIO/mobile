@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rider and the way they face. Replaces the map engine's own drawable
+     of the same name, on the home map and in trip mode. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="56dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <path
+        android:fillAlpha="0.2"
+        android:fillColor="#0B1B3F"
+        android:pathData="M28,28m-21.5,0a21.5,21.5 0,1 1,43 0a21.5,21.5 0,1 1,-43 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,28m-19,0a19,19 0,1 1,38 0a19,19 0,1 1,-38 0" />
+    <path
+        android:fillColor="#1A3E96"
+        android:pathData="M28,28m-16,0a16,16 0,1 1,32 0a16,16 0,1 1,-32 0" />
+    <!-- Its tip and its corners are equally far from the centre, which is
+         the point it turns around. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,18.4L34.8,34.8L28,31.4L21.2,34.8Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round" />
+</vector>

@@ -34,7 +34,7 @@ void main() {
     expect(byId['bus_guadalajara_pueblo_blanco']!.badgeLabel, 'Guadalajara');
     expect(
       byId['bus_guadalajara_pueblo_blanco']!.displayName,
-      'Guadalajara · Pueblo Blanco – Asamblea',
+      'Guadalajara, Pueblo Blanco – Asamblea',
     );
     expect(byId['bus_catar_carcelen_marin']!.badgeLabel, 'CATAR Marín');
     expect(byId['metro_l1']!.badgeLabel, 'L1');

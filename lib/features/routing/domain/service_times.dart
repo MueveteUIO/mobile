@@ -16,7 +16,7 @@ abstract interface class ServiceTimes {
 /// The published frequency corrected for irregular service.
 ///
 /// With buses every H minutes the mean wait is H/2 only if they come evenly.
-/// Riders fall more often in the long gaps, so E[W] = H/2·(1 + CV²), with CV
+/// Riders fall more often in the long gaps, so E[W] = H/2 × (1 + CV²), with CV
 /// the coefficient of variation of the headway (Osuna & Newell, 1972).
 class TimetableTimes implements ServiceTimes {
   const TimetableTimes();

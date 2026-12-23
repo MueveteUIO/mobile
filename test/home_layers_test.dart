@@ -36,17 +36,32 @@ void main() {
         homeStyle(MapBaseType.predeterminado, dark: true),
         VectorStyle.dark,
       );
-      expect(isVectorStyle(VectorStyle.light), isTrue);
+      expect(hasOwnLabels(VectorStyle.light), isTrue);
     });
 
-    test('satellite keeps its label overlays as raster sources', () {
+    test('satellite is one photo with the names of the app over it', () {
       final style = homeStyle(MapBaseType.satelite, dark: false);
-      expect(isVectorStyle(style), isFalse);
+      expect(hasOwnLabels(style), isTrue);
       final json = jsonDecode(style) as Map<String, dynamic>;
-      expect(json['version'], 8);
       expect(json['glyphs'], contains('{fontstack}'));
-      expect((json['sources'] as Map), hasLength(3));
-      expect((json['layers'] as List).first['type'], 'raster');
+      final types = [for (final l in json['layers'] as List) l['type']];
+      expect(types.first, 'raster');
+      expect(types.skip(1).toSet(), {'symbol'});
+      final sources = json['sources'] as Map;
+      expect([
+        for (final l in json['layers'] as List)
+          sources.containsKey(l['source']),
+      ], everyElement(isTrue));
+    });
+
+    test('relief and transport are one raster source', () {
+      for (final base in [MapBaseType.relieve, MapBaseType.transporte]) {
+        final style = homeStyle(base, dark: true);
+        expect(hasOwnLabels(style), isFalse);
+        final json = jsonDecode(style) as Map<String, dynamic>;
+        expect(json['sources'] as Map, hasLength(1));
+        expect((json['layers'] as List).single['type'], 'raster');
+      }
     });
   });
 
@@ -57,29 +72,32 @@ void main() {
   });
 
   test('lines near you are strong, street buses are hairlines', () {
-    final fc = homeLines(
-      [
-        _line('metro', TransitMode.metro),
-        _line('bus', TransitMode.busUrbano),
-        _line('near', TransitMode.busUrbano),
-      ],
-      brightness: Brightness.light,
-      emphasized: {'near'},
+    final lines = [
+      _line('metro', TransitMode.metro),
+      _line('bus', TransitMode.busUrbano),
+      _line('near', TransitMode.busUrbano),
+    ];
+    List<Map> paints(Map<String, Object> fc) => [
+      for (final f in _features(fc)) f['properties'] as Map,
+    ];
+    final all = paints(homeLines(lines, brightness: Brightness.light));
+    final [metro, bus, _] = all;
+    expect(metro['bus'], isFalse);
+    expect((bus['bus'], bus['w']), (true, 1.5));
+
+    // Next to the strong ones the network steps back, but is all there:
+    // panning changes only the few lines near the rider.
+    final faded = paints(
+      homeLines(lines, brightness: Brightness.light, faded: true),
     );
-    final byColorless = {
-      for (final f in _features(fc))
-        f['properties']['strong'] as bool
-                ? 'strong'
-                : (f['properties']['bus'] as bool ? 'bus' : 'transit'):
-            f['properties'] as Map,
-    };
-    expect(byColorless['strong']!['a'], 1.0);
-    expect(byColorless['bus']!['w'], 1.5);
-    expect(byColorless['transit']!['bus'], isFalse);
-    expect(
-      byColorless['strong']!['z'] as int,
-      greaterThan(byColorless['transit']!['z'] as int),
-    );
+    expect(faded, hasLength(3));
+    expect(faded.first['a'] as num, lessThan(metro['a'] as num));
+
+    final near = paints(
+      nearLines(lines, {'near'}, brightness: Brightness.light),
+    ).single;
+    expect((near['bus'], near['a']), (false, 1));
+    expect(near['w'] as num, greaterThan(bus['w'] as num));
   });
 
   test('stops carry their id (taps) and whether they are stations', () {

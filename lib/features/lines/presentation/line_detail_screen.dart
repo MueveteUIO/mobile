@@ -15,7 +15,7 @@ import '../../map/presentation/widgets/stop_sheet.dart';
 import '../../planner/application/saved_places.dart';
 import 'lines_screen.dart';
 
-/// S8 · Line detail: map of the shape + Paradas / Horarios / Tarifas.
+/// S8: Line detail: map of the shape + Paradas / Horarios / Tarifas.
 class LineDetailScreen extends ConsumerWidget {
   const LineDetailScreen({super.key, required this.lineId});
 

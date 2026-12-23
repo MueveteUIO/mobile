@@ -67,13 +67,18 @@ class Place {
   factory Place.current(LatLng p) =>
       Place(name: _here, position: p, kind: PlaceKind.currentLocation);
 
+  /// Where the rider was when a trip was planned: unlike [Place.current] it
+  /// does not move with them.
+  factory Place.left(LatLng p) =>
+      Place(name: _here, position: p, kind: PlaceKind.mapPoint);
+
   /// [name] inside a sentence: "Desde tu ubicación", "Desde El Recreo".
   String get spoken => name == _here ? 'tu ubicación' : name;
 
   /// A transit stop.
   factory Place.stop(Stop s) => Place(
     name: s.name,
-    subtitle: [for (final m in s.modes) m.label, ?s.parish].join(' · '),
+    subtitle: [for (final m in s.modes) m.label, ?s.parish].join(', '),
     position: s.position,
     kind: PlaceKind.stop,
     refId: s.id,
@@ -165,7 +170,7 @@ class Place {
 const List<Place> kLandmarks = [
   Place(
     name: 'CC El Recreo',
-    subtitle: 'Centro comercial · Sur',
+    subtitle: 'Centro comercial, sur de Quito',
     position: LatLng(-0.2526, -78.5222),
     kind: PlaceKind.landmark,
     refId: 'lm_recreo',
@@ -186,28 +191,28 @@ const List<Place> kLandmarks = [
   ),
   Place(
     name: 'Quicentro',
-    subtitle: 'Centro comercial · Av. Naciones Unidas',
+    subtitle: 'Centro comercial, Av. Naciones Unidas',
     position: LatLng(-0.1762, -78.4797),
     kind: PlaceKind.landmark,
     refId: 'lm_quicentro',
   ),
   Place(
     name: 'Terminal Quitumbe',
-    subtitle: 'Terminal terrestre · Sur',
+    subtitle: 'Terminal terrestre, sur de Quito',
     position: LatLng(-0.2957, -78.5560),
     kind: PlaceKind.landmark,
     refId: 'lm_quitumbe',
   ),
   Place(
     name: 'Terminal Carcelén',
-    subtitle: 'Terminal terrestre · Norte',
+    subtitle: 'Terminal terrestre, norte de Quito',
     position: LatLng(-0.0950, -78.4720),
     kind: PlaceKind.landmark,
     refId: 'lm_carcelen',
   ),
   Place(
     name: 'Parque La Carolina',
-    subtitle: 'Parque · Norte',
+    subtitle: 'Parque, norte de Quito',
     position: LatLng(-0.1835, -78.4847),
     kind: PlaceKind.landmark,
     refId: 'lm_carolina',
@@ -221,28 +226,28 @@ const List<Place> kLandmarks = [
   ),
   Place(
     name: 'Calderón',
-    subtitle: 'Parroquia · Norte',
+    subtitle: 'Parroquia, norte de Quito',
     position: LatLng(-0.0980, -78.4220),
     kind: PlaceKind.landmark,
     refId: 'lm_calderon',
   ),
   Place(
     name: 'Guamaní',
-    subtitle: 'Parroquia · Sur',
+    subtitle: 'Parroquia, sur de Quito',
     position: LatLng(-0.3320, -78.5530),
     kind: PlaceKind.landmark,
     refId: 'lm_guamani',
   ),
   Place(
     name: 'Parque El Ejido',
-    subtitle: 'Parque · Centro norte',
+    subtitle: 'Parque, centro norte de Quito',
     position: LatLng(-0.2088, -78.4985),
     kind: PlaceKind.landmark,
     refId: 'lm_ejido',
   ),
   Place(
     name: 'Plaza Foch (La Mariscal)',
-    subtitle: 'Barrio · Centro norte',
+    subtitle: 'Barrio, centro norte de Quito',
     position: LatLng(-0.2028, -78.4908),
     kind: PlaceKind.landmark,
     refId: 'lm_foch',

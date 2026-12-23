@@ -12,6 +12,7 @@ class MapSheetLayout extends StatefulWidget {
     this.overlays = const [],
     this.initialSize = AppSizes.sheetPeek,
     this.minSize = AppSizes.sheetPeek,
+    this.maxSize = AppSizes.sheetFull,
     this.controller,
     this.onSizeChanged,
     this.bottomBar,
@@ -29,6 +30,10 @@ class MapSheetLayout extends StatefulWidget {
 
   final double initialSize;
   final double minSize;
+
+  /// Never under [AppSizes.sheetHalf]. Less than the default keeps what floats
+  /// at the top in sight.
+  final double maxSize;
   final DraggableScrollableController? controller;
   final ValueChanged<double>? onSizeChanged;
 
@@ -64,9 +69,13 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
     super.dispose();
   }
 
+  bool _expanded(double size) => size > (widget.minSize + widget.maxSize) / 2;
+
   void _toggle() {
     if (!_controller.isAttached) return;
-    final target = _controller.size < 0.6 ? AppSizes.sheetFull : widget.minSize;
+    final target = _expanded(_controller.size)
+        ? widget.minSize
+        : widget.maxSize;
     final d = AppMotion.of(context, AppDurations.sheet);
     if (d == Duration.zero) {
       _controller.jumpTo(target);
@@ -97,7 +106,7 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
               controller: _controller,
               initialChildSize: widget.initialSize,
               minChildSize: widget.minSize,
-              maxChildSize: AppSizes.sheetFull,
+              maxChildSize: widget.maxSize,
               snap: true,
               snapSizes: [
                 if (widget.minSize < AppSizes.sheetHalf) AppSizes.sheetHalf,
@@ -120,7 +129,7 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
                             ValueListenableBuilder<double>(
                               valueListenable: _size,
                               builder: (context, size, _) => _SheetHandle(
-                                expanded: size >= 0.6,
+                                expanded: _expanded(size),
                                 onTap: _toggle,
                               ),
                             ),

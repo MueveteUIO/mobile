@@ -79,6 +79,8 @@ class QaRecorder extends Notifier<QaStart?> {
     state = start;
   }
 
+  void route(Itinerary trip) => _write(QaRoute(_now, trip));
+
   void step(int to, StepBy by) => _write(QaStep(_now, to: to, by: by));
 
   void mark(QaMark mark, [String text = '']) =>

@@ -13,6 +13,10 @@ const String kNoGpsHelp =
     'Activa tu ubicación para salir desde donde estás, o escribe tu punto '
     'de partida.';
 
+const _noFix = SnackBar(
+  content: Text('No pudimos obtener tu ubicación. Intenta de nuevo.'),
+);
+
 /// Gets the user position, asking permission **in context** with a
 /// rationale sheet first. Handles denied, denied-forever and GPS off.
 /// Returns null when unavailable (callers fall back to manual origin).
@@ -21,13 +25,9 @@ Future<LatLng?> ensureLocation(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   final status = await controller.refreshStatus();
   if (status == LocationStatus.granted) {
-    final p = await controller.locate();
+    final p = await controller.fresh();
     if (p == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('No pudimos obtener tu ubicación. Intenta de nuevo.'),
-        ),
-      );
+      messenger.showSnackBar(_noFix);
     }
     return p;
   }
@@ -56,7 +56,9 @@ Future<LatLng?> ensureLocation(BuildContext context, WidgetRef ref) async {
   // `ref` must not be used once the calling widget is gone (the OS dialog
   // may outlive the screen).
   if (!context.mounted) return null;
-  return ref.read(locationControllerProvider).position;
+  final p = controller.now;
+  if (p == null) messenger.showSnackBar(_noFix);
+  return p;
 }
 
 /// Explains why we need location before the OS dialog (S1 "Sin permiso").

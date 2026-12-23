@@ -1,6 +1,6 @@
 <img src="docs/brand/icon_master_1024.png" width="96" alt="">
 
-# MuéveteUIO · app
+# MuéveteUIO para Android y iOS
 
 Di a dónde vas y te dice qué bus tomar, cuánto cuesta y si está pasando. Metro,
 Trolebús, Ecovía, corredores, alimentadores y buses de barrio de Quito, sin
@@ -62,8 +62,8 @@ secretos del entorno `prod`: `ANDROID_KEYSTORE_BASE64`,
 - **Ícono o marca**: `uv run tool/brand.py` escribe todos los tamaños.
 - **Una pantalla**: lee antes [DESIGN.md](DESIGN.md).
 
-[Cómo está hecha](docs/ARCHITECTURE.md) · [Cómo calcula](docs/CALCULO.md) ·
-[Producto](PRODUCT.md) · [Marca](docs/brand/README.md)
+[Cómo está hecha](docs/ARCHITECTURE.md), [cómo calcula](docs/CALCULO.md),
+[producto](PRODUCT.md) y [marca](docs/brand/README.md).
 
 ## Licencia
 
