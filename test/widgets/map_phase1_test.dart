@@ -182,8 +182,10 @@ void main() {
   ) async {
     final fixes = StreamController<LocationFix>();
     addTearDown(fixes.close);
+    var now = DateTime.now();
     final c = await pumpApp(
       tester,
+      clock: () => now,
       locationService: FakeLocationService(
         current_: LocationStatus.granted,
         position: _epn,
@@ -198,9 +200,8 @@ void main() {
     final to = q.destination.position;
     final here = LatLng(to.latitude - 0.0054, to.longitude);
     for (var s = 0; s < 8; s++) {
-      fixes.add(
-        LocationFix(here, accuracy: 5, time: DateTime(2026, 1, 1, 0, 0, s)),
-      );
+      now = now.add(const Duration(seconds: 1));
+      fixes.add(LocationFix(here, accuracy: 5, time: now));
       await _frames(tester, 2);
     }
     expect(find.text('Nueva ruta desde donde estás'), findsOneWidget);
@@ -213,8 +214,10 @@ void main() {
   ) async {
     final fixes = StreamController<LocationFix>();
     addTearDown(fixes.close);
+    var now = DateTime.now();
     final c = await pumpApp(
       tester,
+      clock: () => now,
       locationService: FakeLocationService(
         current_: LocationStatus.granted,
         position: _epn,
@@ -228,13 +231,8 @@ void main() {
     final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
     final ride = it.legs.firstWhere((l) => l.line != null);
     for (var s = 0; s < 5; s++) {
-      fixes.add(
-        LocationFix(
-          ride.from.position,
-          accuracy: 5,
-          time: DateTime(2026, 1, 1, 0, 0, s),
-        ),
-      );
+      now = now.add(const Duration(seconds: 1));
+      fixes.add(LocationFix(ride.from.position, accuracy: 5, time: now));
       await _frames(tester, 2);
     }
     expect(find.textContaining('Toma '), findsOneWidget);
@@ -414,7 +412,13 @@ void main() {
       position: _epn,
       fixes: fixes.stream,
     );
-    final c = await pumpApp(tester, locationService: service, alerts: alerts);
+    var now = DateTime.now();
+    final c = await pumpApp(
+      tester,
+      locationService: service,
+      alerts: alerts,
+      clock: () => now,
+    );
     await pushTo(tester, c, routesLocation('/0/trip'));
     expect(alerts.prepared, isTrue);
     final q = RouteQuery.fromParams(
@@ -423,13 +427,13 @@ void main() {
     final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
     final ride = it.legs.firstWhere((l) => l.line != null);
     final stops = [ride.from, ...ride.intermediate, ride.to];
-    var minute = 0;
-    // A bus stands at each stop: the filter needs more than one reading.
+    // A bus stands at each stop: the filter needs more than one reading. The
+    // clock goes with them, or the bus would jump from stop to stop and its
+    // place would depend on how fast this runs.
     Future<void> at(LatLng p) async {
       for (var i = 0; i < 4; i++) {
-        fixes.add(
-          LocationFix(p, accuracy: 5, time: DateTime(2026, 1, 1, 0, minute++)),
-        );
+        now = now.add(const Duration(minutes: 1));
+        fixes.add(LocationFix(p, accuracy: 5, time: now));
         await tester.pump(const Duration(milliseconds: 100));
       }
     }

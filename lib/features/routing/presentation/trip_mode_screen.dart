@@ -462,8 +462,11 @@ class _TripState extends ConsumerState<_Trip> {
     final it = _trip.itinerary;
     final at = live?.arrival ?? it.departAt.add(it.duration);
     if (live == null) return 'Llegas ~${Fmt.time(at)}';
-    return 'Llegas ${live.estimated ? '~' : ''}${Fmt.time(at)}, en '
-        '${Fmt.duration(at.difference(ref.read(clockProvider)()))}';
+    return Fmt.arrival(
+      at,
+      now: ref.read(clockProvider)(),
+      about: live.estimated,
+    );
   }
 
   /// A new search from here to the same place, without [avoid].

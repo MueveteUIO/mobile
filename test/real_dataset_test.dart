@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
@@ -25,6 +26,15 @@ void main() {
     for (final line in network.lines) {
       for (final id in line.stopIds.followedBy(line.returnStopIds)) {
         expect(stopIds, contains(id), reason: 'line ${line.id} -> $id');
+      }
+    }
+  });
+
+  test('the app covers every stop and the walk around it', () {
+    for (final s in network.stops) {
+      for (var a = 0; a < 360; a += 90) {
+        final p = const Distance().offset(s.position, 2000, a);
+        expect(QuitoGeo.contains(p), isTrue, reason: '${s.id} at $a°');
       }
     }
   });
@@ -111,6 +121,25 @@ void main() {
       expect(backups, greaterThan(0));
     },
   );
+
+  test('a bus takes you to the square of El Quinche, and back', () async {
+    const square = LatLng(-0.1107, -78.2968);
+    final ofelia = network.stops
+        .firstWhere((s) => s.name == 'Terminal la Ofelia')
+        .position;
+    for (final (a, b) in [(ofelia, square), (square, ofelia)]) {
+      final options = await planner.plan(
+        origin: a,
+        destination: b,
+        departAt: DateTime(2026, 12, 14, 9),
+      );
+      expect(options.first.walkMeters, lessThan(700));
+      expect(
+        options.expand((o) => o.lines).map((l) => l.id),
+        contains('inter_pichincha_quinche'),
+      );
+    }
+  });
 
   test('every line has a surveyed path, and most their own way back', () {
     expect(network.lines.where((l) => !l.hasExplicitShape), isEmpty);
