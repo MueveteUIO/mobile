@@ -105,6 +105,8 @@
       "id": "bus_recreo_floresta",
       "code": "B12",
       "name": "Recreo – La Floresta",
+      "badge": "Vencedores",
+      "sign": "El Recreo – La Floresta",
       "mode": "bus_urbano",
       "color": "F9A825",
       "stopIds": ["bus_recreo", "bus_villaflora", "bus_el_trebol", "bus_la_vicentina", "bus_epn"],

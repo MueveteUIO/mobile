@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
+import 'package:muevete_uio/core/widgets/formatters.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
@@ -36,6 +37,34 @@ void main() {
         final p = const Distance().offset(s.position, 2000, a);
         expect(QuitoGeo.contains(p), isTrue, reason: '${s.id} at $a°');
       }
+    }
+  });
+
+  test('a line goes where its sign says, not to a corner nobody knows', () {
+    final byId = {for (final l in network.lines) l.id: l};
+    final quinche = byId['inter_pichincha_quinche']!;
+    expect(network.headingOf(quinche), 'El Quinche');
+    expect(network.headingOf(quinche, back: true), 'La Ofelia');
+
+    // The direction comes from the sign, so the sign has to be written in
+    // the order the stops run.
+    const common = {'la', 'el', 'de', 'los', 'las', 'del', 'y', 'av'};
+    Set<String> words(String s) =>
+        normalizeForSearch(s).split(RegExp('[^a-z0-9]+')).toSet()
+          ..removeAll(common)
+          ..remove('');
+    for (final l in network.lines) {
+      final to = l.headingOf(back: false), from = l.headingOf(back: true);
+      if (to == null || from == null) continue;
+      expect(to, isNot(from), reason: l.id);
+      final stops = network.stopsOf(l);
+      int same(String a, Stop b) =>
+          words(a).intersection(words(b.name)).isEmpty ? 0 : 1;
+      expect(
+        same(from, stops.first) + same(to, stops.last),
+        greaterThanOrEqualTo(same(to, stops.first) + same(from, stops.last)),
+        reason: '${l.id}: the sign runs backwards',
+      );
     }
   });
 

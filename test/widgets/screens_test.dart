@@ -194,7 +194,11 @@ void main() {
       await settle(tester, 5);
       expect(find.textContaining('No encontramos'), findsOneWidget);
       // The name of a bus leads to its line.
-      final line = c.read(transitNetworkProvider).requireValue.lines.first;
+      final line = c
+          .read(transitNetworkProvider)
+          .requireValue
+          .lines
+          .firstWhere((l) => l.badge != null);
       await tester.enterText(fields.last, line.shortName);
       await settle(tester, 5);
       final bus = find.widgetWithText(ListTile, line.shortName);
@@ -202,6 +206,14 @@ void main() {
       await tester.tap(bus);
       await settle(tester, 5);
       expect(find.byType(LineDetailScreen), findsOneWidget);
+      // The bar says its name once.
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.textContaining(line.badgeLabel, findRichText: true),
+        ),
+        findsOneWidget,
+      );
       await tearDownApp(tester);
     });
 

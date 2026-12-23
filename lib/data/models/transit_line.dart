@@ -176,6 +176,15 @@ class TransitLine {
       ? returnShape
       : shape.reversed.toList();
 
+  /// Where the bus says it goes, there or [back]: the end of its [sign]. The
+  /// last stop is often a corner nobody asks for ("Av. Pichincha y N4c" for
+  /// "La Marín"). Null when the sign does not name both ends.
+  String? headingOf({required bool back}) {
+    final ends = sign?.split(' – ') ?? const [];
+    if (ends.length < 2) return null;
+    return (back ? ends.first : ends.last).trim();
+  }
+
   /// Polyline (A→B). Falls back to stop coordinates when absent.
   final List<LatLng> shape;
 

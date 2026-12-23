@@ -33,6 +33,7 @@ class TripInstruction {
     required this.title,
     required this.subtitle,
     required this.actionLabel,
+    this.boardAt,
     this.nextStop,
     this.alightNext = false,
   });
@@ -40,6 +41,9 @@ class TripInstruction {
   final String title;
   final String subtitle;
   final String actionLabel;
+
+  /// Stop where the bus to take passes.
+  final String? boardAt;
   final String? nextStop;
 
   /// True when the user must get off at the next stop.
@@ -101,10 +105,16 @@ class TripPlan {
     return steps[(index - 1).clamp(0, steps.length - 1)].target.position;
   }
 
-  /// Short description of a leg ("Toma Trolebús C4", "Camina 120 m").
+  String _take(Leg leg) =>
+      'Toma ${lineLabel(leg.line!)}'
+      '${leg.towards == null ? '' : ' hacia ${leg.towards}'}';
+
+  /// Short description of a leg ("Toma Trole C4 hacia La Colón", "Camina
+  /// 120 m"). It starts where the one before ends: that stop has just been
+  /// named.
   String legHeadline(Leg leg) => leg.type == LegType.walk
       ? 'Camina ${Fmt.distance(leg.distanceMeters)} hasta ${_place(leg.to)}'
-      : 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}';
+      : _take(leg);
 
   /// Instruction for step [index]; `index >= length` means arrived. With GPS,
   /// [metersLeft] and [timeLeft] are what is left of the leg.
@@ -137,7 +147,8 @@ class TripPlan {
       case TripStepKind.board:
         final headway = leg.line!.headway.minutesAt(leg.startTime).round();
         return TripInstruction(
-          title: 'Toma ${lineLabel(leg.line!)} en ${leg.from.name}',
+          title: _take(leg),
+          boardAt: leg.from.name,
           subtitle:
               'Pasa cada ~$headway min, espera ~${Fmt.minutes(leg.wait)} min',
           actionLabel: 'Ya me subí',

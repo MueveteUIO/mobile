@@ -522,6 +522,7 @@ class _TripState extends ConsumerState<_Trip> {
       _spoken = [
         if (prepare) 'Prepárate para bajar',
         ins.title,
+        if (ins.boardAt case final stop?) 'En $stop',
         if (ins.subtitle.isNotEmpty) ins.subtitle,
         if (ins.nextStop != null && !ins.alightNext)
           'Próxima parada: ${ins.nextStop}',
@@ -839,6 +840,11 @@ class _InstructionCard extends StatelessWidget {
                       instruction.title,
                       style: tt.titleLarge!.copyWith(color: fg),
                     ),
+                    if (instruction.boardAt case final stop?)
+                      Text(
+                        'En $stop',
+                        style: tt.titleMedium!.copyWith(color: fg),
+                      ),
                     if (instruction.subtitle.isNotEmpty)
                       NumText(
                         instruction.subtitle,

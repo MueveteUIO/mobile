@@ -93,7 +93,11 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
           titleSpacing: 0,
           title: Row(
             children: [
-              ModeBadge.line(line),
+              // A bus's badge is its name: once is enough.
+              if (line.badge == null)
+                ModeBadge.line(line)
+              else
+                ModeIconCircle(style: style, size: 32),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
@@ -304,13 +308,11 @@ class _StopsTab extends StatelessWidget {
               segments: [
                 ButtonSegment(
                   value: false,
-                  label: Text('Hacia ${network.stopsOf(line).last.name}'),
+                  label: Text('Hacia ${network.headingOf(line)}'),
                 ),
                 ButtonSegment(
                   value: true,
-                  label: Text(
-                    'Hacia ${network.stopsOf(line, back: true).last.name}',
-                  ),
+                  label: Text('Hacia ${network.headingOf(line, back: true)}'),
                 ),
               ],
               selected: {back},

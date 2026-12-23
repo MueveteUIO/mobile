@@ -9,12 +9,24 @@ const _b = Stop(id: 'b', name: 'Parada B', position: LatLng(0, 0.001));
 const _c = Stop(id: 'c', name: 'Parada C', position: LatLng(0, 0.01));
 const _d = Stop(id: 'destination', name: 'Casa', position: LatLng(0, 0.0101));
 
+const _line = TransitLine(
+  id: 'x',
+  code: '1',
+  name: 'Alborada',
+  badge: 'Alborada',
+  mode: TransitMode.busUrbano,
+  stopIds: ['b', 'c'],
+  shape: [],
+);
+
 Itinerary _trip({required double lastWalk}) {
   final t = DateTime(2026, 11, 19, 8);
   Leg leg(LegType type, Stop from, Stop to, double m) => Leg(
     type: type,
     from: from,
     to: to,
+    line: type == LegType.ride ? _line : null,
+    towards: type == LegType.ride ? 'La Marín' : null,
     path: [from.position, to.position],
     duration: const Duration(minutes: 5),
     startTime: t,
@@ -52,5 +64,14 @@ void main() {
     final p = TripPlan(_trip(lastWalk: 400));
     final board = p.steps.indexWhere((s) => s.kind == TripStepKind.board);
     expect(p.nextLegHeadline(board), 'Bájate en Parada C, la próxima parada');
+  });
+
+  test('the bus to take comes with its direction and its stop', () {
+    final p = TripPlan(_trip(lastWalk: 400));
+    final board = p.steps.indexWhere((s) => s.kind == TripStepKind.board);
+    expect(p.nextLegHeadline(board - 1), 'Toma Alborada hacia La Marín');
+    final card = p.instruction(board);
+    expect(card.title, 'Toma Alborada hacia La Marín');
+    expect(card.boardAt, 'Parada B');
   });
 }

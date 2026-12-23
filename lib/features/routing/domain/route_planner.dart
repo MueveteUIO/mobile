@@ -645,7 +645,9 @@ class RaptorRoutePlanner implements RoutePlanner {
               startTime: start,
               distanceMeters: p.rideMeters(l.boardPos, l.alightPos),
               cost: l.legCost,
-              towards: stops[p.stops.last],
+              towards:
+                  p.line.headingOf(back: p.reversed) ??
+                  stops[p.stops.last].name,
               alternatives: _alternatives(
                 p,
                 p.stops[l.boardPos],
