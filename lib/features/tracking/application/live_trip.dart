@@ -18,6 +18,7 @@ import '../../routing/application/learning.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/application/trip_progress.dart';
 import '../../routing/domain/routing.dart';
+import '../domain/ride_finder.dart';
 import '../domain/trip_tracker.dart';
 import 'trip_alerts.dart';
 import 'trip_follower.dart';
@@ -89,11 +90,16 @@ class LiveTrip extends ChangeNotifier {
     // shows that provider, and a trip goes on behind any screen.
     final container = _ref.container;
     _listening = <ProviderSubscription<Object?>>[
-      container.listen<AsyncValue<NetworkGraph>>(
-        networkGraphProvider,
-        (_, graph) => follower.walks = graph.value?.walks,
-        fireImmediately: true,
-      ),
+      container.listen<AsyncValue<NetworkGraph>>(networkGraphProvider, (
+        _,
+        now,
+      ) {
+        final graph = now.value;
+        if (graph == null || graph == follower.buses?.graph) return;
+        follower
+          ..walks = graph.walks
+          ..buses = RideFinder(graph);
+      }, fireImmediately: true),
       // Every fix, also those in the same place: time passes at the stop.
       container.listen<LocationState>(locationControllerProvider, (
         before,
@@ -221,15 +227,17 @@ class LiveTrip extends ChangeNotifier {
       timeLeft: here ? now.timeLeftInLeg : null,
       estimated: follower.stepEstimated,
     );
-    final missed = follower.missed;
-    return missed == null
-        ? next
-        : TripInstruction(
-            title: 'Bájate en la próxima parada',
-            subtitle: 'Te pasaste de ${missed.name}',
-            actionLabel: next.actionLabel,
-            alightNext: true,
-          );
+    final missed = follower.missed, wrong = follower.wrongBus;
+    // A new plan already says where.
+    if (missed == null && (wrong == null || !follower.lost)) return next;
+    return TripInstruction(
+      title: 'Bájate en la próxima parada',
+      subtitle: missed == null
+          ? wrongBusWords(wrong!)
+          : 'Te pasaste de ${missed.name}',
+      actionLabel: next.actionLabel,
+      alightNext: true,
+    );
   }
 
   String get arrivalText {
@@ -348,7 +356,7 @@ class LiveTrip extends ChangeNotifier {
     _reroutedAt = now;
     try {
       final planner = await _ref.read(routePlannerProvider.future);
-      final options = await planner.plan(
+      Future<List<Itinerary>> plan({Aboard? aboard}) => planner.plan(
         origin: here,
         destination: query.destination.position,
         departAt: now,
@@ -357,7 +365,12 @@ class LiveTrip extends ChangeNotifier {
           for (final id in query.avoid.split(','))
             if (id.isNotEmpty) id,
         },
+        aboard: aboard,
       );
+      // On a bus, no plan begins on foot in the middle of the street.
+      final bus = follower.aboardAt(here);
+      var options = bus == null ? const <Itinerary>[] : await plan(aboard: bus);
+      if (options.isEmpty) options = await plan();
       // Back on the route meanwhile, or home already.
       if (_ended || !follower.lost) return;
       _noWay = options.isEmpty;
@@ -368,6 +381,7 @@ class LiveTrip extends ChangeNotifier {
         _watchWait();
         _movedOn = now;
         _reroutes++;
+        if (next.startsAboard) _alert();
       }
     } catch (e) {
       debugPrint('Live trip: no other plan ($e)');

@@ -40,8 +40,16 @@ abstract interface class TripAlerts {
       'Bájate en la próxima parada',
       'Te pasaste de ${stop.name}',
     ),
+    TripCue.backwards ||
+    TripCue.otherBus => (wrongBusWords(cue), 'Bájate en ${stop.name}'),
   };
 }
+
+/// Why the rider should leave the bus they are on. It is what their way says:
+/// some buses go round a block before taking their route.
+String wrongBusWords(TripCue cue) => cue == TripCue.backwards
+    ? 'Parece que vas en sentido contrario'
+    : 'Parece que no es tu bus';
 
 class LocalTripAlerts implements TripAlerts {
   LocalTripAlerts(this._notifications);
@@ -69,6 +77,8 @@ class LocalTripAlerts implements TripAlerts {
         const [0, 700, 250, 700, 250, 700],
       ),
       TripCue.here => ('Bájate aquí', const [0, 1200, 250, 1200]),
+      TripCue.backwards ||
+      TripCue.otherBus => (title, const [0, 700, 250, 700, 250, 700]),
     };
     try {
       await _notifications.plugin.show(

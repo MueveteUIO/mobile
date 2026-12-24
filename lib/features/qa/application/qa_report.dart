@@ -9,9 +9,12 @@ import '../domain/trip_recording.dart';
 
 /// One ride: what the app saw against what the rider marked.
 class RideReport {
-  RideReport(this.leg);
+  RideReport(this.leg, {this.aboard = false});
 
   final Leg leg;
+
+  /// The plan was made on this bus: there is no boarding to notice.
+  final bool aboard;
 
   /// When the app noticed the boarding, and how.
   DateTime? boarded;
@@ -28,11 +31,13 @@ class RideReport {
   Duration? get boardingDelay =>
       markedOn == null ? null : boarded?.difference(markedOn!);
 
-  /// How long before getting off the last call sounded.
-  Duration? get warning {
-    final last = cues[TripCue.getOff] ?? cues[TripCue.here];
-    return last == null ? null : markedOff?.difference(last);
-  }
+  /// The last call to get off.
+  DateTime? get lastCall =>
+      cues[TripCue.getOff] ?? cues[TripCue.here] ?? cues[TripCue.otherBus];
+
+  /// How long before getting off [lastCall] sounded.
+  Duration? get warning =>
+      lastCall == null ? null : markedOff?.difference(lastCall!);
 }
 
 /// How the current code does on a recorded trip: the fixes go again through
@@ -88,10 +93,17 @@ class QaReport {
           _moved(follower, passed, e.at, e.by);
         case QaRoute(:final trip) when follower != null:
           // On a bus that today's code still follows, changing the plan was a
-          // mistake of the code of that day.
-          if (follower.onWheels && !follower.lost) continue;
+          // mistake of the code of that day. A plan that begins on another bus
+          // is the rider's doing.
+          if (follower.onWheels && !follower.lost && !trip.startsAboard) {
+            continue;
+          }
           follower.follow(trip);
           _follows(trip);
+          // The app says where to get off along with the new plan.
+          if (trip.startsAboard) {
+            _rideTo(trip.legs.first.to)?.cues[TripCue.otherBus] = e.at;
+          }
         case QaMarked(mark: QaMark.boarded):
           rides.elementAtOrNull(on++)?.markedOn = e.at;
         case QaMarked(mark: QaMark.alighted):
@@ -172,8 +184,12 @@ class QaReport {
     final before = rides;
     rides = [
       for (final r in before)
-        if (r.boarded != null || r.markedOn != null) r,
+        if (r.boarded != null || r.markedOn != null || r.aboard) r,
     ];
+    // The ride marked as begun was on this other bus.
+    final taken = trip.startsAboard ? rides.lastOrNull : null;
+    final other = taken?.boarded == null && taken?.markedOff == null;
+    if (taken != null && other) rides.removeLast();
     for (final (i, leg) in trip.legs.indexed) {
       if (leg.type != LegType.ride) continue;
       final known = before
@@ -184,7 +200,10 @@ class QaReport {
                 r.leg.to.id == leg.to.id,
           )
           .lastOrNull;
-      final ride = _byLeg[i] = known ?? RideReport(leg);
+      final ride = _byLeg[i] =
+          known ??
+          (RideReport(leg, aboard: i == 0 && trip.startsAboard)
+            ..markedOn = i == 0 && other ? taken?.markedOn : null);
       if (!rides.contains(ride)) rides.add(ride);
     }
   }
@@ -212,6 +231,7 @@ class QaReport {
       (
         'Subida a ${lineLabel(r.leg.line!)}',
         switch ((r.boarded, r.boardingDelay)) {
+          _ when r.aboard => 'no era el bus del plan',
           (null, _) => 'no la vio',
           (final at?, null) => '${Fmt.time(at)}, ${_by(r.boardedBy)}',
           (_, final d?) =>
@@ -221,7 +241,7 @@ class QaReport {
       ),
       (
         'Aviso para ${r.leg.to.name}',
-        switch ((r.cues[TripCue.getOff] ?? r.cues[TripCue.here], r.warning)) {
+        switch ((r.lastCall, r.warning)) {
           (null, _) => switch (r.missed) {
             final at? => 'tarde, a las ${Fmt.time(at)}',
             _ => 'no sonó',

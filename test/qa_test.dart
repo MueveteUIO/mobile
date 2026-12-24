@@ -11,6 +11,7 @@ import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/qa/application/qa_recorder.dart';
 import 'package:muevete_uio/features/qa/application/qa_report.dart';
 import 'package:muevete_uio/features/qa/domain/trip_recording.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
 import 'fixtures/fixtures.dart';
@@ -174,6 +175,61 @@ void main() {
     expect(report.rides.single.leg.line!.id, lines.first.id);
     expect(lines.last.id, isNot(lines.first.id));
     expect(report.rides.single.cues, contains(TripCue.getOff));
+  });
+
+  test('on another bus, the marks are of that bus', () {
+    final [mine, other, ...] = miniNetwork().lines;
+    final stops = [
+      namedStop('origin', metres(300, 400)),
+      namedStop('e1', metres(900, 400)),
+    ];
+    final path = [for (final s in stops) s.position];
+    final report = QaReport(
+      TripRecording([
+        QaStart(
+          tripStart,
+          title: 'A a B',
+          trip: straightTrip(line: mine),
+        ),
+        for (var s = 0; s < 20; s++) _fix(s, 0),
+        QaMarked(_at(20), mark: QaMark.boarded),
+        QaRoute(
+          _at(60),
+          Itinerary(
+            legs: [
+              Leg(
+                type: LegType.ride,
+                line: other,
+                from: stops.first,
+                to: stops.last,
+                path: path,
+                duration: const Duration(seconds: 100),
+                startTime: _at(60),
+                distanceMeters: 600,
+              ),
+            ],
+            duration: const Duration(seconds: 100),
+            cost: 0,
+            transfers: 0,
+            walkMeters: 0,
+            departAt: _at(60),
+          ),
+        ),
+        for (var s = 60; s <= 135; s++)
+          QaFix(
+            _at(s),
+            position: metres(300 + (s - 60) * 8.0, 400),
+            accuracy: 8,
+            time: _at(s),
+          ),
+        QaMarked(_at(136), mark: QaMark.alighted),
+      ]),
+    );
+    final ride = report.rides.single;
+    expect(ride.leg.line!.id, other.id);
+    expect((ride.markedOn, ride.markedOff), (_at(20), _at(136)));
+    expect(ride.warning, const Duration(seconds: 76));
+    expect(report.rows.first.$2, 'no era el bus del plan');
   });
 
   group('recorder', () {

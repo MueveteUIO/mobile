@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/app.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/core/widgets/adaptive.dart';
 import 'package:muevete_uio/core/widgets/formatters.dart';
+import 'package:muevete_uio/data/repositories/transit_repository.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
 import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
@@ -15,7 +18,9 @@ import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.
 import 'package:muevete_uio/features/tracking/application/live_trip.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
+import '../fixtures/crossing.dart';
 import '../fixtures/fixtures.dart';
+import '../fixtures/straight_trip.dart';
 import 'harness.dart';
 
 /// The trip belongs to no screen: going back leaves it running.
@@ -37,9 +42,16 @@ void main() {
   });
   tearDown(() => fixes.close());
 
-  Future<ProviderContainer> open(WidgetTester tester, {Size? size}) => pumpApp(
+  final crossing = StaticTransitRepository(crossingNetwork());
+
+  Future<ProviderContainer> open(
+    WidgetTester tester, {
+    Size? size,
+    TransitRepository? repository,
+  }) => pumpApp(
     tester,
     size: size ?? const Size(360, 800),
+    repository: repository,
     locationService: service,
     alerts: alerts,
     clock: () => now,
@@ -229,6 +241,62 @@ void main() {
     await tester.binding.handlePopRoute();
     await settle(tester, 6);
     expect(find.text('Bájate en la próxima parada'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('on the bus that goes the other way, the plan begins on it', (
+    tester,
+  ) async {
+    final c = await open(tester, repository: crossing);
+    final way = RouteQuery(
+      origin: Place.point(metres(-80, 3000), name: 'Casa'),
+      destination: Place.point(metres(0, 6000), name: 'El norte'),
+      departAt: now,
+    ).location();
+    final trip = await startTrip(
+      tester,
+      c,
+      RouteQuery.fromParams(Uri.parse(way).queryParameters),
+    );
+    Future<void> go(LatLng a, LatLng b, double speed) async {
+      final seconds = (GeoUtils.haversine(a, b) / speed).ceil();
+      for (var s = 2; s <= seconds; s += 2) {
+        now = now.add(const Duration(seconds: 2));
+        fixes.add(
+          LocationFix(GeoUtils.lerp(a, b, s / seconds), accuracy: 5, time: now),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    await go(metres(-80, 3000), metres(0, 3000), 1.3);
+    expect(trip.follower.current?.kind, TripStepKind.board);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    final shown = <(String, String)>{};
+    trip.addListener(() {
+      final now = trip.instruction;
+      shown.add((now.title, now.subtitle));
+    });
+    await go(metres(0, 3000), metres(0, 2650), 8);
+    expect(
+      shown,
+      contains((
+        'Bájate en la próxima parada',
+        'Parece que vas en sentido contrario',
+      )),
+      reason: 'until there is a plan',
+    );
+    expect(trip.follower.wrongBus, TripCue.backwards);
+    expect(trip.itinerary.startsAboard, isTrue);
+    expect(alerts.shown.last.$1, TripCue.backwards);
+
+    await tester.tap(bar);
+    await settle(tester, 6);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Bájate en n5'), findsOneWidget);
+    expect(find.text('Parece que vas en sentido contrario'), findsOneWidget);
+    expect(find.textContaining('Tu ubicación'), findsNothing);
     await tearDownApp(tester);
   });
 

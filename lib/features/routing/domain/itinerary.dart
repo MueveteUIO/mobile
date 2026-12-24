@@ -175,6 +175,10 @@ class Itinerary {
   /// True for a walking-only trip.
   bool get isWalkOnly => rideCount == 0;
 
+  /// Whether it begins on a bus the rider is already on, and not at a stop.
+  bool get startsAboard =>
+      legs.firstOrNull?.type == LegType.ride && legs.first.from.id == 'origin';
+
   /// Lines used, in order.
   List<TransitLine> get lines => [for (final l in rides) l.line!];
 

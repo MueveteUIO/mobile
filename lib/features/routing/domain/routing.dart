@@ -1,6 +1,7 @@
 /// Routing engine public API.
 library;
 
+export 'aboard.dart';
 export 'contours.dart';
 export 'fare_policy.dart';
 export 'itinerary.dart';

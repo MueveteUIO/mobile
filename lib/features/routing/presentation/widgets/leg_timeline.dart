@@ -95,28 +95,33 @@ class LegTimeline extends ConsumerWidget {
         final dir = leg.towards;
         final headway = line.headway.minutesAt(leg.startTime).round();
         final reports = reportsByLine[line.id] ?? const <UserReport>[];
+        // Already on it, and which line it is may be a guess.
+        final aboard = i == 0 && it.startsAboard;
         row = _Row(
           icon: ModeIconCircle(style: s),
           connector: s,
           time: i == currentLeg
               ? null
               : Fmt.time(leg.startTime.add(leg.wait + delay)),
-          title: _rich(
-            context,
-            'Toma',
-            // After a walk the stop has just been named.
-            ' ${line.withArticle}${dir == null ? '' : ' hacia $dir'}'
-                '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
-          ),
+          title: aboard
+              ? _rich(context, 'Sigue', ' en el bus hasta $to')
+              : _rich(
+                  context,
+                  'Toma',
+                  // After a walk the stop has just been named.
+                  ' ${line.withArticle}${dir == null ? '' : ' hacia $dir'}'
+                      '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
+                ),
           children: [
             NumText(
               '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en '
-              '${Fmt.minutes(leg.inMotion)} min. Pasa cada $headway min'
+              '${Fmt.minutes(leg.inMotion)} min'
+              '${aboard ? '' : '. Pasa cada $headway min'}'
               '${leg.wait > Duration.zero ? ', espera ~${Fmt.minutes(leg.wait)} min' : ''}',
               style: Theme.of(context).textTheme.bodyMedium!
                   .copyWith(color: cs.onSurfaceVariant),
             ),
-            if (rides > 1)
+            if (rides > 1 && !aboard)
               NumText(
                 leg.cost > 0
                     ? 'Pagas ${Fmt.money(leg.cost)}'
