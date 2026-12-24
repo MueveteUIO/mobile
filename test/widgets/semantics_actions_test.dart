@@ -10,7 +10,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
-import 'screens_test.dart' show routesLocation;
 
 /// Labels of enabled buttons that a screen reader cannot activate.
 List<String> deadButtons(WidgetTester tester) {
@@ -81,7 +80,9 @@ void main() {
     testWidgets('trip mode', (tester) async {
       final h = tester.ensureSemantics();
       final c = await pumpApp(tester);
-      await pushTo(tester, c, routesLocation('/0/trip'));
+      await startTrip(tester, c);
+      expect(deadButtons(tester), isEmpty);
+      await goTo(tester, c, '/');
       expect(deadButtons(tester), isEmpty);
       h.dispose();
       await tearDownApp(tester);

@@ -312,14 +312,6 @@ class TripFollower {
     return GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
   }();
 
-  /// The same route planned again: only its times changed.
-  void retime(Itinerary it) {
-    _itinerary = it;
-    _plan = TripPlan(it);
-    _step = _step.clamp(0, plan.length);
-    _sure = _sure.clamp(0, _step);
-  }
-
   /// Goes on with another trip from its step [step].
   void follow(Itinerary it, {int step = 0}) {
     final now = current;

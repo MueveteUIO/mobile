@@ -52,7 +52,7 @@ void main() {
   ) async {
     final sent = sheet(tester);
     final c = await pumpApp(tester);
-    await pushTo(tester, c, _query.location('/0/trip'));
+    await startTrip(tester, c, _query);
     await tester.tap(find.byTooltip('Compartir tu llegada'));
     await settle(tester);
     expect(sent.single, startsWith('Voy a EPN y llego a eso de las 10:'));

@@ -16,6 +16,7 @@ import '../../planner/application/saved_places.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
+import '../../tracking/application/live_trip.dart';
 import '../application/in_words.dart';
 import '../application/route_query.dart';
 import '../application/way_back.dart';
@@ -24,7 +25,7 @@ import 'widgets/itinerary_map.dart';
 import 'widgets/leg_timeline.dart';
 import 'widgets/route_card.dart';
 
-/// Resolves `/routes/:index` to an itinerary (shared by detail & trip mode).
+/// Resolves `/routes/:index` to an itinerary.
 class ItineraryLoader extends ConsumerWidget {
   const ItineraryLoader({
     super.key,
@@ -108,10 +109,11 @@ class _DetailState extends ConsumerState<_Detail> {
     super.dispose();
   }
 
-  Future<void> _start() async {
+  Future<void> _start({required bool going}) async {
     final router = GoRouter.of(context);
-    final target = widget.query.location('/${widget.index}/trip');
-    if (!ref.read(locationControllerProvider).granted) {
+    final trips = ref.read(liveTripProvider.notifier);
+    final _Detail(:query, :itinerary) = widget;
+    if (!going && !ref.read(locationControllerProvider).granted) {
       final choice = await showAdaptiveDialog<bool>(
         context: context,
         builder: (context) => AlertDialog.adaptive(
@@ -136,7 +138,9 @@ class _DetailState extends ConsumerState<_Detail> {
       if (choice == null || !mounted) return;
       if (choice) await ensureLocation(context, ref);
     }
-    router.push(target);
+    trips.start(query, itinerary);
+    // Back from the trip is the map, not the options left behind.
+    router.go('/trip');
   }
 
   @override
@@ -153,6 +157,7 @@ class _DetailState extends ConsumerState<_Detail> {
     for (final r in reports) {
       if (r.lineId != null) (byLine[r.lineId!] ??= []).add(r);
     }
+    final going = ref.watch(liveTripProvider)?.isAlong(q, it) ?? false;
     final height = MediaQuery.sizeOf(context).height;
     // Pulled all the way up, the sheet stops under the way back.
     final bar =
@@ -320,9 +325,9 @@ class _DetailState extends ConsumerState<_Detail> {
         bottomBar: SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: _start,
+            onPressed: () => _start(going: going),
             icon: const Icon(Icons.play_arrow),
-            label: const Text('Iniciar viaje'),
+            label: Text(going ? 'Volver al viaje' : 'Iniciar viaje'),
           ),
         ),
       ),

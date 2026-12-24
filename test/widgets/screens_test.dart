@@ -22,16 +22,11 @@ import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/presentation/search_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
 
 import '../fixtures/fixtures.dart';
 import 'harness.dart';
-
-String routesLocation([String suffix = '']) => RouteQuery(
-  origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
-  destination: Place.point(epn, name: 'EPN'),
-  departAt: monday(10),
-).location(suffix);
 
 void main() {
   group('ReportType ↔ ReportTypeStyle', () {
@@ -393,7 +388,7 @@ void main() {
 
     testWidgets('trip mode advances manually', (tester) async {
       final c = await pumpApp(tester);
-      await pushTo(tester, c, routesLocation('/0/trip'));
+      await startTrip(tester, c);
       expect(tripStep(tester), startsWith('Paso 1 de '));
       await tester.tap(find.byType(FilledButton).last);
       await settle(tester, 5);
@@ -404,7 +399,7 @@ void main() {
 
     testWidgets('the trip sheet opens under what to do now', (tester) async {
       final c = await pumpApp(tester);
-      await pushTo(tester, c, routesLocation('/0/trip'));
+      await startTrip(tester, c);
       final step = tester.getRect(find.textContaining('Camina hasta').first);
       await tester.tap(find.bySemanticsLabel('Expandir detalles'));
       await settle(tester, 5);
@@ -654,7 +649,7 @@ void main() {
       });
     }
 
-    for (final suffix in ['', '/0', '/0/trip']) {
+    for (final suffix in ['', '/0']) {
       testWidgets('no overflow at textScaler 2.0: routes$suffix', (
         tester,
       ) async {
@@ -664,6 +659,19 @@ void main() {
         await tearDownApp(tester);
       });
     }
+
+    testWidgets('no overflow at textScaler 2.0: trip and its bar', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester, textScale: 2);
+      await startTrip(tester, c);
+      expectNoLayoutErrors(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(LiveTripBar), findsOneWidget);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
 
     testWidgets('dark mode renders home and results', (tester) async {
       final c = await pumpApp(tester, themeMode: ThemeMode.dark);

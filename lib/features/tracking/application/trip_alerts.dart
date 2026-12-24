@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/notifications.dart';
 import '../../../core/platform/say_aloud.dart';
+import 'live_trip.dart';
 import 'trip_follower.dart';
 
 /// Reaches a rider who is not looking: phone in the pocket, screen off or
@@ -74,6 +75,7 @@ class LocalTripAlerts implements TripAlerts {
         id: _id,
         title: title,
         body: body,
+        payload: LiveTrip.link,
         notificationDetails: NotificationDetails(
           // Android fixes a channel's vibration when it creates it, so
           // there is one channel with it and one without.

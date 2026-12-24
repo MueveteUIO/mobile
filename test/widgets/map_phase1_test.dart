@@ -7,17 +7,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:muevete_uio/app.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/features/map/application/compass.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
 import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
+import 'package:muevete_uio/features/tracking/application/live_trip.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
 import 'harness.dart';
-import 'screens_test.dart' show routesLocation;
 
 const _epn = LatLng(-0.2105, -78.4890);
 
@@ -126,7 +125,7 @@ void main() {
     );
     var now = DateTime.now();
     final c = await pumpApp(tester, locationService: service, clock: () => now);
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     expect(find.byType(TripModeScreen), findsOneWidget);
     // Home map and trip mode, one GPS subscription: opened again, to go on
     // with the screen off.
@@ -134,10 +133,7 @@ void main() {
     expect(service.keptAlive, isTrue);
     expect(service.overlapped, isFalse);
 
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final it = c.read(liveTripProvider)!.itinerary;
     final plan = TripPlan(it);
     // First ride step that is not the last stop of its leg.
     final ride = plan.steps.indexWhere(
@@ -195,7 +191,7 @@ void main() {
     final q = RouteQuery.fromParams(
       Uri.parse(routesLocation()).queryParameters,
     )!;
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     // 600 m short of the destination: a walk, and no bus of the first plan.
     final to = q.destination.position;
     final here = LatLng(to.latitude - 0.0054, to.longitude);
@@ -220,7 +216,7 @@ void main() {
       fixes: fixes.stream,
     );
     final c = await pumpApp(tester, locationService: service);
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     const byHand = 'Sin GPS: avanza con el botón.';
     expect(find.text(byHand), findsOneWidget);
     expect(service.trackingStarts, 0);
@@ -251,11 +247,8 @@ void main() {
         fixes: fixes.stream,
       ),
     );
-    await pushTo(tester, c, routesLocation('/0/trip'));
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    await startTrip(tester, c);
+    final it = c.read(liveTripProvider)!.itinerary;
     final ride = it.legs.firstWhere((l) => l.line != null);
     for (var s = 0; s < 5; s++) {
       now = now.add(const Duration(seconds: 1));
@@ -275,11 +268,8 @@ void main() {
   ) async {
     var now = DateTime.now();
     final c = await pumpApp(tester, clock: () => now);
-    await pushTo(tester, c, routesLocation('/0/trip'));
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    await startTrip(tester, c);
+    final it = c.read(liveTripProvider)!.itinerary;
     final plan = TripPlan(it);
     final ride = plan.steps.indexWhere((s) => s.kind == TripStepKind.ride);
     final leg = it.legs[plan.steps[ride].legIndex];
@@ -326,12 +316,9 @@ void main() {
         fixes: fixes.stream,
       ),
     );
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     expect(tripStep(tester), startsWith('Paso 1 de '));
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final it = c.read(liveTripProvider)!.itinerary;
     final plan = TripPlan(it);
     expect(plan.steps.first.kind, TripStepKind.walk);
     // A ride step whose stop is 200+ m after the previous one: the fix
@@ -371,11 +358,8 @@ void main() {
     tester,
   ) async {
     final c = await pumpApp(tester);
-    await pushTo(tester, c, routesLocation('/0/trip'));
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    await startTrip(tester, c);
+    final it = c.read(liveTripProvider)!.itinerary;
     final plan = TripPlan(it);
     final two = plan.steps.indexWhere(
       (s) => s.kind == TripStepKind.ride && s.remainingInLeg == 2,
@@ -408,7 +392,7 @@ void main() {
       alerts: alerts,
       clock: () => now,
     );
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     expect(service.keptAlive, isFalse);
     alerts.dialog!.complete();
     now = now.add(const Duration(minutes: 1));
@@ -446,12 +430,9 @@ void main() {
       alerts: alerts,
       clock: () => now,
     );
-    await pushTo(tester, c, routesLocation('/0/trip'));
+    await startTrip(tester, c);
     expect(alerts.prepared, isTrue);
-    final q = RouteQuery.fromParams(
-      Uri.parse(routesLocation()).queryParameters,
-    )!;
-    final it = c.read(routeOptionsProvider(q.base)).requireValue.first;
+    final it = c.read(liveTripProvider)!.itinerary;
     final ride = it.legs.firstWhere((l) => l.line != null);
     final stops = [ride.from, ...ride.intermediate, ride.to];
     // A bus stands at each stop: the filter needs more than one reading. The
@@ -490,9 +471,10 @@ void main() {
     await _frames(tester, 3);
     expect(alerts.shown, isEmpty);
     expect(find.text('En la próxima parada'), findsOneWidget);
-    // Out of the trip, the home map does not need the GPS in the background.
-    c.read(routerProvider).pop();
+    // Without a trip, the home map does not need the GPS in the background.
+    c.read(liveTripProvider.notifier).end();
     await settle(tester);
+    expect(currentLocation(c), '/');
     expect(service.keptAlive, isFalse);
     await tearDownApp(tester);
   });

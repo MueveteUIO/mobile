@@ -85,19 +85,6 @@ void main() {
     expect(from(60).current?.kind, TripStepKind.walk);
   });
 
-  test('new times for the same route keep the place', () {
-    final f = TripFollower(straightTrip())
-      ..advance(at: tripStart)
-      ..advance(at: tripStart);
-    final step = f.step;
-    f.retime(straightTrip(starts: tripStart.add(const Duration(minutes: 3))));
-    expect(f.step, step);
-    expect(
-      f.itinerary.legs.first.startTime,
-      tripStart.add(const Duration(minutes: 3)),
-    );
-  });
-
   // Six stations 500 m apart, 100 s from one to the next.
   group('under the ground', () {
     late TripFollower f;

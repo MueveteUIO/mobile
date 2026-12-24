@@ -5,7 +5,7 @@ import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/reports/application/reports_controller.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
-import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
+import 'package:muevete_uio/features/tracking/application/live_trip.dart';
 
 import 'fixtures/fixtures.dart';
 

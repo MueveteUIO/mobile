@@ -22,6 +22,12 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
     }
 
+    /**
+     * Back from the first screen puts the app away, as Android 12 and later
+     * do on their own, instead of closing it: a trip may be going on.
+     */
+    override fun popSystemNavigator(): Boolean = moveTaskToBack(true)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Flutter draws its own UI on a single surface and has no system
