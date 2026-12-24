@@ -126,7 +126,7 @@ void main() {
     var now = monday(10);
     final posted = <Map<String, Object?>>[];
     final c = await pumpApp(tester, api: fakeApi(posted), clock: () => now);
-    await pushTo(tester, c, trip.location('/0/trip'));
+    await startTrip(tester, c, trip);
     await tester.tap(find.byType(FilledButton).last); // reached the stop
     await settle(tester, 5);
     expect(find.text('Ir por otra ruta'), findsNothing);

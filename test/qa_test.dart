@@ -146,6 +146,36 @@ void main() {
     expect(lines, hasLength(report.rows.length + 1));
   });
 
+  test('a plan changed by mistake in a detour is not repeated', () {
+    final lines = miniNetwork().lines;
+    final report = QaReport(
+      TripRecording([
+        QaStart(
+          tripStart,
+          title: 'A a B',
+          build: 'abc1234',
+          trip: straightTrip(line: lines.first),
+        ),
+        for (var s = 0; s < 20; s++) _fix(s, 0),
+        for (var s = 20; s <= 395; s++) ...[
+          // The next street over, 200 m away, for two minutes.
+          QaFix(
+            _at(s),
+            position: metres(s >= 120 && s < 240 ? 200 : 0, (s - 20) * 8.0),
+            accuracy: 8,
+            speed: 8,
+            heading: 0,
+            time: _at(s),
+          ),
+          if (s == 200) QaRoute(_at(s), straightTrip(line: lines.last)),
+        ],
+      ]),
+    );
+    expect(report.rides.single.leg.line!.id, lines.first.id);
+    expect(lines.last.id, isNot(lines.first.id));
+    expect(report.rides.single.cues, contains(TripCue.getOff));
+  });
+
   group('recorder', () {
     TestWidgetsFlutterBinding.ensureInitialized();
     late Directory folder;

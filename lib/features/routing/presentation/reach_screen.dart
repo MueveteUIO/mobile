@@ -13,9 +13,9 @@ import '../../map/presentation/widgets/from_here.dart';
 import '../../planner/application/saved_places.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/places.dart';
+import '../application/point_names.dart';
 import '../application/reach_map.dart';
 import '../application/route_query.dart';
-import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/depart_time_button.dart';
 import 'widgets/place_picker.dart';
@@ -98,6 +98,7 @@ class _ReachScreenState extends ConsumerState<ReachScreen> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     final leaving = _at ?? wholeMinute(now);
+    final names = _picked == null ? Place.point : ref.watch(pointNamesProvider);
     final key = (from: _from.position, at: toFiveMinutes(leaving));
     final loading = ref.watch(reachMapProvider(key));
     if (loading.value case final r?) _last = (from: key.from, reach: r);
@@ -157,8 +158,8 @@ class _ReachScreenState extends ConsumerState<ReachScreen> {
                   leaving: leaving,
                   known: reach != null,
                   onClose: () => setState(() => _picked = null),
-                  onRoutes: () => _routesTo(Place.point(p)),
-                  onLeaveFrom: () => _leaveFrom(Place.point(p)),
+                  onRoutes: () => _routesTo(names(p)),
+                  onLeaveFrom: () => _leaveFrom(names(p)),
                 ),
               ],
               null => [

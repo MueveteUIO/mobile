@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
+import 'package:muevete_uio/core/theme/app_tokens.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart';
@@ -22,16 +24,11 @@ import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/presentation/search_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
 
 import '../fixtures/fixtures.dart';
 import 'harness.dart';
-
-String routesLocation([String suffix = '']) => RouteQuery(
-  origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
-  destination: Place.point(epn, name: 'EPN'),
-  departAt: monday(10),
-).location(suffix);
 
 void main() {
   group('ReportType ↔ ReportTypeStyle', () {
@@ -393,7 +390,7 @@ void main() {
 
     testWidgets('trip mode advances manually', (tester) async {
       final c = await pumpApp(tester);
-      await pushTo(tester, c, routesLocation('/0/trip'));
+      await startTrip(tester, c);
       expect(tripStep(tester), startsWith('Paso 1 de '));
       await tester.tap(find.byType(FilledButton).last);
       await settle(tester, 5);
@@ -404,7 +401,7 @@ void main() {
 
     testWidgets('the trip sheet opens under what to do now', (tester) async {
       final c = await pumpApp(tester);
-      await pushTo(tester, c, routesLocation('/0/trip'));
+      await startTrip(tester, c);
       final step = tester.getRect(find.textContaining('Camina hasta').first);
       await tester.tap(find.bySemanticsLabel('Expandir detalles'));
       await settle(tester, 5);
@@ -654,7 +651,7 @@ void main() {
       });
     }
 
-    for (final suffix in ['', '/0', '/0/trip']) {
+    for (final suffix in ['', '/0']) {
       testWidgets('no overflow at textScaler 2.0: routes$suffix', (
         tester,
       ) async {
@@ -664,6 +661,19 @@ void main() {
         await tearDownApp(tester);
       });
     }
+
+    testWidgets('no overflow at textScaler 2.0: trip and its bar', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester, textScale: 2);
+      await startTrip(tester, c);
+      expectNoLayoutErrors(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(LiveTripBar), findsOneWidget);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
 
     testWidgets('dark mode renders home and results', (tester) async {
       final c = await pumpApp(tester, themeMode: ThemeMode.dark);
@@ -702,6 +712,48 @@ void main() {
       expect(sp.getBool('map.traffic'), isTrue);
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
+    });
+
+    testWidgets('the map types keep their whole name with larger text', (
+      tester,
+    ) async {
+      // The square letters of the tests are wider than real ones.
+      await tester.runAsync(() {
+        final font = FontLoader(AppTypography.bodyFamily);
+        for (final weight in ['Regular', 'Bold']) {
+          font.addFont(
+            rootBundle.load('assets/fonts/AtkinsonHyperlegible-$weight.ttf'),
+          );
+        }
+        return font.load();
+      });
+      for (final scale in [1.0, 1.25, 1.6, 2.0]) {
+        await pumpApp(tester, textScale: scale);
+        await tester.tap(find.byTooltip('Capas y tipo de mapa'));
+        await settle(tester, 10);
+        // All in one row while they fit.
+        final rows = {
+          for (final type in MapBaseType.values)
+            tester.getTopLeft(find.text(type.label)).dy,
+        };
+        expect(rows, hasLength(scale < 1.5 ? 1 : 2), reason: 'at $scale');
+        for (final type in MapBaseType.values) {
+          final name = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(type.label),
+              matching: find.byType(RichText),
+            ),
+          );
+          expect(name.didExceedMaxLines, isFalse, reason: '$type at $scale');
+          expect(
+            name.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(name.constraints.maxWidth),
+            reason: '$type at $scale',
+          );
+        }
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      }
     });
 
     testWidgets('layers sheet switches map type', (tester) async {

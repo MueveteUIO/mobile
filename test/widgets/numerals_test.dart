@@ -10,7 +10,6 @@ import 'package:muevete_uio/core/theme/app_tokens.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
 
 import 'harness.dart';
-import 'screens_test.dart' show routesLocation;
 
 /// Text runs containing a zero set in the body face.
 List<String> slashedZeros(WidgetTester tester) {
@@ -56,7 +55,6 @@ void main() {
     'search': '/search',
     'results': routesLocation(),
     'detail': routesLocation('/0'),
-    'trip': routesLocation('/0/trip'),
     'lines': '/lines',
     'line detail': '/lines/metro_l1',
     'planner': '/planner',
@@ -72,5 +70,14 @@ void main() {
         await tearDownApp(tester);
       });
     }
+
+    testWidgets('trip and its bar', (tester) async {
+      final c = await pumpApp(tester);
+      await startTrip(tester, c);
+      expect(slashedZeros(tester), isEmpty);
+      await goTo(tester, c, '/lines');
+      expect(slashedZeros(tester), isEmpty);
+      await tearDownApp(tester);
+    });
   });
 }

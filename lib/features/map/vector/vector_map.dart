@@ -43,6 +43,13 @@ abstract final class VectorStyle {
   static const rider = '#1A3E96';
 }
 
+/// How Android draws every map. The other surface is quicker by itself, but
+/// Flutter can only show it through a second, virtual screen: on a Snapdragon
+/// 778G (Android 14) moving the map took a third more processor.
+const androidMapView = ml.AndroidMapView(
+  surface: ml.AndroidMapSurface.textureView,
+);
+
 /// Rests the map of a widget while another screen covers it: its last frame
 /// stays, and the phone does no work for a map nobody sees.
 mixin RestingMap<T extends StatefulWidget> on State<T> {

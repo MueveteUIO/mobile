@@ -403,9 +403,11 @@ void main() {
       );
       await tester.tap(wipe);
       await settle(tester);
+      expect(c.read(refusedTripsProvider), hasLength(1));
       await tester.tap(find.text('Borrar'));
       await settle(tester);
       expect(phone.scheduled, isEmpty);
+      expect(c.read(refusedTripsProvider), isEmpty);
       await tearDownApp(tester);
     });
 

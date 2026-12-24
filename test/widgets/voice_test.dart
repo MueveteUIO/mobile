@@ -40,14 +40,14 @@ void main() {
       alerts: alerts,
       prefs: {'settings.voice': voice},
     );
-    await pushTo(
+    await startTrip(
       tester,
       c,
       RouteQuery(
         origin: Place.point(ccElRecreo, name: 'El Recreo'),
         destination: Place.point(epn, name: 'EPN'),
         departAt: monday(10),
-      ).location('/0/trip'),
+      ),
     );
     for (var i = 0; i < 20; i++) {
       if (find.text('Terminar viaje').evaluate().isNotEmpty) break;

@@ -6,6 +6,7 @@ import '../../../core/geo/geo.dart';
 import '../../../data/models/models.dart';
 import '../../routing/application/trip_progress.dart';
 import '../../routing/domain/routing.dart';
+import '../domain/motion.dart';
 import '../domain/trip_tracker.dart';
 
 /// What the rider has to know now, looking at the phone or not.
@@ -19,6 +20,9 @@ enum TripCue {
   /// This is the stop: the GPS came back (a tunnel) with the bus already at
   /// it, too late for the other two.
   here,
+
+  /// The stop went by with the rider still on the bus.
+  missed,
 }
 
 /// A [TripCue] and the stop to get off at; [estimated] when it comes from the
@@ -29,8 +33,9 @@ typedef TripAlert = ({TripCue cue, Stop stop, bool estimated});
 typedef TripRides = ({Itinerary trip, List<RideObservation> rides});
 
 /// Moves a trip forward, fix by fix or by hand, and keeps the route to where
-/// the rider really is: another street on foot makes the walk again, and a
-/// bus that leaves its route asks for a new plan ([lost]). Trip mode and the
+/// the rider really is: another street on foot makes the walk again, a bus
+/// that goes round a closed street is still the same bus, and one that leaves
+/// for good asks for a new plan ([lost]). Trip mode and the
 /// replay of a recorded trip run this same class, so a trip that failed on
 /// the bus fails again on the desk.
 class TripFollower {
@@ -79,10 +84,28 @@ class TripFollower {
 
   /// Metres per second over the last half minute.
   double get speed => _motion.speed;
-  final _Motion _motion = _Motion();
+
+  /// Whether the rider goes on a vehicle, see [Motion].
+  bool get onWheels => _motion.onWheels;
+  final Motion _motion = Motion();
 
   /// Set when the last fix jumped over the whole warning.
   Stop? _here;
+
+  /// The stop to get off at that the bus left behind with the rider on it.
+  Stop? get missed => _missed;
+  Stop? _missed;
+
+  /// Whether the rider has walked since the last ride: whatever carries them
+  /// now is not that bus.
+  bool _gotOff = false;
+
+  /// Whether the bus goes by another street than its route.
+  bool get detour =>
+      (live?.beside ?? false) &&
+      _motion.onWheels &&
+      current?.kind == TripStepKind.ride &&
+      live!.legIndex == current!.legIndex;
 
   /// Whether the place in the trip comes from the timetable: on the Metro,
   /// without GPS.
@@ -102,6 +125,13 @@ class TripFollower {
 
   /// Since when the tracker sees the rider on a later leg than the step's.
   DateTime? _aheadSince;
+
+  /// Since when the end of the ride is the nearest of it, from another
+  /// street.
+  DateTime? _beyondSince;
+
+  /// Since when the rider is on something that goes nowhere near the trip.
+  DateTime? _farSince;
 
   /// Metres of each walk as it was planned, before making it again.
   final Map<int, double> _planned = {};
@@ -129,7 +159,12 @@ class TripFollower {
   /// Without a fix for this long under the ground, the timetable takes over.
   static const _silence = Duration(seconds: 20);
 
-  /// A bus this far from its route, for this long, is not coming back soon.
+  /// Before the ride a vehicle can be a lift to the stop, or to another one of
+  /// the same bus.
+  static const _farMeters = 600.0;
+
+  /// Someone on foot this far from the route of their bus, for this long, got
+  /// off it.
   static const _awayMeters = 150.0;
   static const _awayFor = Duration(seconds: 45);
 
@@ -137,6 +172,9 @@ class TripFollower {
   TripAlert? get alert {
     if (_here case final stop?) {
       return (cue: TripCue.here, stop: stop, estimated: false);
+    }
+    if (_missed case final stop?) {
+      return (cue: TripCue.missed, stop: stop, estimated: false);
     }
     final step = current;
     if (step == null || step.kind != TripStepKind.ride) return null;
@@ -173,20 +211,26 @@ class TripFollower {
     _undoEstimate();
     _watchAhead(at);
     final from = _step;
+    if (_thereAnyway(p, at)) _step = plan.length;
     while (!done && _passed(p, at)) {
       _step++;
     }
     final passed = plan.steps.sublist(from, _step);
     if (passed.isNotEmpty) {
       // The first of them was announced when it became the current one.
-      _here = passed
-          .skip(1)
-          .where((s) => s.kind == TripStepKind.ride && s.remainingInLeg == 1)
-          .lastOrNull
-          ?.target;
+      _here = done
+          ? null
+          : passed
+                .skip(1)
+                .where(
+                  (s) => s.kind == TripStepKind.ride && s.remainingInLeg == 1,
+                )
+                .lastOrNull
+                ?.target;
       // On another bus: the first one no longer matters.
       if (passed.any((s) => s.kind == TripStepKind.board)) _forgetLeft();
     }
+    _watchMissed(p);
     final tracker = _tracker;
     _keepUp(p, at);
     if (!identical(tracker, _tracker)) {
@@ -268,14 +312,6 @@ class TripFollower {
     return GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
   }();
 
-  /// The same route planned again: only its times changed.
-  void retime(Itinerary it) {
-    _itinerary = it;
-    _plan = TripPlan(it);
-    _step = _step.clamp(0, plan.length);
-    _sure = _sure.clamp(0, _step);
-  }
-
   /// Goes on with another trip from its step [step].
   void follow(Itinerary it, {int step = 0}) {
     final now = current;
@@ -322,7 +358,7 @@ class TripFollower {
     _tracker = tracker ?? TripTracker(it, from: current?.legIndex ?? 0);
     _alongTarget.clear();
     _here = null;
-    _aheadSince = null;
+    _aheadSince = _beyondSince = _farSince = null;
     _lost = false;
     live = null;
   }
@@ -341,6 +377,7 @@ class TripFollower {
     final back =
         left.tracker.offSince == null &&
         now?.legIndex == left.leg &&
+        _motion.onWheels &&
         speed > _wheels;
     left.back = back ? left.back + 1 : 0;
     if (left.back < 3) return null;
@@ -358,6 +395,31 @@ class TripFollower {
         _tracker.offSince == null &&
         now.legIndex > step.legIndex;
     _aheadSince = ahead ? _aheadSince ?? at : null;
+    final beyond = detour && now!.metersLeftInLeg < 1;
+    _beyondSince = beyond ? _beyondSince ?? at : null;
+  }
+
+  /// Notices the rider going on past the stop where they had to get off.
+  void _watchMissed(LatLng p) {
+    final step = current;
+    _gotOff = step?.kind != TripStepKind.ride && (_gotOff || !_motion.onWheels);
+    if (_gotOff ||
+        !_tracker.offRoute ||
+        step == null ||
+        step.kind == TripStepKind.ride) {
+      _missed = null;
+      return;
+    }
+    final ridden = plan.steps
+        .take(_step)
+        .where((s) => s.kind == TripStepKind.ride)
+        .lastOrNull;
+    // Buses stop a little after the stop, too.
+    if (ridden != null &&
+        speed > _wheels &&
+        GeoUtils.haversine(p, ridden.target.position) > 250) {
+      _missed = ridden.target;
+    }
   }
 
   /// Compares the trip with where the rider goes.
@@ -365,13 +427,27 @@ class TripFollower {
     final step = current;
     if (step == null || _tracker.offSince == null) {
       _lost = false;
+      _farSince = null;
       return;
     }
     if (!_tracker.offRoute) return;
     // Looking at tomorrow's trip from the sofa.
     final early = itinerary.departAt.difference(at);
     if (early > const Duration(minutes: 10)) return;
-    if (step.kind != TripStepKind.ride && speed < _wheels) {
+    // On a bus that goes round a closed street or stands in a jam: it is the
+    // same bus until it goes somewhere else.
+    if (_motion.onWheels) {
+      final far =
+          _awayFrom(step, p) >
+          (step.kind == TripStepKind.ride
+              ? TripTracker.besideMeters
+              : _farMeters);
+      _farSince = far ? _farSince ?? at : null;
+      _lost = far && at.difference(_farSince!) >= _awayFor;
+      return;
+    }
+    _farSince = null;
+    if (step.kind != TripStepKind.ride) {
       final waiting =
           step.kind == TripStepKind.board &&
           GeoUtils.haversine(p, step.target.position) < _atStop;
@@ -379,9 +455,19 @@ class TripFollower {
       return;
     }
     if (at.difference(_tracker.offSince!) < _awayFor) return;
-    final leg = itinerary.legs[step.legIndex];
-    final away = GeoUtils.snapToPolyline(p, leg.path)?.distance;
-    _lost = (away ?? double.infinity) > _awayMeters;
+    _lost = _awayFrom(step, p) > _awayMeters;
+  }
+
+  /// Metres from [p] to the leg of [step] or, before a ride, to the ride: some
+  /// get on the bus at another stop.
+  double _awayFrom(TripStep step, LatLng p) {
+    var least = double.infinity;
+    for (final leg in itinerary.legs.skip(step.legIndex)) {
+      final away = GeoUtils.snapToPolyline(p, leg.path)?.distance;
+      if (away != null) least = math.min(least, away);
+      if (leg.type == LegType.ride) break;
+    }
+    return least;
   }
 
   /// Makes the walk of the current step again from [p]. False when it is not
@@ -424,8 +510,7 @@ class TripFollower {
   /// Whether the walk ended near the destination without reaching its pin: in
   /// a shopping centre or on a campus the pin can be far from the door.
   bool _settled(TripStep step, LatLng p, DateTime at) {
-    if (step.kind != TripStepKind.walk ||
-        GeoUtils.haversine(p, step.target.position) > 250 ||
+    if (GeoUtils.haversine(p, step.target.position) > 250 ||
         _motion.restedFor(at) < const Duration(minutes: 3)) {
       return false;
     }
@@ -435,22 +520,47 @@ class TripFollower {
         GeoUtils.haversine(p, itinerary.legs[before].to.position) > 60;
   }
 
+  /// Whether the trip is over though the plan still has the rider on the last
+  /// bus: it went by another street, or they got off before.
+  bool _thereAnyway(LatLng p, DateTime at) {
+    final step = current;
+    if (step == null ||
+        step.kind != TripStepKind.ride ||
+        plan.steps.last.kind != TripStepKind.walk ||
+        plan.steps.skip(_step).any((s) => s.kind == TripStepKind.board)) {
+      return false;
+    }
+    final away = GeoUtils.haversine(p, plan.steps.last.target.position);
+    final rested = _motion.restedFor(at);
+    if (!_motion.onWheels) {
+      return away < 60 || away < 250 && rested > const Duration(minutes: 3);
+    }
+    // The bus itself can stand by the door, on its way to the stop.
+    final riding = _tracker.offSince == null && live?.legIndex == step.legIndex;
+    return !riding && away < 60 && rested > const Duration(minutes: 1);
+  }
+
   /// Whether the rider at [p] has already reached the current step.
   bool _passed(LatLng p, DateTime at) {
     final step = plan.steps[_step];
+    const settled = Duration(seconds: 10);
     // Nobody walks to the end of a ride they are still on: the tracker saw
     // the rider get off, though no fix proved each stop.
     if (_aheadSince case final since?
         when live!.legIndex > step.legIndex &&
-            at.difference(since) >= const Duration(seconds: 10)) {
+            at.difference(since) >= settled) {
       return true;
     }
     if (step.kind == TripStepKind.board) {
       return live?.legIndex == step.legIndex && live!.aboard;
     }
-    final straight = GeoUtils.haversine(p, step.target.position);
-    if (straight < 60) return true;
-    if (_step == plan.length - 1 && _settled(step, p, at)) return true;
+    final near = GeoUtils.haversine(p, step.target.position) < 60;
+    if (_step == plan.length - 1 && step.kind == TripStepKind.walk) {
+      // Passing by the door on the bus is not arriving.
+      return near && !(_motion.onWheels && speed > _wheels) ||
+          _settled(step, p, at);
+    }
+    if (near) return true;
     // The transit leg that can prove it: the one being ridden or, while
     // walking to a stop, the one about to be boarded (the rider got on
     // without a fix near the stop, or forgot to tap).
@@ -465,10 +575,14 @@ class TripFollower {
     if (leg == null) return false;
     // The tracker knows which pass of a looping route this is.
     final now = live;
-    if (now == null || now.estimated || !now.onRoute || now.legIndex != leg) {
-      return false;
-    }
+    if (now == null || now.estimated || now.legIndex != leg) return false;
     final target = _alongOf(_step, leg: leg);
+    if (!now.onRoute) {
+      // By another street, with the stop behind.
+      if (!detour) return false;
+      if (step.remainingInLeg > 1) return now.alongLeg >= target + 50;
+      return _beyondSince != null && at.difference(_beyondSince!) >= settled;
+    }
     // On the bus a stop counts once the rider is beyond it along the
     // route, even if no fix landed within 60 m of it.
     return step.kind == TripStepKind.ride
@@ -497,35 +611,4 @@ class _Left {
 
   /// Fixes in a row on its route.
   int back = 0;
-}
-
-/// How the rider moves, whatever the trip says.
-class _Motion {
-  final List<({LatLng p, DateTime at})> _trail = [];
-  ({LatLng p, DateTime at})? _rest;
-
-  DateTime? get last => _trail.lastOrNull?.at;
-
-  void add(LatLng p, DateTime at) {
-    _trail
-      ..add((p: p, at: at))
-      ..removeWhere((f) => at.difference(f.at) > const Duration(seconds: 30));
-    final rest = _rest;
-    if (rest == null || GeoUtils.haversine(rest.p, p) > 40) {
-      _rest = (p: p, at: at);
-    }
-  }
-
-  /// Straight from the oldest fix to the newest, so noise around one place
-  /// does not add up. Zero until there are ten seconds to tell.
-  double get speed {
-    if (_trail.length < 2) return 0;
-    final a = _trail.first, b = _trail.last;
-    final seconds = b.at.difference(a.at).inMilliseconds / 1000;
-    return seconds < 10 ? 0 : GeoUtils.haversine(a.p, b.p) / seconds;
-  }
-
-  /// How long the rider has stayed in the same place.
-  Duration restedFor(DateTime at) =>
-      _rest == null ? Duration.zero : at.difference(_rest!.at);
 }

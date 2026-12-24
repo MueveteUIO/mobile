@@ -223,7 +223,7 @@ class LineTile extends ConsumerWidget {
     final named = line.badge != null;
     final info =
         detail ??
-        lineServiceSummary(line, ref.watch(clockProvider)()) ??
+        lineServiceSummary(line, ref.watch(screenTimeProvider)) ??
         'Hoy no pasa';
     return ListTile(
       leading: BadgeSlot(

@@ -32,6 +32,8 @@ import 'features/routing/presentation/reach_screen.dart';
 import 'features/routing/presentation/results_screen.dart';
 import 'features/routing/presentation/search_screen.dart';
 import 'features/routing/presentation/trip_mode_screen.dart';
+import 'features/routing/presentation/widgets/live_trip_bar.dart';
+import 'features/tracking/application/live_trip.dart';
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
@@ -48,7 +50,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/', builder: (_, _) => const HomeMapScreen()),
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const HomeMapScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'trip',
+                    parentNavigatorKey: _rootKey,
+                    redirect: (_, _) =>
+                        ref.read(liveTripProvider) == null ? '/' : null,
+                    builder: (_, _) => const TripModeScreen(),
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -141,15 +155,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               query: RouteQuery.fromParams(s.uri.queryParameters),
               index: int.tryParse(s.pathParameters['index']!) ?? -1,
             ),
-            routes: [
-              GoRoute(
-                path: 'trip',
-                builder: (_, s) => TripModeScreen(
-                  query: RouteQuery.fromParams(s.uri.queryParameters),
-                  index: int.tryParse(s.pathParameters['index']!) ?? -1,
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -200,23 +205,36 @@ class AppShell extends ConsumerWidget {
                 ],
               ),
             ),
-            Expanded(child: shell),
+            Expanded(
+              child: Column(
+                children: [
+                  Expanded(child: shell),
+                  const LiveTripBar(lowest: true),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: select,
-        destinations: [
-          for (final (icon, selected, label) in _items)
-            NavigationDestination(
-              icon: Icon(icon),
-              selectedIcon: Icon(selected),
-              label: label,
-            ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LiveTripBar(),
+          NavigationBar(
+            selectedIndex: shell.currentIndex,
+            onDestinationSelected: select,
+            destinations: [
+              for (final (icon, selected, label) in _items)
+                NavigationDestination(
+                  icon: Icon(icon),
+                  selectedIcon: Icon(selected),
+                  label: label,
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -245,6 +263,7 @@ class _MuevemeAppState extends ConsumerState<MuevemeApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         ref
+          ..invalidate(screenTimeProvider)
           ..invalidate(noticeAccessProvider)
           ..invalidate(departuresProvider)
           ..invalidate(canPinWidgetProvider);
@@ -269,12 +288,13 @@ class _MuevemeAppState extends ConsumerState<MuevemeApp> {
     if (link != null && mounted) _open(link);
   }
 
-  /// A notice or the widget lead to their routes, or to where the trips are
-  /// saved, and nowhere else. The map stays underneath. Once the hour they
+  /// A notice or the widget lead to their routes, to where the trips are saved
+  /// or to the trip going on, and nowhere else. The map stays underneath. Once the hour they
   /// told has passed, the routes are the ones of now.
   void _open(String link) {
     final router = ref.read(routerProvider);
-    if (link == '/planner') {
+    if (link == '/planner' ||
+        link == LiveTrip.link && ref.read(liveTripProvider) != null) {
       router.go(link);
     } else if (link.startsWith('/routes?')) {
       var uri = Uri.parse(link);

@@ -85,19 +85,6 @@ void main() {
     expect(from(60).current?.kind, TripStepKind.walk);
   });
 
-  test('new times for the same route keep the place', () {
-    final f = TripFollower(straightTrip())
-      ..advance(at: tripStart)
-      ..advance(at: tripStart);
-    final step = f.step;
-    f.retime(straightTrip(starts: tripStart.add(const Duration(minutes: 3))));
-    expect(f.step, step);
-    expect(
-      f.itinerary.legs.first.startTime,
-      tripStart.add(const Duration(minutes: 3)),
-    );
-  });
-
   // Six stations 500 m apart, 100 s from one to the next.
   group('under the ground', () {
     late TripFollower f;
@@ -222,6 +209,31 @@ void main() {
       }
     }
 
+    /// The trip with 200 m to walk to its first stop, from the west.
+    Itinerary walkFirst() {
+      final trip = straightTrip();
+      final start = namedStop('origin', metres(-200, 0));
+      return Itinerary(
+        legs: [
+          Leg(
+            type: LegType.walk,
+            from: start,
+            to: trip.legs.first.from,
+            path: [start.position, trip.legs.first.from.position],
+            duration: const Duration(minutes: 3),
+            startTime: tripStart,
+            distanceMeters: 200,
+          ),
+          ...trip.legs,
+        ],
+        duration: trip.duration,
+        cost: trip.cost,
+        transfers: 0,
+        walkMeters: 400,
+        departAt: tripStart,
+      );
+    }
+
     test('on foot by another street, the walk is made again from there', () {
       final trip = straightTrip();
       // Two blocks: 100 m east, then the rest.
@@ -260,30 +272,7 @@ void main() {
     });
 
     test('walking away from the stop asks for another plan', () {
-      final trip = straightTrip();
-      final start = namedStop('origin', metres(-200, 0));
-      f = TripFollower(
-        Itinerary(
-          legs: [
-            Leg(
-              type: LegType.walk,
-              from: start,
-              to: trip.legs.first.from,
-              path: [start.position, trip.legs.first.from.position],
-              duration: const Duration(minutes: 3),
-              startTime: tripStart,
-              distanceMeters: 200,
-            ),
-            ...trip.legs,
-          ],
-          duration: trip.duration,
-          cost: trip.cost,
-          transfers: 0,
-          walkMeters: 400,
-          departAt: tripStart,
-        ),
-        walks: const StraightWalks(),
-      );
+      f = TripFollower(walkFirst(), walks: const StraightWalks());
       var asked = false;
       for (var m = 0; m < 500 && !asked; m++) {
         now = now.add(const Duration(seconds: 1));
@@ -299,12 +288,12 @@ void main() {
       final first = f.itinerary;
       final step = f.step;
       expect(f.current?.target.id, 's3');
-      // A detour two blocks away.
-      go(metres(0, 1200), metres(250, 1200), 8);
-      expect(f.lost, isFalse, reason: 'it may be a parked car to go round');
-      go(metres(250, 1200), metres(250, 1700), 8);
+      // Another bus, or the same one on its way to the garage.
+      go(metres(0, 1200), metres(700, 1200), 8);
+      expect(f.lost, isFalse, reason: 'it may come back yet');
+      go(metres(700, 1200), metres(700, 1700), 8);
       expect(f.lost, isTrue);
-      final here = metres(250, 1700);
+      final here = metres(700, 1700);
       f.follow(
         Itinerary(
           legs: [
@@ -339,6 +328,101 @@ void main() {
       expect(rides.single.trip, same(first));
       expect(rides.single.rides.single.legIndex, 0);
       expect(f.finish(), isEmpty);
+    });
+
+    test('a bus by another street is the same bus, also in a jam', () {
+      go(metres(0, 0), metres(0, 1200), 8);
+      final trip = f.itinerary;
+      go(metres(0, 1200), metres(150, 1200), 8);
+      go(metres(150, 1200), metres(150, 1300), 6);
+      // Slower than people walk, and standing still.
+      go(metres(150, 1300), metres(150, 1310), 1);
+      stay(metres(150, 1310), const Duration(minutes: 2));
+      expect(f.lost, isFalse);
+      expect(f.detour, isTrue);
+      expect(f.current?.target.id, 's3');
+      // The stops go by beside it, and the warnings with them.
+      final cues = <TripCue>{};
+      for (var m = 1310; m <= 2700; m += 10) {
+        now = now.add(const Duration(seconds: 1));
+        f.add(metres(150, m.toDouble()), accuracy: 8, at: now);
+        expect(f.lost, isFalse);
+        if (f.alert case final a?) cues.add(a.cue);
+      }
+      expect(cues, {TripCue.prepare, TripCue.getOff});
+      expect(f.live!.alongLeg, closeTo(2700, 5));
+      go(metres(150, 2700), metres(0, 2900), 8);
+      go(metres(0, 2900), metres(0, 3000), 8);
+      expect(f.detour, isFalse);
+      expect(f.itinerary, same(trip));
+      expect(f.current?.kind, TripStepKind.walk);
+      expect(f.missed, isNull);
+    });
+
+    test('past the stop and still on the bus: off at the next one', () {
+      go(metres(0, 0), metres(0, 3100), 8);
+      expect(f.current?.kind, TripStepKind.walk);
+      expect(f.alert, isNull, reason: 'buses stop a little after the stop');
+      go(metres(0, 3100), metres(0, 3400), 8);
+      expect(f.alert, (
+        cue: TripCue.missed,
+        stop: straightTrip().legs.first.to,
+        estimated: false,
+      ));
+      expect(f.lost, isFalse, reason: 'no walk begins on a moving bus');
+      // Off the bus, the way back on foot.
+      go(metres(0, 3400), metres(20, 3330), 1.4);
+      expect(f.missed, isNull);
+      expect(f.current?.kind, TripStepKind.walk);
+      expect(
+        GeoUtils.haversine(f.itinerary.legs.last.path.first, metres(10, 3365)),
+        lessThan(60),
+      );
+    });
+
+    test('off the bus and into a taxi: nothing was missed', () {
+      go(metres(0, 0), metres(0, 3000), 8);
+      go(metres(0, 3000), metres(0, 3080), 1.4);
+      go(metres(0, 3080), metres(0, 3500), 8);
+      expect(f.missed, isNull);
+    });
+
+    test('past the stop by another street', () {
+      go(metres(0, 0), metres(0, 2300), 8);
+      go(metres(0, 2300), metres(150, 2400), 8);
+      go(metres(150, 2400), metres(150, 3300), 8);
+      expect(f.current?.kind, TripStepKind.walk);
+      expect(f.missed?.id, 's6');
+    });
+
+    test('already on the bus when the trip begins, by another street', () {
+      f = TripFollower(walkFirst(), walks: const StraightWalks());
+      go(metres(-300, -100), metres(-200, 0), 8);
+      stay(metres(-200, 0), const Duration(seconds: 40));
+      go(metres(-200, 0), metres(-200, 40), 2);
+      stay(metres(-200, 40), const Duration(seconds: 40));
+      expect(f.lost, isFalse);
+      go(metres(-200, 40), metres(0, 200), 8);
+      go(metres(0, 200), metres(0, 900), 8);
+      expect(f.current?.target.id, 's2');
+      expect(f.current?.kind, TripStepKind.ride);
+    });
+
+    test('at the door, though the bus never came by its stop', () {
+      go(metres(0, 0), metres(0, 2300), 8);
+      go(metres(0, 2300), metres(190, 2400), 8);
+      go(metres(190, 2400), metres(190, 2990), 8);
+      expect(f.done, isFalse);
+      stay(metres(190, 2990), const Duration(minutes: 2));
+      expect(f.done, isTrue);
+      expect(f.alert, isNull);
+    });
+
+    test('a bus standing beside the destination has not arrived', () {
+      go(metres(0, 0), metres(0, 2300), 8);
+      go(metres(0, 2300), metres(0, 2900), 8);
+      stay(metres(0, 2900), const Duration(minutes: 5));
+      expect(f.done, isFalse);
     });
 
     test('seen walking after the ride: every stop before is behind', () {

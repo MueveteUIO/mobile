@@ -152,17 +152,34 @@ mueve nada.
 
 ## Si vas por otro lado
 
-`trip_follower.dart`. La ruta sigue a la persona, no al revés:
+`trip_follower.dart`. La ruta sigue a la persona, no al revés. Lo primero es saber
+si va a pie o en bus, y la velocidad de un instante no lo dice: un tercio del tiempo
+en un bus de Quito se pasa parado.
+
+`motion.dart` acumula la evidencia (prueba secuencial de Wald, 1945). Cada segundo
+suma a favor del bus si se avanza a más de 2,5 m/s, y a favor de ir a pie si se lleva
+15 segundos seguidos a paso de caminata. Quedarse quieto no suma nada:
+
+$$L_t = \operatorname{clip}\Big(L_{t-1} + \log\frac{P(v_t \mid \text{bus})}{P(v_t \mid \text{a pie})}\,\Delta t\Big)$$
+
+Con $L_t > 0$ vas en bus. El límite deja cambiar de idea en medio minuto. Los pesos
+salen de viajes reales grabados en la ciudad.
 
 - **A pie por otra calle**: el camino se vuelve a trazar desde donde estás. Si ya
   es 150 m más largo que al empezar, o ninguna calle lleva allá, ese plan no
   sirve y se busca otro.
-- **En el bus**: alejarse más de 150 m del recorrido durante 45 segundos es un
-  desvío. Se busca otro plan, pero el anterior se sigue mirando 15 minutos: si el
-  bus vuelve a su recorrido, vuelve también el plan.
+- **En un bus que se desvía o se queda trancado**: es el mismo bus. El viaje sigue
+  al lado de la ruta y los avisos también. Solo se busca otro plan si pasa 45 segundos
+  a más de 400 m del recorrido, y el anterior se sigue mirando 15 minutos por si
+  vuelve.
+- **Si te pasas de la parada**: con 250 m de más y todavía en el bus, la app avisa
+  que te bajes en la próxima.
 - **Al llegar**: a menos de 60 m del destino. En un centro comercial o un campus,
   donde el punto puede quedar lejos de la puerta, basta quedarse quieto 3 minutos
-  a menos de 250 m.
+  a menos de 250 m. Pasar en bus por la puerta no es llegar.
+
+El viaje no depende de su pantalla: sigue mientras miras el mapa o las líneas, y
+acaba cuando lo terminas, media hora después de llegar o tras dos horas sin moverte.
 
 Con GPS todo eso pasa solo. El botón para avanzar a mano aparece cuando no hay, y
 en las estaciones del Metro.
@@ -179,6 +196,14 @@ en las estaciones del Metro.
 - **Gustos** (`rider_choice.dart`): un logit multinomial (McFadden, 1974). Cada
   vez que empiezas un viaje ajusta cuánto te pesan el tiempo, el precio, caminar
   y hacer transbordo. Una elección rara no voltea el orden.
+- **Costumbres** (`habits.dart`): a dónde vas y a qué hora. Cada salida pesa
+  $2^{-edad/30\ días} \cdot e^{-\frac12(\Delta t/75\ min)^2}$, y la cuarta parte
+  si fue otra clase de día (entre semana, sábado, domingo o feriado). Si un lugar
+  junta 1,5 y al menos la mitad del total, su ficha pasa al frente en el inicio.
+  Solo esa: reordenar todo un menú hace más lento al que ya se lo sabe (Findlater
+  y McGrenere, 2004), y adelantar lo previsto con el resto quieto ayuda (Gajos y
+  otros, 2006). Un viaje hecho tres días o más de las últimas cuatro semanas, a
+  la misma hora, se ofrece para guardarlo; si dices que no, no insiste.
 
 ## ¿Está pasando?
 
@@ -191,9 +216,13 @@ ruta sin esa línea.
 
 - Delling, Pajor, Werneck. *Round-Based Public Transit Routing*. ALENEX 2012.
 - Newson, Krumm. *Hidden Markov Map Matching Through Noise and Sparseness*. ACM GIS 2009.
+- Wald. *Sequential Tests of Statistical Hypotheses*. Annals of Mathematical Statistics, 1945.
 - Osuna, Newell. *Control Strategies for an Idealized Public Transportation System*. Transportation Science, 1972.
 - Chriqui, Robillard. *Common Bus Lines*. Transportation Science, 1975.
 - Lorensen, Cline. *Marching Cubes*. SIGGRAPH 1987 (en dos dimensiones, *marching squares*).
 - Tobler. *Three Presentations on Geographical Analysis and Modeling*. NCGIA 93-1, 1993.
 - McFadden. *Conditional Logit Analysis of Qualitative Choice Behavior*. 1974.
+- Findlater, McGrenere. *A Comparison of Static, Adaptive, and Adaptable Menus*. CHI 2004.
+- Gajos, Czerwinski, Tan, Weld. *Exploring the Design Space for Adaptive Graphical User Interfaces*. AVI 2006.
+- [Mozilla. *Frecency*](https://firefox-source-docs.mozilla.org/browser/urlbar/ranking.html), de donde sale que lo visto pese la mitad cada 30 días.
 - [OpenTripPlanner 2](https://docs.opentripplanner.org/)

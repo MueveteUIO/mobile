@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/clock.dart';
 import '../domain/routing.dart';
 import 'learning.dart';
 
@@ -34,7 +35,3 @@ final lastDepartureProvider = FutureProvider.autoDispose
       );
       return last == null ? null : toFiveMinutes(last);
     });
-
-/// [at] rounded down to five minutes.
-DateTime toFiveMinutes(DateTime at) =>
-    DateTime(at.year, at.month, at.day, at.hour, at.minute - at.minute % 5);

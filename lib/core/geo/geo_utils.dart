@@ -122,8 +122,10 @@ abstract final class GeoUtils {
   /// ([along], m from the first vertex). Null for an empty line.
   static ({LatLng point, double distance, double along})? snapToPolyline(
     LatLng p,
-    List<LatLng> line,
-  ) {
+    List<LatLng> line, {
+    double from = 0,
+    double to = double.infinity,
+  }) {
     if (line.isEmpty) return null;
     if (line.length == 1) {
       return (point: line.first, distance: haversine(p, line.first), along: 0);
@@ -135,11 +137,19 @@ abstract final class GeoUtils {
     for (var i = 1; i < line.length; i++) {
       final a = line[i - 1], b = line[i];
       final seg = haversine(a, b);
-      final r = projectOnSegment(p, a, b);
-      if (r.distance < best) {
-        best = r.distance;
-        bestPoint = lerp(a, b, r.t);
-        bestAlong = walked + seg * r.t;
+      if (walked <= to && walked + seg >= from) {
+        var (:t, :distance) = projectOnSegment(p, a, b);
+        final along = walked + seg * t;
+        final kept = along.clamp(from, to);
+        if (kept != along && seg > 0) {
+          t = (kept - walked) / seg;
+          distance = haversine(p, lerp(a, b, t));
+        }
+        if (distance < best) {
+          best = distance;
+          bestPoint = lerp(a, b, t);
+          bestAlong = kept;
+        }
       }
       walked += seg;
     }

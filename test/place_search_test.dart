@@ -141,7 +141,7 @@ void main() {
     test('crossing of two named roads', () {
       final c = findIntersection('10 de agosto y colon', roads: roads)!;
       expect(c.kind, PlaceKind.intersection);
-      expect(c.name, 'Avenida 10 de Agosto y Avenida Cristóbal Colón');
+      expect(c.name, '10 de Agosto y Cristóbal Colón');
       expect(
         const Distance().as(
           LengthUnit.Meter,

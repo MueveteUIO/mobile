@@ -9,6 +9,7 @@ import '../../map/presentation/home_map_screen.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/presentation/widgets/route_card.dart';
 import '../application/departure_notices.dart';
+import '../application/habits.dart';
 import '../application/monthly_spend.dart';
 import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
@@ -22,6 +23,7 @@ class PlannerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final places = ref.watch(savedPlacesProvider);
     final trips = ref.watch(recurringTripsProvider);
+    final again = ref.watch(repeatedTripProvider);
     final missing = [
       for (final k in const [
         SavedPlaceKind.home,
@@ -102,16 +104,70 @@ class PlannerScreen extends ConsumerWidget {
             ),
             const SectionHeader('Viajes de cada semana'),
             const NoticeProblem(),
-            if (trips.isEmpty)
+            if (again != null) _RepeatedTrip(again.trip, again.times),
+            if (trips.isEmpty && again == null)
               const EmptyState(
                 icon: Icons.event_repeat,
                 message: 'Guarda un viaje y te decimos a qué hora salir.',
               )
-            else ...[
+            else if (trips.isNotEmpty) ...[
               for (final t in trips) _TripCard(trip: t),
               const _MonthlySpend(),
               const _OnHomeScreen(),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A trip made again and again: saving it takes one tap and a look.
+class _RepeatedTrip extends ConsumerWidget {
+  const _RepeatedTrip(this.trip, this.times);
+
+  final RecurringTrip trip;
+  final int times;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tt = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.gutter,
+        vertical: AppSpacing.xs,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            NumText(
+              '${trip.from.name} → ${trip.to.name}',
+              style: tt.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            NumText(
+              'Lo hiciste $times días en las últimas 4 semanas. Guárdalo y te '
+              'decimos a qué hora salir.',
+              style: tt.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                OutlinedButton(
+                  onPressed: () => context.go('/planner/trip/suggested'),
+                  child: const Text('Guardar viaje'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(refusedTripsProvider.notifier).refuse(trip),
+                  child: const Text('No, gracias'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -127,6 +183,8 @@ class _TripCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final suggestion = ref.watch(departureSuggestionProvider(trip));
+    // Says it again as time goes by.
+    ref.watch(screenTimeProvider);
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final s = suggestion.value;
@@ -208,7 +266,10 @@ class _TripCard extends ConsumerWidget {
                             RouteQuery(
                               origin: trip.from,
                               destination: trip.to,
-                              departAt: s.leaveAt,
+                              departAt:
+                                  s.leaveAt.isAfter(ref.read(clockProvider)())
+                                  ? s.leaveAt
+                                  : null,
                               sort: trip.criterion,
                             ).location(),
                           ),

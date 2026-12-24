@@ -19,6 +19,8 @@ import 'package:muevete_uio/features/profile/application/settings_controller.dar
     show mapTilesEnabledProvider;
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing_providers.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/tracking/application/live_trip.dart';
 import 'package:muevete_uio/features/tracking/application/trip_alerts.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -353,6 +355,30 @@ Future<void> pushTo(
 ) async {
   unawaited(c.read(routerProvider).push(loc));
   await settle(tester);
+}
+
+String routesLocation([String suffix = '']) => RouteQuery(
+  origin: Place.point(ccElRecreo, name: 'CC El Recreo'),
+  destination: Place.point(epn, name: 'EPN'),
+  departAt: monday(10),
+).location(suffix);
+
+/// Sets off along the first route of [query], as the button of its detail does.
+Future<LiveTrip> startTrip(
+  WidgetTester tester,
+  ProviderContainer c, [
+  RouteQuery? query,
+]) async {
+  final q =
+      query ??
+      RouteQuery.fromParams(Uri.parse(routesLocation()).queryParameters)!;
+  await pushTo(tester, c, q.location('/0'));
+  c
+      .read(liveTripProvider.notifier)
+      .start(q, c.read(routeOptionsProvider(q.base)).requireValue.first);
+  await goTo(tester, c, LiveTrip.link);
+  final trip = c.read(liveTripProvider);
+  return trip!;
 }
 
 /// Current router location.

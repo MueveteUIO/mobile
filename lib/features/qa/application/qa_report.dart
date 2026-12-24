@@ -1,4 +1,5 @@
 import '../../../core/widgets/formatters.dart';
+import '../../../data/models/models.dart' show Stop;
 import '../../map/application/location_controller.dart';
 import '../../map/application/location_filter.dart';
 import '../../routing/application/trip_progress.dart';
@@ -16,6 +17,9 @@ class RideReport {
   DateTime? boarded;
   StepBy? boardedBy;
   final Map<TripCue, DateTime> cues = {};
+
+  /// When the app said that the stop was left behind.
+  DateTime? missed;
 
   DateTime? markedOn;
   DateTime? markedOff;
@@ -66,6 +70,9 @@ class QaReport {
           );
           _follows(follower.itinerary);
           _moved(follower, passed, e.at, StepBy.gps);
+          if (follower.missed case final stop?) {
+            _rideTo(stop)?.missed ??= e.at;
+          }
           if (follower.live case final live? when arrivedAt == null) {
             _expected.add((e.at, live.arrival));
             if (!live.onRoute) _offRoute++;
@@ -80,6 +87,9 @@ class QaReport {
           }
           _moved(follower, passed, e.at, e.by);
         case QaRoute(:final trip) when follower != null:
+          // On a bus that today's code still follows, changing the plan was a
+          // mistake of the code of that day.
+          if (follower.onWheels && !follower.lost) continue;
           follower.follow(trip);
           _follows(trip);
         case QaMarked(mark: QaMark.boarded):
@@ -188,14 +198,13 @@ class QaReport {
         ..boardedBy = by;
     }
     if (f.alert case final alert?) {
-      rides
-              .where((r) => r.leg.to.id == alert.stop.id)
-              .lastOrNull
-              ?.cues[alert.cue] =
-          at;
+      _rideTo(alert.stop)?.cues[alert.cue] = at;
     }
     if (f.done) arrivedAt ??= at;
   }
+
+  RideReport? _rideTo(Stop stop) =>
+      rides.where((r) => r.leg.to.id == stop.id).lastOrNull;
 
   /// The report as label and value, for the phone and the terminal.
   List<(String, String)> get rows => [
@@ -213,7 +222,10 @@ class QaReport {
       (
         'Aviso para ${r.leg.to.name}',
         switch ((r.cues[TripCue.getOff] ?? r.cues[TripCue.here], r.warning)) {
-          (null, _) => 'no sonó',
+          (null, _) => switch (r.missed) {
+            final at? => 'tarde, a las ${Fmt.time(at)}',
+            _ => 'no sonó',
+          },
           (final at?, null) => Fmt.time(at),
           (_, final d?) =>
             '${_seconds(d)} ${d.isNegative ? 'tarde' : 'antes de bajarte'}',

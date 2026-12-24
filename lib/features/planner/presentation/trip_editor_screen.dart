@@ -9,6 +9,7 @@ import '../../routing/application/places.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/domain/routing.dart';
 import '../application/departure_notices.dart';
+import '../application/habits.dart';
 import '../application/planner_rules.dart';
 import '../application/recurring_trips.dart';
 import '../application/saved_places.dart';
@@ -19,7 +20,8 @@ import 'place_editor_screen.dart';
 class TripEditorScreen extends ConsumerStatefulWidget {
   const TripEditorScreen({super.key, required this.tripId});
 
-  /// `new` to create.
+  /// `new` to create, `suggested` to start from the trip the app has seen
+  /// again and again.
   final String tripId;
 
   @override
@@ -30,13 +32,16 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
   late final RecurringTrip? _existing = ref
       .read(recurringTripsProvider.notifier)
       .byId(widget.tripId);
-  late Place? _from = _existing?.from ?? _savedOf(SavedPlaceKind.home);
-  late Place? _to = _existing?.to ?? _savedOf(SavedPlaceKind.uni);
+  late final RecurringTrip? _start = widget.tripId == 'suggested'
+      ? ref.read(repeatedTripProvider)?.trip
+      : _existing;
+  late Place? _from = _start?.from ?? _savedOf(SavedPlaceKind.home);
+  late Place? _to = _start?.to ?? _savedOf(SavedPlaceKind.uni);
   late Set<int> _days = {
-    ...(_existing?.days ?? const {1, 2, 3, 4, 5}),
+    ...(_start?.days ?? const {1, 2, 3, 4, 5}),
   };
   late TimeOfDay _arrive =
-      _existing?.arriveBy ?? const TimeOfDay(hour: 8, minute: 0);
+      _start?.arriveBy ?? const TimeOfDay(hour: 8, minute: 0);
   late RouteCriterion? _criterion = _existing?.criterion;
   late bool _notify = _existing?.notify ?? false;
 
