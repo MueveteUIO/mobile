@@ -91,6 +91,12 @@ class Place {
     _ => name,
   };
 
+  /// [name] where there is little room: the street of a point on the map, not
+  /// the "Cerca de" ahead of it.
+  String get brief => kind == PlaceKind.mapPoint && name.startsWith(_near)
+      ? name.substring(_near.length)
+      : name;
+
   /// [name], if it says something to someone else: "tu ubicación" would be
   /// theirs.
   String? get nameForOthers => name == _here || unnamed ? null : spoken;

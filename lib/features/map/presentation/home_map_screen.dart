@@ -742,6 +742,8 @@ class _QuickPlaces extends ConsumerWidget {
       );
     }
     if (shown.isEmpty) return const SizedBox.shrink();
+    // Wider with larger text, and still room to see that another follows.
+    final widest = (180 * textGrowth(context, 15)).clamp(180, 240);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(
@@ -758,9 +760,9 @@ class _QuickPlaces extends ConsumerWidget {
               child: ActionChip(
                 avatar: Icon(icon, color: cs.primary),
                 label: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
+                  constraints: BoxConstraints(maxWidth: widest.toDouble()),
                   child: NumText(
-                    label,
+                    label == place.name ? place.brief : label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

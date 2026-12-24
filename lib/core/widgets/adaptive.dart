@@ -15,6 +15,14 @@ abstract final class AppBreakpoints {
       MediaQuery.sizeOf(context).width >= medium;
 }
 
+/// How many times larger than drawn text of [fontSize] is shown to this person.
+///
+/// To make room for text, multiply by this instead of scaling the room itself:
+/// Android 14 enlarges small text more than large, so `scale(180)` hardly
+/// grows while the words that must fit in those 180 do.
+double textGrowth(BuildContext context, double fontSize) =>
+    MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+
 /// Centers [child] in a column no wider than [AppBreakpoints.readable].
 /// A no-op on phones; on tablets and in landscape it keeps lists and forms
 /// from stretching edge to edge.

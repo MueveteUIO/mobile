@@ -175,27 +175,12 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
               const SizedBox(height: AppSpacing.lg),
               Text('Días', style: tt.titleSmall),
               const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (var d = 1; d <= 7; d++)
-                    Semantics(
-                      label: kDayNames[d - 1],
-                      excludeSemantics: true,
-                      selected: _days.contains(d),
-                      button: true,
-                      child: FilterChip(
-                        label: Text(kDayLetters[d - 1]),
-                        showCheckmark: false,
-                        selected: _days.contains(d),
-                        onSelected: (v) => _edit(() {
-                          _days = {..._days};
-                          v ? _days.add(d) : _days.remove(d);
-                        }),
-                      ),
-                    ),
-                ],
+              _DayRow(
+                days: _days,
+                onToggled: (d, on) => _edit(() {
+                  _days = {..._days};
+                  on ? _days.add(d) : _days.remove(d);
+                }),
               ),
               error(e?.days),
               const SizedBox(height: AppSpacing.lg),
@@ -262,4 +247,51 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
       ),
     );
   }
+}
+
+/// The week in one row, whatever the text size: seven equal keys, as on a
+/// calendar. A day alone on a second line reads as something else.
+class _DayRow extends StatelessWidget {
+  const _DayRow({required this.days, required this.onToggled});
+
+  final Set<int> days;
+  final void Function(int day, bool on) onToggled;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Row(
+        spacing: AppSpacing.xs,
+        children: [
+          for (var d = 1; d <= 7; d++)
+            Expanded(
+              child: Semantics(
+                label: kDayNames[d - 1],
+                excludeSemantics: true,
+                selected: days.contains(d),
+                button: true,
+                onTap: () => onToggled(d, !days.contains(d)),
+                child: FilterChip(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  labelPadding: EdgeInsets.zero,
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      kDayLetters[d - 1],
+                      textAlign: TextAlign.center,
+                      softWrap: false,
+                    ),
+                  ),
+                  showCheckmark: false,
+                  selected: days.contains(d),
+                  onSelected: (on) => onToggled(d, on),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

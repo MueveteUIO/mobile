@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -82,7 +84,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     final tt = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: MediaQuery.textScalerOf(context).scale(48) + 16,
+        // The bar itself stops its title at 1.34 times.
+        toolbarHeight: 48 * min(textGrowth(context, 14), 1.34) + 16,
         // Destination leads; the origin is context. One line each, so a
         // long place name never pushes the results below the fold.
         title: Semantics(

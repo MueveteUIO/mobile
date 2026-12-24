@@ -170,6 +170,40 @@ void main() {
       await tearDownApp(tester);
     });
 
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('the week stays in one row at text x$scale', (tester) async {
+        await pumpApp(
+          tester,
+          location: '/planner/trip/new',
+          prefs: _seed(),
+          textScale: scale,
+          size: const Size(360, 800),
+        );
+        final days = [for (final d in kDayNames) find.bySemanticsLabel(d)];
+        final first = tester.getRect(days.first);
+        for (final d in days) {
+          final r = tester.getRect(d);
+          expect(r.top, closeTo(first.top, 1));
+          expect(r.width, closeTo(first.width, 0.5));
+          expect(r.height, greaterThanOrEqualTo(48));
+        }
+        expect(tester.takeException(), isNull);
+
+        // A screen reader can turn a day on, too.
+        final handle = tester.ensureSemantics();
+        final saturday = tester.getSemantics(days[5]);
+        expect(
+          saturday,
+          isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+        );
+        tester.semantics.tap(find.semantics.byLabel(kDayNames[5]));
+        await tester.pump();
+        expect(tester.getSemantics(days[5]), isSemantics(isSelected: true));
+        handle.dispose();
+        await tearDownApp(tester);
+      });
+    }
+
     testWidgets('leaving an edited form asks to discard', (tester) async {
       final c = await pumpApp(tester, prefs: _seed());
       await goTo(tester, c, '/planner/place/p1');
