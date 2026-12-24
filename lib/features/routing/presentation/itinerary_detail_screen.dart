@@ -164,6 +164,16 @@ class _DetailState extends ConsumerState<_Detail> {
         MediaQuery.paddingOf(context).top +
         kMinInteractiveDimension +
         AppSpacing.sm * 2;
+    // The pin stands on the point it marks, so it needs its own height too: a
+    // trip that ends up north would hide it behind the buttons. On its side,
+    // the phone has no room for both and the route comes first.
+    final sheet = height * AppSizes.sheetHalf;
+    final frame = EdgeInsets.fromLTRB(
+      48,
+      math.min(bar + 48, height - sheet - 120),
+      48,
+      sheet + 24,
+    );
     final overMap = IconButton.styleFrom(
       backgroundColor: cs.brightness == Brightness.dark
           ? cs.surfaceContainerHigh
@@ -198,18 +208,13 @@ class _DetailState extends ConsumerState<_Detail> {
                 ],
                 destination: it.legs.lastOrNull?.to.position,
                 highlighted: _highlight,
-                padding: EdgeInsets.fromLTRB(
-                  48,
-                  MediaQuery.paddingOf(context).top + 64,
-                  48,
-                  height * AppSizes.sheetHalf + 32,
-                ),
+                padding: frame,
                 creditsTop: bar,
               )
             : ItineraryMap(
                 itinerary: it,
                 highlighted: _highlight,
-                bottomPadding: height * AppSizes.sheetHalf,
+                padding: frame,
                 creditsMargin: EdgeInsets.fromLTRB(
                   AppSpacing.md,
                   bar,
