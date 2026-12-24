@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
@@ -13,6 +14,7 @@ import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/application/map_layers.dart';
+import 'package:muevete_uio/features/map/presentation/widgets/map_layers.dart';
 import 'package:muevete_uio/features/map/traffic/traffic_layer.dart';
 import 'package:muevete_uio/features/map/widgets/map_credits.dart';
 import 'package:muevete_uio/features/onboarding/presentation/network_poster.dart';
@@ -767,6 +769,30 @@ void main() {
       await pushTo(tester, c, routesLocation());
       expect(tester.getSize(find.byType(AppBar).last).height, lessThan(81));
       expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('from a line to another, the page starts over', (tester) async {
+      final [first, ..., last] = miniNetwork().lines;
+      final c = await pumpApp(tester);
+      await goTo(tester, c, '/lines/${first.id}');
+      await tester.tap(find.text('Tarifas'));
+      await settle(tester);
+      await goTo(tester, c, '/lines/${last.id}');
+      final page = find.byType(LineDetailScreen);
+      final tabs = DefaultTabController.of(
+        tester.element(
+          find.descendant(of: page, matching: find.byType(TabBar)),
+        ),
+      );
+      expect(tabs.index, 0);
+      final map = MapCamera.of(
+        tester.element(
+          find.descendant(of: page, matching: find.byType(ModeLinesLayer)),
+        ),
+      );
+      expect(last.shape, isNotEmpty);
+      expect(last.shape.every(map.visibleBounds.contains), isTrue);
       await tearDownApp(tester);
     });
 

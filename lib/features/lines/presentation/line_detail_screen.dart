@@ -55,14 +55,19 @@ class LineDetailScreen extends ConsumerWidget {
             ),
           );
         }
-        return _LineDetail(line: line, network: network);
+        // From a stop you can open another line: it starts from the top.
+        return _LineDetail(
+          key: ValueKey(line.id),
+          line: line,
+          network: network,
+        );
       },
     );
   }
 }
 
 class _LineDetail extends ConsumerStatefulWidget {
-  const _LineDetail({required this.line, required this.network});
+  const _LineDetail({super.key, required this.line, required this.network});
 
   final TransitLine line;
   final TransitNetwork network;
