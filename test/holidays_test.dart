@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/data/models/models.dart';
@@ -80,6 +83,83 @@ void main() {
     );
   });
 
+  // What the operator announced for each of these days.
+  test('the buses of the city have holidays of their own', () {
+    const saturday = ServiceWindow(startMinute: 360, endMinute: 1260);
+    const sunday = ServiceWindow(startMinute: 360, endMinute: 1200);
+    const s = Schedule(
+      weekday: ServiceWindow(startMinute: 300, endMinute: 1320),
+      saturday: saturday,
+      sunday: sunday,
+      cityHolidays: true,
+    );
+    for (final (day, hours) in [
+      (DateTime(2026, 2, 16), sunday),
+      (DateTime(2026, 2, 17), saturday),
+      (DateTime(2026, 4, 3), saturday),
+      (DateTime(2026, 11, 2), sunday),
+      (DateTime(2026, 11, 3), saturday),
+      (DateTime(2026, 12, 7), sunday),
+      (christmas, saturday),
+    ]) {
+      expect(s.windowFor(day), same(hours), reason: '$day');
+    }
+    expect(s.windowFor(DateTime(2026, 12, 24))!.endLabel, '22:00');
+
+    for (final day in [DateTime(2026), newYear]) {
+      final window = s.windowFor(day)!;
+      expect((window.startLabel, window.endLabel), ('08:00', '20:00'));
+    }
+    // A line that starts later keeps its hour, and one that rests, rests.
+    const night = ServiceWindow(startMinute: 1035, endMinute: 1205);
+    expect(
+      const Schedule(sunday: night, cityHolidays: true).windowFor(newYear),
+      same(night),
+    );
+    expect(
+      const Schedule(saturday: saturday, cityHolidays: true).windowFor(newYear),
+      isNull,
+    );
+    expect(
+      Schedule.fromJson(s.toJson()).windowFor(christmas)!.endLabel,
+      '21:00',
+    );
+    expect(
+      Schedule.fromJson(s.toJson()..remove('cityHolidays'))
+          .windowFor(christmas)!
+          .endLabel,
+      '20:00',
+    );
+  });
+
+  test('the real network on Christmas and New Year', () {
+    final network = TransitNetwork.fromJson(
+      jsonDecode(File('assets/data/transit_uio.json').readAsStringSync())
+          as Map<String, Object?>,
+    );
+    String? hours(String id, DateTime day) {
+      final w = network.lineById[id]!.schedule.windowFor(day);
+      return w == null ? null : '${w.startLabel}–${w.endLabel}';
+    }
+
+    expect(hours('trole_c1', christmas), '06:00–21:00');
+    expect(hours('eco_e1', christmas), '06:00–21:00');
+    expect(hours('eco_e2', christmas), '06:00–21:00');
+    expect(hours('eco_e4', christmas), isNull);
+    expect(hours('trole_c2', christmas), isNull);
+    expect(hours('metro_l1', christmas), '07:00–22:00');
+    expect(hours('trole_c1', newYear), '08:00–20:00');
+    expect(hours('eco_e1', newYear), isNull);
+    expect(hours('metro_l1', newYear), '07:00–22:00');
+    for (final l in network.lines) {
+      expect(
+        l.schedule.cityHolidays,
+        l.operator!.contains('EPMTPQ'),
+        reason: l.id,
+      );
+    }
+  });
+
   group('A planned trip', () {
     final eve = DateTime(2026, 12, 24, 9);
 
@@ -125,6 +205,32 @@ void main() {
       ];
       expect(await leaving({1, 2, 3, 4, 5}), isNot(contains(christmas)));
       expect(await leaving({1, 2, 3, 4, 5, 6, 7}), contains(christmas));
+    });
+
+    test('on New Year does not count on the buses of a Sunday', () async {
+      final json = jsonDecode(miniNetworkJson()) as Map<String, Object?>;
+      for (final line in json['lines']! as List) {
+        (line as Map)['schedule'] = {
+          'weekday': {'start': '05:00', 'end': '22:00'},
+          'cityHolidays': true,
+        };
+      }
+      final leaving = await planDepartures(
+        RaptorRoutePlanner(NetworkGraph.build(TransitNetwork.fromJson(json))),
+        [
+          _trip({1, 2, 3, 4, 5, 6, 7}),
+        ],
+        now: eve,
+        choice: RiderChoice(),
+        reducedFare: false,
+      );
+      Iterable<String> on(DateTime day) => [
+        for (final d in leaving)
+          if (DateUtils.isSameDay(d.arrive, day)) d.how,
+      ];
+      expect(on(DateTime(2026, 12, 27)).single, startsWith('Toma'));
+      // Nothing runs before 08:00.
+      expect(on(newYear).where((how) => how.startsWith('Toma')), isEmpty);
     });
   });
 }

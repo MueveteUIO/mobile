@@ -43,12 +43,19 @@ void main() {
   });
 
   test('the circuits that rest on Sundays and holidays', () {
+    // The first goes by Saturday's service, the second by Sunday's.
     final christmas = DateTime(2026, 12, 25, 12);
-    for (final id in ['trole_c2', 'eco_e1', 'eco_e2']) {
+    final foundation = DateTime(2026, 12, 7, 12);
+    for (final (id, onChristmas) in [
+      ('trole_c2', false),
+      ('eco_e1', true),
+      ('eco_e2', true),
+    ]) {
       final line = network.lineById[id]!;
       expect(line.isOperating(monday(12)), isTrue, reason: id);
       expect(line.isOperating(sunday(12)), isFalse, reason: id);
-      expect(line.isOperating(christmas), isFalse, reason: id);
+      expect(line.isOperating(foundation), isFalse, reason: id);
+      expect(line.isOperating(christmas), onChristmas, reason: id);
     }
     for (final id in ['metro_l1', 'trole_c1', 'eco_e3']) {
       final line = network.lineById[id]!;

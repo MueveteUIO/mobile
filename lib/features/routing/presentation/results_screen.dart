@@ -16,6 +16,12 @@ import '../application/route_query.dart';
 import '../domain/routing.dart';
 import 'widgets/route_card.dart';
 
+/// How the buses run on the holiday [day], after "Hoy es feriado: ".
+String _holidayHours(DateTime day) => cityHolidayIsSaturday(day)
+    ? 'los buses van con horario de domingo; el Trolebús y la Ecovía, de '
+          'sábado.'
+    : 'los buses van con horario de domingo.';
+
 /// Results for a trip from (or to) where the rider is.
 class ResultsFromHere extends ConsumerWidget {
   const ResultsFromHere({super.key, required this.params});
@@ -182,7 +188,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 ),
                 child: Text(
                   '${DateUtils.isSameDay(travelDay, now) ? 'Hoy' : 'Ese día'} '
-                  'es feriado: los buses van con horario de domingo.',
+                  'es feriado: ${_holidayHours(travelDay)}',
                   style: tt.bodyMedium,
                 ),
               ),

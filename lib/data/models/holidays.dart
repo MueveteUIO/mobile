@@ -1,5 +1,6 @@
 /// Whether [date] is a holiday in Quito: the national ones, on the day the law
-/// moves them to, and the one of the city. Buses then keep Sunday's hours.
+/// moves them to, and the one of the city. Buses then keep Sunday's hours, except
+/// the ones of `Schedule.cityHolidays`.
 ///
 /// Same rule as `network.is_holiday` in the database. A day off that the
 /// government adds for one year only is not here.

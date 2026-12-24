@@ -418,9 +418,23 @@ class _ScheduleTab extends StatelessWidget {
           trailing: NumText(w(sch.saturday)),
         ),
         ListTile(
-          title: const Text('Domingo y feriados'),
+          title: Text(sch.cityHolidays ? 'Domingo' : 'Domingo y feriados'),
           trailing: NumText(w(sch.sunday)),
         ),
+        if (sch.cityHolidays)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              AppSpacing.xs,
+              AppSpacing.gutter,
+              AppSpacing.lg,
+            ),
+            child: NumText(
+              'En feriado va con el horario del domingo, o con el del sábado '
+              'si cae martes o viernes. El 1 de enero empieza a las 08:00.',
+              style: tt.bodyMedium,
+            ),
+          ),
         const SectionHeader('Frecuencia'),
         ListTile(
           title: const Text('Hora pico'),
@@ -627,6 +641,7 @@ class _SourceFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final checked = DateTime.tryParse(line.lastVerified ?? '');
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.gutter),
       child: Column(
@@ -639,7 +654,9 @@ class _SourceFooter extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: NumText(
-                    'Dato verificado${line.lastVerified == null ? '' : ' (${line.lastVerified})'}',
+                    checked == null
+                        ? 'Dato verificado'
+                        : 'Dato verificado el ${Fmt.shortDate(checked)}',
                     style: tt.bodyMedium,
                   ),
                 ),
