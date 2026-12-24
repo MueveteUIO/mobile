@@ -19,6 +19,7 @@ class TripUpdate {
     required this.metersLeftInLeg,
     required this.timeLeftInLeg,
     required this.aboard,
+    this.beside = false,
     this.estimated = false,
   });
 
@@ -44,6 +45,10 @@ class TripUpdate {
 
   /// On the vehicle of this leg. Standing at the stop is not.
   final bool aboard;
+
+  /// Going along the ride by another street: [alongLeg] is the nearest point
+  /// of the route.
+  final bool beside;
 
   /// From the timetable, not from a fix.
   final bool estimated;
@@ -134,6 +139,10 @@ class TripTracker {
   static const _pauseAfter = Duration(minutes: 1);
   static const _pauseMeters = 25.0;
 
+  /// A bus that goes round a closed street is not farther than this from its
+  /// route. Beyond, it is another bus.
+  static const besideMeters = 400.0;
+
   TripUpdate? add(LatLng fix, {double? accuracy, required DateTime at}) {
     final m = _matcher.add(fix, accuracy: accuracy, at: at);
     final on = m != null && m.onRoute;
@@ -143,13 +152,15 @@ class TripTracker {
     // Not on the route yet: nothing to say until the trip starts.
     if (_leg < 0) return null;
     final leg = itinerary.legs[_leg];
-    final left = (_length[_leg] - _along).clamp(0.0, double.infinity);
+    final beside = offRoute && leg.type == LegType.ride ? _beside(fix) : null;
+    final along = beside ?? _along;
+    final left = (_length[_leg] - along).clamp(0.0, double.infinity);
     final inLeg = _waitLeft(leg, at) + _pace!.timeFor(left);
     return TripUpdate(
       legIndex: _leg,
-      alongLeg: _along,
+      alongLeg: along,
       stopsLeft: leg.type == LegType.ride
-          ? _stopsAt[_leg].where((s) => s > _along + 15).length
+          ? _stopsAt[_leg].where((s) => s > along + 15).length
           : 0,
       point: on && leg.type == LegType.ride ? m.point : fix,
       onRoute: !offRoute,
@@ -160,7 +171,26 @@ class TripTracker {
           : left,
       timeLeftInLeg: inLeg,
       aboard: _aboard(leg, at),
+      beside: beside != null,
     );
+  }
+
+  /// Metres along the ride of its nearest point to [fix], ahead of where the
+  /// rider left it. No farther ahead than they can have gone since: a route
+  /// that turns back passes twice near the same place.
+  double? _beside(LatLng fix) {
+    final path = _pathOf(itinerary.legs[_leg]);
+    final left = GeoUtils.polylinePrefix(
+      path,
+      _length[_leg] > 0 ? _along / _length[_leg] : 0,
+    ).last;
+    final near = GeoUtils.snapToPolyline(
+      fix,
+      path,
+      from: _along,
+      to: _along + 200 + 1.5 * GeoUtils.haversine(left, fix),
+    );
+    return near != null && near.distance <= besideMeters ? near.along : null;
   }
 
   /// Where the timetable has a train at [at] that was [from] metres into the

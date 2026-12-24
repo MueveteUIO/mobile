@@ -35,6 +35,10 @@ abstract interface class TripAlerts {
       stop.name,
     ),
     TripCue.here => ('Bájate aquí', stop.name),
+    TripCue.missed => (
+      'Bájate en la próxima parada',
+      'Te pasaste de ${stop.name}',
+    ),
   };
 }
 
@@ -59,7 +63,7 @@ class LocalTripAlerts implements TripAlerts {
     final (title, body) = cueWords(alert);
     final (channel, pattern) = switch (alert.cue) {
       TripCue.prepare => ('Prepárate para bajar', const [0, 400]),
-      TripCue.getOff => (
+      TripCue.getOff || TripCue.missed => (
         'Bájate en la próxima parada',
         const [0, 700, 250, 700, 250, 700],
       ),
