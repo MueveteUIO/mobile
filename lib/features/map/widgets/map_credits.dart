@@ -108,6 +108,10 @@ class _CreditedMapState extends State<CreditedMap> {
   /// What the finger can touch around what is seen, up to 48 dp.
   static const _around = 8.0;
 
+  /// How much the names over the map can grow, so as not to cover it. The list
+  /// they open grows as much as the person wants.
+  static const _maxGrowth = 1.5;
+
   Timer? _folding;
   bool _named = true;
 
@@ -204,6 +208,8 @@ class _CreditedMapState extends State<CreditedMap> {
         padding: EdgeInsets.fromLTRB(right ? 12 : 0, 4, right ? 0 : 12, 4),
         child: Text(
           names,
+          textScaler: MediaQuery.textScalerOf(context)
+              .clamp(maxScaleFactor: _maxGrowth),
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: cs.onSurfaceVariant),
         ),

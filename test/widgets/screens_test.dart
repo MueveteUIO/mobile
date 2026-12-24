@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -766,6 +767,23 @@ void main() {
       await pushTo(tester, c, routesLocation());
       expect(tester.getSize(find.byType(AppBar).last).height, lessThan(81));
       expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('the tabs of a line keep their whole names', (tester) async {
+      await loadBodyFont(tester);
+      final c = await pumpApp(tester, textScale: 2);
+      await goTo(tester, c, _ruralLine);
+      for (final tab in ['Paradas', 'Horarios', 'Tarifas']) {
+        final name = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.byType(Tab), matching: find.text(tab)),
+        );
+        expect(
+          name.size.width,
+          greaterThanOrEqualTo(name.getMaxIntrinsicWidth(double.infinity)),
+          reason: tab,
+        );
+      }
       await tearDownApp(tester);
     });
 

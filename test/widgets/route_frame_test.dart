@@ -13,11 +13,16 @@ void main() {
     'southbound': (epn, ccElRecreo),
   };
   for (final MapEntry(key: name, value: (from, to)) in trips.entries) {
-    for (final size in const [Size(360, 640), Size(375, 833)]) {
-      testWidgets('$name, the pin is clear of the buttons on $size', (
+    for (final (size, scale) in const [
+      (Size(360, 640), 1.0),
+      (Size(375, 833), 1.0),
+      (Size(360, 760), 2.0),
+    ]) {
+      testWidgets('$name, the pin is clear of the buttons on $size, ×$scale', (
         tester,
       ) async {
-        final c = await pumpApp(tester, size: size);
+        await loadBodyFont(tester);
+        final c = await pumpApp(tester, size: size, textScale: scale);
         await pushTo(
           tester,
           c,
