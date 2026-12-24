@@ -1,0 +1,105 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+
+/// MapLibre without MapLibre: keeps what it is asked to draw and where the
+/// camera goes, so that the phone's maps can be tested. It answers at once.
+class FakeMapEngine extends MapLibrePlatform {
+  /// Takes the place of the engine for the rest of the test.
+  static FakeMapEngine install() {
+    final engine = FakeMapEngine();
+    final before = MapLibrePlatform.createInstance;
+    MapLibrePlatform.createInstance = () => engine;
+    addTearDown(() => MapLibrePlatform.createInstance = before);
+    return engine;
+  }
+
+  /// What each source holds now.
+  final sources = <String, Map<String, dynamic>>{};
+
+  /// Every place the camera was sent to, in order.
+  final cameras = <Object?>[];
+
+  /// The points of every feature of [source], as (longitude, latitude).
+  List<(double, double)> pointsOf(String source) {
+    final out = <(double, double)>[];
+    void walk(Object? c) {
+      if (c case [final num x, final num y]) {
+        out.add((x.toDouble(), y.toDouble()));
+      } else if (c is List) {
+        c.forEach(walk);
+      }
+    }
+
+    for (final f in sources[source]?['features'] as List? ?? const []) {
+      walk(((f as Map)['geometry'] as Map)['coordinates']);
+    }
+    return out;
+  }
+
+  @override
+  Widget buildView(
+    Map<String, dynamic> creationParams,
+    OnPlatformViewCreatedCallback onPlatformViewCreated,
+    Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers,
+  ) => _View(() {
+    onPlatformViewCreated(0);
+    Future.microtask(() => onMapStyleLoadedPlatform(null));
+  });
+
+  @override
+  Future<void> addGeoJsonSource(
+    String sourceId,
+    Map<String, dynamic> geojson, {
+    String? promoteId,
+  }) async => sources[sourceId] = geojson;
+
+  @override
+  Future<void> setGeoJsonSource(
+    String sourceId,
+    Map<String, dynamic> geojson,
+  ) async => sources[sourceId] = geojson;
+
+  @override
+  Future<bool?> moveCamera(CameraUpdate cameraUpdate) async {
+    cameras.add(cameraUpdate.toJson());
+    return true;
+  }
+
+  @override
+  Future<bool?> animateCamera(
+    CameraUpdate cameraUpdate, {
+    Duration? duration,
+  }) => moveCamera(cameraUpdate);
+
+  @override
+  Future<CameraPosition?> updateMapOptions(
+    Map<String, dynamic> optionsUpdate,
+  ) async => null;
+
+  /// Layers, images and the rest: done, and nothing to look at.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+class _View extends StatefulWidget {
+  const _View(this.onCreated);
+
+  final VoidCallback onCreated;
+
+  @override
+  State<_View> createState() => _ViewState();
+}
+
+class _ViewState extends State<_View> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onCreated());
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}

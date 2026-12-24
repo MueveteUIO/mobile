@@ -55,14 +55,19 @@ class LineDetailScreen extends ConsumerWidget {
             ),
           );
         }
-        return _LineDetail(line: line, network: network);
+        // From a stop you can open another line: it starts from the top.
+        return _LineDetail(
+          key: ValueKey(line.id),
+          line: line,
+          network: network,
+        );
       },
     );
   }
 }
 
 class _LineDetail extends ConsumerStatefulWidget {
-  const _LineDetail({required this.line, required this.network});
+  const _LineDetail({super.key, required this.line, required this.network});
 
   final TransitLine line;
   final TransitNetwork network;
@@ -84,6 +89,7 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
     );
     final style = line.mode.style(context);
     final tt = Theme.of(context).textTheme;
+    final largeText = textGrowth(context, tt.titleSmall!.fontSize!) > 1.3;
     final mapHeight = (MediaQuery.sizeOf(context).height * 0.28).clamp(
       160.0,
       260.0,
@@ -174,9 +180,12 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
               if (a.lineIds.contains(line.id) ||
                   a.modes.contains(line.mode.key))
                 SliverToBoxAdapter(child: AlertTile(a)),
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: TabBar(
-                tabs: [
+                // A third of the screen cuts the names when they are large.
+                isScrollable: largeText,
+                tabAlignment: largeText ? TabAlignment.start : null,
+                tabs: const [
                   Tab(text: 'Paradas'),
                   Tab(text: 'Horarios'),
                   Tab(text: 'Tarifas'),

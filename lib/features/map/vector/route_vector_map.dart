@@ -89,13 +89,19 @@ class RouteVectorMap extends StatefulWidget {
 class _RouteVectorMapState extends State<RouteVectorMap>
     with SingleTickerProviderStateMixin, RestingMap {
   ml.MapLibreMapController? _map;
-  bool _ready = false, _pushing = false;
+  bool _ready = false, _pushing = false, _stale = false;
   late final AnimationController _draw = AnimationController(
     vsync: this,
     duration: AppDurations.routeDraw,
   )..addListener(_push);
 
   List<LatLng> get _all => [for (final p in widget.parts) ...p.path];
+
+  /// What the camera frames: the part brought forward, or all of them.
+  List<LatLng> get _framed {
+    final i = widget.highlighted?.value;
+    return i == null || i >= widget.parts.length ? _all : widget.parts[i].path;
+  }
 
   @override
   void initState() {
@@ -110,7 +116,19 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       old.highlighted?.removeListener(_focus);
       widget.highlighted?.addListener(_focus);
     }
+    if (!_sameRoute(old, widget)) _redraw();
   }
+
+  static bool _sameRoute(RouteVectorMap a, RouteVectorMap b) =>
+      a.destination == b.destination &&
+      listEquals(a.stops, b.stops) &&
+      a.parts.length == b.parts.length &&
+      a.parts.indexed.every((p) {
+        final other = b.parts[p.$1];
+        return p.$2.color == other.color &&
+            p.$2.walk == other.walk &&
+            listEquals(p.$2.path, other.path);
+      });
 
   @override
   void dispose() {
@@ -122,10 +140,10 @@ class _RouteVectorMapState extends State<RouteVectorMap>
   Future<void> _onStyle() async {
     final map = _map;
     if (map == null || !mounted) return;
+    _ready = false;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final casing = dark ? '#14161C' : '#FFFFFF';
-    final still = AppMotion.reduced(context);
     const solid = [
       '!',
       ['get', 'walk'],
@@ -169,13 +187,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         belowLayerId: firstLabelLayer,
       );
     }
-    await map.addGeoJsonSource(
-      'route-stops',
-      Geo.collection([
-        for (final (p, c) in widget.stops)
-          Geo.point(p, {'color': cssHex(c.toARGB32())}),
-      ]),
-    );
+    await map.addGeoJsonSource('route-stops', Geo.collection(const []));
     await map.addCircleLayer(
       'route-stops',
       'route-stops',
@@ -202,35 +214,61 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         ],
       ),
     );
-    if (widget.destination case final end?) {
-      await map.addImage(
-        'pin',
-        await markerPng(
-          icon: Icons.location_on,
-          color: cs.secondary,
-          size: 48,
-          iconSize: 44,
-          shadow: true,
-        ),
-        false,
-        imageScale,
-      );
-      await map.addGeoJsonSource('route-end', Geo.collection([Geo.point(end)]));
-      await map.addSymbolLayer(
-        'route-end',
-        'route-end',
-        const ml.SymbolLayerProperties(
-          iconImage: 'pin',
-          iconAnchor: 'bottom',
-          iconAllowOverlap: true,
-        ),
-      );
-    }
+    await map.addImage(
+      'pin',
+      await markerPng(
+        icon: Icons.location_on,
+        color: cs.secondary,
+        size: 48,
+        iconSize: 44,
+        shadow: true,
+      ),
+      false,
+      imageScale,
+    );
+    await map.addGeoJsonSource('route-end', Geo.collection(const []));
+    await map.addSymbolLayer(
+      'route-end',
+      'route-end',
+      const ml.SymbolLayerProperties(
+        iconImage: 'pin',
+        iconAnchor: 'bottom',
+        iconAllowOverlap: true,
+      ),
+    );
     if (!mounted) return;
     _ready = true;
-    await _frame(_all);
-    if (!mounted) return;
-    still ? _draw.value = 1 : _draw.forward(from: 0);
+    await _frame(_framed);
+    await _trace();
+  }
+
+  /// Another route on the same map: the way back of a line, or another line.
+  Future<void> _redraw() async {
+    // If the style is still loading, it draws whatever route there is then.
+    if (!_ready) return;
+    await Future.wait([_frame(_framed, animate: true), _trace()]);
+  }
+
+  /// Draws the stops and the pin, and traces the route from its start.
+  Future<void> _trace() async {
+    final map = _map;
+    if (map == null || !mounted) return;
+    AppMotion.reduced(context) ? _draw.value = 1 : _draw.forward(from: 0);
+    try {
+      await map.setGeoJsonSource(
+        'route-stops',
+        Geo.collection([
+          for (final (p, c) in widget.stops)
+            Geo.point(p, {'color': cssHex(c.toARGB32())}),
+        ]),
+      );
+      await map.setGeoJsonSource(
+        'route-end',
+        Geo.collection([if (widget.destination case final p?) Geo.point(p)]),
+      );
+    } catch (e) {
+      debugPrint('RouteVectorMap: stops failed ($e)');
+    }
     await _push();
   }
 
@@ -238,17 +276,17 @@ class _RouteVectorMapState extends State<RouteVectorMap>
   /// being uploaded are skipped, except the last.
   Future<void> _push() async {
     final map = _map;
+    _stale = true;
     if (map == null || !_ready || _pushing) return;
     _pushing = true;
     try {
-      double? sent;
-      while (mounted && sent != _draw.value) {
-        sent = _draw.value;
+      while (mounted && _stale) {
+        _stale = false;
         await map.setGeoJsonSource(
           'route',
           routeFeatures(
             widget.parts,
-            drawn: AppCurves.routeDraw.transform(sent),
+            drawn: AppCurves.routeDraw.transform(_draw.value),
             highlighted: widget.highlighted?.value,
           ),
         );
@@ -261,10 +299,9 @@ class _RouteVectorMapState extends State<RouteVectorMap>
   }
 
   Future<void> _focus() async {
-    final i = widget.highlighted?.value;
     _draw.value = 1;
     await _push();
-    await _frame(i == null ? _all : widget.parts[i].path, animate: true);
+    await _frame(_framed, animate: true);
   }
 
   Future<void> _frame(List<LatLng> points, {bool animate = false}) async {
