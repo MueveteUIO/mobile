@@ -167,6 +167,19 @@ class TransitLine {
   /// What a rider calls it inside a sentence: "Guadalajara", "Trole C4".
   String get shortName => badge ?? '${popularName ?? mode.label} $code';
 
+  /// The same with its article, and what it is when the name does not say so:
+  /// "el Metro", "la Ecovía E1", "el bus Guadalajara".
+  String get withArticle => switch (mode) {
+    TransitMode.metro => 'el Metro',
+    TransitMode.ecovia => 'la $shortName',
+    TransitMode.busUrbano ||
+    TransitMode.interparroquial ||
+    TransitMode.other => 'el bus $shortName',
+    TransitMode.trolebus ||
+    TransitMode.corredor ||
+    TransitMode.alimentador => 'el $shortName',
+  };
+
   /// ARGB color value.
   final int colorValue;
 

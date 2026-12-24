@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/app.dart';
 import 'package:muevete_uio/core/widgets/adaptive.dart';
+import 'package:muevete_uio/core/widgets/formatters.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
@@ -168,6 +169,11 @@ void main() {
     }
     await settle(tester);
     expect(find.text('Llegaste a tu destino'), findsOneWidget);
+    expect(trip.itinerary.cost, greaterThan(0));
+    expect(
+      find.textContaining('Pagaste ${Fmt.money(trip.itinerary.cost)} y camin'),
+      findsOneWidget,
+    );
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(c.read(liveTripProvider), isNull);

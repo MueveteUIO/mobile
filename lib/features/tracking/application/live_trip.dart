@@ -239,6 +239,15 @@ class LiveTrip extends ChangeNotifier {
     return Fmt.arrival(now.arrival, now: _now, about: now.estimated);
   }
 
+  /// "Pagaste $0.80 y caminaste 730 m", once there. Not when the route was made
+  /// again: the last one does not count what was already behind.
+  String? get totals {
+    if (!done || _reroutes > 0 || itinerary.isWalkOnly) return null;
+    final walked = itinerary.walkMeters;
+    return 'Pagaste ${Fmt.money(itinerary.cost)}'
+        '${walked < 50 ? '' : ' y caminaste ${Fmt.distance(walked)}'}';
+  }
+
   /// Whole minutes at the stop of the current step.
   int get waited => switch (_waitingSince) {
     final since? => _now.difference(since).inMinutes,

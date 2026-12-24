@@ -106,10 +106,10 @@ class TripPlan {
   }
 
   String _take(Leg leg) =>
-      'Toma ${lineLabel(leg.line!)}'
+      'Toma ${leg.line!.withArticle}'
       '${leg.towards == null ? '' : ' hacia ${leg.towards}'}';
 
-  /// Short description of a leg ("Toma Trole C4 hacia La Colón", "Camina
+  /// Short description of a leg ("Toma el Trole C4 hacia La Colón", "Camina
   /// 120 m"). It starts where the one before ends: that stop has just been
   /// named.
   String legHeadline(Leg leg) => leg.type == LegType.walk
