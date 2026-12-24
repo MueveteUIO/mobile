@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -21,23 +20,20 @@ import 'vector_map.dart';
 /// app's own types. Pure (no map engine), so it is unit-tested on the host;
 /// the widget only uploads these collections and styles them.
 
-/// Style for [base]: the app's vector basemap for the normal map, the same
-/// names over the photo for satellite, and a raster style for relief and
-/// transport.
-String homeStyle(MapBaseType base, {required bool dark, double letters = 1}) {
-  if (base == MapBaseType.predeterminado) {
-    return VectorStyle.make(dark: dark, letters: letters);
-  }
-  final t = base.tileStyle(dark ? Brightness.dark : Brightness.light);
-  return base == MapBaseType.satelite
-      ? satelliteStyle(
-          tiles: t.urlTemplate,
-          maxzoom: t.maxNativeZoom,
-          files: MapFiles.folder,
-          letters: letters,
-        )
-      : rasterStyle(t);
-}
+/// Style for [base]: the app's own map, or the photo with its names over it.
+String homeStyle(MapBaseType base, {required bool dark, double letters = 1}) =>
+    switch (base) {
+      MapBaseType.predeterminado => VectorStyle.make(
+        dark: dark,
+        letters: letters,
+      ),
+      MapBaseType.satelite => satelliteStyle(
+        tiles: UioTileStyle.satellite.urlTemplate,
+        maxzoom: UioTileStyle.satellite.maxNativeZoom,
+        files: MapFiles.folder,
+        letters: letters,
+      ),
+    };
 
 /// Who to credit for what [homeStyle] draws.
 List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
@@ -48,60 +44,22 @@ List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
       MapSource.poweredByEsri,
       ...MapSource.names,
     ],
-    _ => base.tileStyle(Brightness.light).credits,
   },
   if (liveTraffic) MapSource.tomTom,
 ];
 
-/// MapLibre style JSON with [t]'s tiles.
-String rasterStyle(UioTileStyle t) {
-  return jsonEncode({
-    'version': 8,
-    // Of the labels the app adds (how many reports there are).
-    'glyphs': mapGlyphs(files: MapFiles.folder),
-    'sources': {
-      'raster': {
-        'type': 'raster',
-        'tiles': [t.urlTemplate],
-        'tileSize': 256,
-        'maxzoom': t.maxNativeZoom,
-      },
-    },
-    'layers': [
-      {'id': 'raster', 'type': 'raster', 'source': 'raster'},
-    ],
-  });
-}
-
-/// Whether [style] has the app's street names, for the routes to go under.
-bool hasOwnLabels(String style) => style.contains('"$firstLabelLayer"');
-
 bool _isBus(TransitLine l) =>
     l.mode == TransitMode.busUrbano || l.mode == TransitMode.interparroquial;
 
-/// Dash group of a mode style: `solid`, `dot`, or `dash` followed by the
-/// pattern. MapLibre cannot vary dashes per feature, so each group gets
-/// its own layer.
-String dashGroup(TransitModeStyle s) {
-  if (s.dotted) return 'dot';
-  final d = s.dashPattern;
-  if (d == null || d.isEmpty) return 'solid';
-  return 'dash${d.join('_')}';
-}
+/// How each line looks in a map of the whole city: `fw` wide and `fa` opaque.
+/// What moves the city leads, whatever is near the rider; the rest is a hint
+/// of where else buses go. Up close `w` and `a` take over.
+({double w, double a}) _fromAfar(TransitMode mode, double stroke) =>
+    mode.isRapid ? (w: stroke - 2, a: 1) : (w: 1.5, a: 0.5);
 
-/// [dashGroup] as a MapLibre `line-dasharray` (units of line width).
-List<double>? dashArray(String group, double width) {
-  if (group == 'solid') return null;
-  if (group == 'dot') return const [0.1, 2];
-  return [
-    for (final v in group.substring(4).split('_'))
-      double.parse(v) / math.max(1, width),
-  ];
-}
-
-/// The home network, styled like the raster map: rapid transit cased and
-/// at full color, street buses as faint hairlines. [faded] steps it back
-/// behind the lines near the rider ([nearLines]).
+/// The home network: rapid transit cased and at full color, street buses as
+/// faint hairlines. Up close [faded] steps it back behind the lines near the
+/// rider ([nearLines]).
 ///
 /// Every shape in the city: it goes to the map once, not with each pan.
 Map<String, Object> homeLines(
@@ -114,13 +72,16 @@ Map<String, Object> homeLines(
     if (l.hasExplicitShape)
       if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
           case final s)
-        ?Geo.line(smoothShape(l.shape), {
-          'color': cssHex(s.color.toARGB32()),
-          'w': _isBus(l) ? 1.5 : math.max(3, s.strokeWidth - 2),
-          'a': _isBus(l) ? (faded ? 0.25 : 0.35) : (faded ? 0.45 : 0.75),
-          'bus': _isBus(l),
-          'g': dashGroup(s),
-        }),
+        if (_fromAfar(l.mode, s.strokeWidth) case final far)
+          ?Geo.line(smoothShape(l.shape), {
+            'color': cssHex(s.color.toARGB32()),
+            'w': _isBus(l) ? 1.5 : math.max(3, s.strokeWidth - 2),
+            'a': _isBus(l) ? (faded ? 0.25 : 0.35) : (faded ? 0.45 : 0.75),
+            'fw': far.w,
+            'fa': far.a,
+            'order': -l.mode.index,
+            'bus': _isBus(l),
+          }),
 ]);
 
 /// The lines that stop near the rider ([ids]), drawn strong over the rest.
@@ -133,15 +94,20 @@ Map<String, Object> nearLines(
     if (l.hasExplicitShape && ids.contains(l.id))
       if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
           case final s)
-        // The stop near the rider may be on the way back only.
-        for (final path in [l.shape, if (l.hasOwnReturn) l.returnShape])
-          ?Geo.line(smoothShape(path), {
-            'color': cssHex(s.color.toARGB32()),
-            'w': s.strokeWidth,
-            'a': 1,
-            'bus': false,
-            'g': dashGroup(s),
-          }),
+        if (_fromAfar(l.mode, s.strokeWidth) case final far)
+          // The stop near the rider may be on the way back only.
+          for (final path in [l.shape, if (l.hasOwnReturn) l.returnShape])
+            ?Geo.line(smoothShape(path), {
+              'color': cssHex(s.color.toARGB32()),
+              // Whatever passes by the door stands out, but not over the
+              // metro three blocks away.
+              'w': l.mode.isRapid ? s.strokeWidth : 3.5,
+              'a': 1,
+              'fw': far.w,
+              'fa': far.a,
+              'order': -l.mode.index,
+              'bus': false,
+            }),
 ]);
 
 /// Road class rank: 0 expressway, 1 primary avenue, 2 other main road.

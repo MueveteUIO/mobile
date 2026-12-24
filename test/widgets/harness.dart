@@ -299,6 +299,7 @@ Future<ProviderContainer> pumpApp(
   DepartureNotices? notices,
   AppNotifications? notifications,
   bool vectorMaps = false,
+  LatLng? openingPlace,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -329,6 +330,7 @@ Future<ProviderContainer> pumpApp(
         mapTilesEnabledProvider.overrideWithValue(false),
         // The maps of a phone, drawn on a [FakeMapEngine].
         vectorMapsProvider.overrideWithValue(vectorMaps),
+        openingPlaceProvider.overrideWithValue(openingPlace),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
         streetsSourceProvider.overrideWithValue(() async => null),
         // Widget tests search landmarks and the mini network only.

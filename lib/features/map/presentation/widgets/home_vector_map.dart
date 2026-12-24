@@ -314,35 +314,26 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
 
     try {
       // Marker images, drawn by Flutter so they match the app's icons.
-      for (final e in reportStyles.entries) {
-        await map.addImage(
-          reportIcon(e.key),
-          await markerPng(
+      await addImages(map, {
+        for (final e in reportStyles.entries)
+          reportIcon(e.key): markerPng(
             icon: e.value.icon,
             color: e.value.color,
             fill: cs.surfaceContainerLowest,
             ring: e.value.color,
             shadow: true,
           ),
-          false,
-          imageScale,
-        );
-      }
-      await map.addImage(
-        'pin',
-        await markerPng(
+        'pin': markerPng(
           icon: Icons.location_on,
           color: cs.secondary,
           size: 48,
           iconSize: 44,
           shadow: true,
         ),
-        false,
-        imageScale,
-      );
+      });
 
       // Routes and traffic run under the street names.
-      final names = hasOwnLabels(_style ?? '') ? firstLabelLayer : null;
+      const names = firstLabelLayer;
 
       // Traffic, right above the basemap.
       if (liveTrafficAvailable) {
@@ -473,7 +464,6 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
           await addLineLayers(
             map,
             source,
-            brightness: brightness,
             casing: casing,
             casingWidth: casingWidth,
             belowLayerId: names,
@@ -684,6 +674,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
               ...signAnchors(led),
               ...signAnchors(net.lines.where(alwaysSigned)),
             },
+            stops: net.stopById,
           ),
         );
       }
@@ -735,7 +726,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
       await addSignImages(map, signed, brightness, _signs);
       await map.setGeoJsonSource(
         'signs',
-        signFeatures(signed, anchors: signAnchors(signed)),
+        signFeatures(signed, anchors: signAnchors(signed), stops: net.stopById),
       );
     }
   }

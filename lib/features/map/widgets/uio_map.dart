@@ -50,12 +50,8 @@ const ColorFilter _muted = ColorFilter.matrix(<double>[
 /// * [satellite]: Esri World Imagery plus Esri reference overlays for street
 ///   and place names (hybrid view). Free for non-revenue apps with Esri
 ///   attribution; production needs an ArcGIS Location Platform key.
-/// * [terrain]: OpenTopoMap (relief shading + contours; shows Quito's
-///   ravines and the Pichincha slopes). Max native zoom 17.
-/// * [transport]: ÖPNVKarte (memomaps.de), an OSM render that highlights
-///   public-transport lines and stops.
 ///
-/// The normal map is ours (see `map_style.dart`); these are the alternatives
+/// The normal map is ours (see `map_style.dart`); these are the photo under it
 /// and what runs where the vector engine does not. The OSM tile policy allows
 /// moderate app use only.
 enum UioTileStyle {
@@ -66,13 +62,7 @@ enum UioTileStyle {
   osmDark,
 
   /// Esri World Imagery with labels (hybrid).
-  satellite,
-
-  /// OpenTopoMap relief.
-  terrain,
-
-  /// ÖPNVKarte public-transport map.
-  transport;
+  satellite;
 
   /// Tile URL template.
   String get urlTemplate => switch (this) {
@@ -80,8 +70,6 @@ enum UioTileStyle {
     satellite =>
       'https://server.arcgisonline.com/ArcGIS/rest/services/'
           'World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    terrain => 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-    transport => 'https://tileserver.memomaps.de/tilegen/{z}/{x}/{y}.png',
   };
 
   /// Label overlays drawn above the base tiles (satellite hybrid).
@@ -95,11 +83,7 @@ enum UioTileStyle {
       : const [];
 
   /// Highest zoom the server renders; flutter_map upscales beyond it.
-  int get maxNativeZoom => switch (this) {
-    terrain => 17,
-    transport => 18,
-    _ => 19,
-  };
+  int get maxNativeZoom => 19;
 
   /// Per-tile builder: muted in light mode, dark filter for [osmDark].
   TileBuilder? get tileBuilder => switch (this) {
@@ -112,8 +96,6 @@ enum UioTileStyle {
   List<MapCredit> get credits => switch (this) {
     osm || osmDark => const [MapSource.osm],
     satellite => const [MapSource.esri, MapSource.poweredByEsri, MapSource.osm],
-    terrain => const [MapSource.openTopoMap, MapSource.osm],
-    transport => const [MapSource.memomaps, MapSource.osm],
   };
 }
 

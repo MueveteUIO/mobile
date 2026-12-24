@@ -186,7 +186,8 @@ String mapStyle({required bool dark, String? files, double letters = 1}) =>
 
 /// Aerial photo with the app's own names over it. One layer of images: the
 /// provider's own names would be two more, three times the download and the
-/// drawing, and blurred on a phone screen.
+/// drawing, and blurred on a phone screen. Under it go the streets of the app,
+/// which are what shows until the photo comes, or when it cannot.
 String satelliteStyle({
   required String tiles,
   required int maxzoom,
@@ -747,6 +748,12 @@ String _style({
     'layers': photo == null
         ? layers
         : [
+            ...layers.where(
+              (l) =>
+                  l['type'] != 'symbol' &&
+                  l['source'] != 'relief' &&
+                  l['source-layer'] != 'building',
+            ),
             {'id': 'photo', 'type': 'raster', 'source': 'photo'},
             ...layers.where((l) => l['type'] == 'symbol'),
           ],

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/lines/presentation/line_map_screen.dart';
 import 'package:muevete_uio/features/planner/application/saved_places.dart';
@@ -72,6 +73,25 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('home opens where the phone is, not downtown', (tester) async {
+    final maps = FakeMapEngine.installEach();
+    final here = miniNetwork().stopById['metro_san_francisco']!.position;
+    await pumpApp(tester, vectorMaps: true, openingPlace: here);
+    expect(maps.last.opened, (here.latitude, here.longitude, 16.0));
+    // The lines of the nearest stop lead before any fix comes.
+    await _draw(tester, () => maps.last.featuresOf('near').isNotEmpty);
+    expect(maps.last.featuresOf('near'), hasLength(1));
+    await tearDownApp(tester);
+  });
+
+  testWidgets('without a place it opens on the whole city', (tester) async {
+    final maps = FakeMapEngine.installEach();
+    await pumpApp(tester, vectorMaps: true);
+    const center = QuitoGeo.center;
+    expect(maps.last.opened, (center.latitude, center.longitude, 14.0));
+    await tearDownApp(tester);
+  });
+
   testWidgets('the sign of a line opens the line', (tester) async {
     final engine = (await _open(tester, sources: ['signs'])).last;
     final signed = engine.featuresOf('signs');
@@ -122,6 +142,21 @@ void main() {
       await settle(tester);
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('${whole.first}'), findsWidgets);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('names make way for the route', (tester) async {
+      final engine = (await _open(
+        tester,
+        location: '/lines/metro_l1/map',
+        sources: ['route-stops'],
+      )).last;
+      // Its place is taken before those of the city's names, not before its
+      // own signs; the stretches on foot come before everything.
+      final layers = engine.symbols.where((l) => l.startsWith('route-'));
+      expect(layers.first, 'route-clear');
+      expect(layers, contains('route-signs'));
+      expect(layers.last, 'route-clear-walks');
       await tearDownApp(tester);
     });
 

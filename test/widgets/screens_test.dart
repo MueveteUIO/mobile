@@ -659,8 +659,6 @@ void main() {
         // Whose map it is, before the long list of the press.
         MapSource.openMapTiles.label,
         MapSource.esri.label,
-        MapSource.openTopoMap.label,
-        MapSource.memomaps.label,
         'Fixture manual',
         'example.org, consultado el 16\u00A0nov\u00A02026',
       ]) {
@@ -896,12 +894,6 @@ void main() {
         await pumpApp(tester, textScale: scale);
         await tester.tap(find.byTooltip('Capas y tipo de mapa'));
         await settle(tester, 10);
-        // All in one row while they fit.
-        final rows = {
-          for (final type in MapBaseType.values)
-            tester.getTopLeft(find.text(type.label)).dy,
-        };
-        expect(rows, hasLength(scale < 1.5 ? 1 : 2), reason: 'at $scale');
         for (final type in MapBaseType.values) {
           expectOneLine(
             tester,

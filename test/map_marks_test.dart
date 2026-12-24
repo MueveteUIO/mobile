@@ -56,6 +56,25 @@ void main() {
       expect(seen(14), closeTo(spots.length / 4, 1));
     });
 
+    test('from afar it goes between two stations, not on one', () {
+      final stops = [
+        for (final lat in [-0.22, -0.21, -0.2]) LatLng(lat, -78.5),
+      ];
+      final spots = signSpots(_way, anchor: 0.6, stops: stops);
+      final always = spots.firstWhere((s) => s.$2 == 0).$1;
+      expect(always.latitude, closeTo(-0.205, 1e-4));
+      // Up close there is room: they stay evenly spread.
+      final near = [
+        for (final s in spots)
+          if (s.$2 >= 14) s.$1,
+      ];
+      final plain = [
+        for (final s in signSpots(_way, anchor: 0.6))
+          if (s.$2 >= 14) s.$1,
+      ];
+      expect(near, plain);
+    });
+
     test('nothing on a line that goes nowhere', () {
       expect(signSpots(const []), isEmpty);
       expect(signSpots([_way.first]), isEmpty);

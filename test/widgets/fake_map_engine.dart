@@ -35,6 +35,13 @@ class FakeMapEngine extends MapLibrePlatform {
   /// What each source holds now.
   final sources = <String, Map<String, dynamic>>{};
 
+  /// The layers of signs and names, from the bottom up: when two of them want
+  /// the same place, the last one has it.
+  final symbols = <String>[];
+
+  /// Where the map was when it opened: latitude, longitude and zoom.
+  late (double, double, double) opened;
+
   /// Every place the camera was sent to, in order.
   final cameras = <Object?>[];
 
@@ -74,10 +81,19 @@ class FakeMapEngine extends MapLibrePlatform {
     Map<String, dynamic> creationParams,
     OnPlatformViewCreatedCallback onPlatformViewCreated,
     Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers,
-  ) => _View(() {
-    onPlatformViewCreated(0);
-    Future.microtask(() => onMapStyleLoadedPlatform(null));
-  });
+  ) {
+    final camera = creationParams['initialCameraPosition'] as Map;
+    final target = camera['target'] as List;
+    opened = (
+      (target[0] as num).toDouble(),
+      (target[1] as num).toDouble(),
+      (camera['zoom'] as num).toDouble(),
+    );
+    return _View(() {
+      onPlatformViewCreated(0);
+      Future.microtask(() => onMapStyleLoadedPlatform(null));
+    });
+  }
 
   @override
   Future<void> addGeoJsonSource(
@@ -91,6 +107,19 @@ class FakeMapEngine extends MapLibrePlatform {
     String sourceId,
     Map<String, dynamic> geojson,
   ) async => sources[sourceId] = geojson;
+
+  @override
+  Future<void> addSymbolLayer(
+    String sourceId,
+    String layerId,
+    Map<String, dynamic> properties, {
+    String? belowLayerId,
+    String? sourceLayer,
+    double? minzoom,
+    double? maxzoom,
+    dynamic filter,
+    required bool enableInteraction,
+  }) async => symbols.add(layerId);
 
   @override
   Future<bool?> moveCamera(CameraUpdate cameraUpdate) async {

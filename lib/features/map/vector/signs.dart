@@ -21,34 +21,52 @@ import 'vector_map.dart';
 /// step back hides every other one. So on the screen they are always about as
 /// far apart, and none of them moves while zooming. The one at [anchor] (0 the
 /// start, 1 the end) always shows.
+///
+/// From afar the marks of the [stops] are close together and would push the
+/// sign out, so there it goes halfway between two of them.
 List<(LatLng at, int from)> signSpots(
   List<LatLng> path, {
   double anchor = 0.5,
   double every = 150,
   int base = 17,
+  List<LatLng> stops = const [],
 }) {
   if (path.length < 2) return const [];
   final along = GeoUtils.cumulativeDistances(path);
   final total = along.last;
   if (total <= 0) return const [];
   final home = total * anchor.clamp(0.0, 1.0);
-  final out = <(LatLng, int)>[];
+
   var i = 1;
-  for (var k = -(home ~/ every); k <= (total - home) ~/ every; k++) {
-    final d = home + k * every;
+  LatLng at(double d) {
+    while (i > 1 && along[i - 1] > d) {
+      i--;
+    }
     while (i < path.length - 1 && along[i] < d) {
       i++;
     }
     final step = along[i] - along[i - 1];
-    final at = GeoUtils.lerp(
+    return GeoUtils.lerp(
       path[i - 1],
       path[i],
       step == 0 ? 0 : ((d - along[i - 1]) / step).clamp(0.0, 1.0),
     );
-    // How many times [k] halves evenly: how far back it still shows.
-    out.add((at, k == 0 ? 0 : base - ((k & -k).bitLength - 1)));
   }
-  return out;
+
+  final marks = [
+    for (final s in stops) ?GeoUtils.snapToPolyline(s, path)?.along,
+  ]..sort();
+  double between(double d) {
+    final after = marks.indexWhere((m) => m > d);
+    return after <= 0 ? d : (marks[after - 1] + marks[after]) / 2;
+  }
+
+  return [
+    for (var k = -(home ~/ every); k <= (total - home) ~/ every; k++)
+      // How many times [k] halves evenly: how far back it still shows.
+      if (k == 0 ? 0 : base - ((k & -k).bitLength - 1) case final from)
+        (at(from < 14 ? between(home + k * every) : home + k * every), from),
+  ];
 }
 
 /// Where along its trace each line has the sign that always shows, spread
@@ -97,7 +115,7 @@ Future<Uint8List> signPng(TransitLine line, Brightness brightness) async {
 /// A [ModeBadge] for the map: a little smaller, with an edge in the colour
 /// of the map so that it stands apart from its own line.
 Future<Uint8List> _draw(TransitModeStyle s, String label, Color edge) async {
-  const height = 20.0, border = 1.5, iconSize = 13.0, maxText = 120.0;
+  const height = 20.0, border = 1.5, iconSize = 13.0, maxText = 136.0;
   final icon = TextPainter(
     textDirection: TextDirection.ltr,
     text: TextSpan(

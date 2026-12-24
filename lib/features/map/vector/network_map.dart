@@ -36,7 +36,6 @@ Future<void> drawNetwork(
     await addLineLayers(
       map,
       'lines',
-      brightness: brightness,
       casing: brightness == Brightness.dark
           ? AppColorsDark.mapCasing
           : AppColorsLight.mapCasing,
@@ -57,7 +56,11 @@ Future<void> drawNetwork(
     await addSignImages(map, signed, brightness, {});
     await map.setGeoJsonSource(
       'signs',
-      signFeatures(signed, anchors: signAnchors(signed)),
+      signFeatures(
+        signed,
+        anchors: signAnchors(signed),
+        stops: network.stopById,
+      ),
     );
   } catch (e) {
     // The theme changed or the page closed meanwhile: the new style, if

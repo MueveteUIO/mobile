@@ -87,6 +87,9 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   Timer? _return;
   static const _lookAround = Duration(seconds: 20);
 
+  /// How close the map gets to the rider.
+  static const _closeUp = 16.0;
+
   bool _mapReady = false;
 
   /// Not covered by another screen or tab.
@@ -127,11 +130,16 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     ) {
       if (next != LocationStatus.granted) return;
       if (prev != LocationStatus.granted &&
-          ref.read(locationControllerProvider).position == null) {
+          ref.read(locationControllerProvider).fixAt == null) {
         _location.locate();
       }
       _location.startTracking(holder: this);
     });
+    // The place it opens at is already on the map: only follow from there.
+    if (ref.read(openingPlaceProvider) case final p?) {
+      _mode.value = CameraMode.follow;
+      _pendingFly = (p, _closeUp);
+    }
     ref.listenManual(locationControllerProvider.select((s) => s.position), (
       prev,
       next,
@@ -143,7 +151,7 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
         // the area the map covers the camera stays on Quito.
         if (!QuitoGeo.contains(next)) return;
         _mode.value = CameraMode.follow;
-        _follow(next, zoom: 16);
+        _follow(next, zoom: _closeUp);
       } else if (!_vector && _mode.value != CameraMode.free && _mapReady) {
         // Glide, don't fly: fixes arrive every few metres, and an eased
         // flight restarted on each one makes the camera stutter.
@@ -496,10 +504,12 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
       AppSpacing.gutter,
       0,
     );
+    final openZoom = ref.read(openingPlaceProvider) == null ? 14.0 : _closeUp;
     final map = _vector
         ? HomeVectorMap(
             controller: _vec,
             initialCenter: ref.read(mapFocusProvider),
+            initialZoom: openZoom,
             pin: _pin,
             bottomInset: MediaQuery.sizeOf(context).height * AppSizes.sheetPeek,
             creditsMargin: creditsMargin,
@@ -526,7 +536,7 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
         : AppMap(
             controller: _map,
             initialCenter: ref.read(mapFocusProvider),
-            initialZoom: 14,
+            initialZoom: openZoom,
             allowRotation: true,
             onLongPress: _onLongPress,
             onPositionChanged: _onCamera,

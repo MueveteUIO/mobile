@@ -40,12 +40,6 @@ class MapInk {
         halo: MapPalette.night.halo,
         letters: letters,
       ),
-      // Relief and transport come drawn in light colours, day and night.
-      _ => MapInk(
-        name: MapPalette.day.label,
-        halo: MapPalette.day.halo,
-        letters: letters,
-      ),
     };
   }
 
@@ -123,19 +117,30 @@ Map<String, Object> stopFeatures(List<Stop> stops) {
 }
 
 /// The signs along [lines]. The ones with an [anchors] entry keep their place
-/// whoever asks for them, so the same sign drawn twice falls on itself.
+/// whoever asks for them, so the same sign drawn twice falls on itself. With
+/// [stops], those seen from afar go between two of them, not on top.
 Map<String, Object> signFeatures(
   Iterable<TransitLine> lines, {
   required Map<String, double> anchors,
+  Map<String, Stop> stops = const {},
 }) => Geo.collection([
   for (final l in lines)
     if (l.hasExplicitShape)
-      for (final (at, from) in signSpots(l.shape, anchor: anchors[l.id] ?? 0.5))
+      for (final (at, from) in signSpots(
+        l.shape,
+        anchor: anchors[l.id] ?? 0.5,
+        // The names of the street buses are long: half as many.
+        base: l.mode.isRapid ? 17 : 18,
+        stops: [
+          if (l.mode.isRapid)
+            for (final id in l.stopIds) ?stops[id]?.position,
+        ],
+      ))
         Geo.point(at, {
           'icon': signImage(l),
           'from': from,
           'order': l.mode.index,
-          'feeder': l.mode == TransitMode.alimentador,
+          'local': !l.mode.isRapid,
         }, l.id),
 ]);
 
@@ -151,81 +156,69 @@ Future<void> addSignImages(
   Brightness brightness,
   Set<String> loaded,
 ) async {
-  for (final MapEntry(:key, :value) in signsOf(lines).entries) {
-    if (!loaded.add(key)) continue;
-    await map.addImage(
-      key,
-      await signPng(value, brightness),
-      false,
-      imageScale,
-    );
-  }
+  await addImages(map, {
+    for (final MapEntry(:key, :value) in signsOf(lines).entries)
+      if (loaded.add(key)) key: signPng(value, brightness),
+  });
 }
 
-/// The strokes of the lines in [source] (see [homeLines]): cased, one layer
-/// per dash pattern, which MapLibre cannot vary from line to line. Street
-/// buses go apart, see [addBusLines]. Returns the ids of the layers.
+/// The strokes of the lines in [source] (see [homeLines]): cased, and always
+/// solid. Several share an avenue, and dashes over dashes read as noise; what
+/// tells one from another is its sign. Street buses go apart, see
+/// [addBusLines]. Returns the ids of the layers.
 Future<List<String>> addLineLayers(
   ml.MapLibreMapController map,
   String source, {
-  required Brightness brightness,
   required Color casing,
   double casingWidth = 2,
   String? belowLayerId,
 }) async {
-  const notBus = [
-    '!',
-    ['get', 'bus'],
+  // From the whole city, where the network shows its skeleton, to the
+  // neighbourhood, where the lines near the rider matter.
+  Object approach(Object far, Object near) => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    far,
+    14.5,
+    near,
   ];
-  await map.addLineLayer(
-    source,
-    '$source-casing',
-    ml.LineLayerProperties(
-      lineColor: cssHex(casing.toARGB32()),
-      lineOpacity: const ['get', 'a'],
-      lineWidth: [
-        '+',
-        ['get', 'w'],
-        casingWidth,
-      ],
-      lineCap: 'round',
-      lineJoin: 'round',
-    ),
-    filter: notBus,
-    belowLayerId: belowLayerId,
-    enableInteraction: false,
-  );
-  final ids = ['$source-casing'];
-  final groups = <String, double>{};
-  for (final m in TransitMode.values) {
-    final s = TransitModeStyle.of(m.styleKey, brightness: brightness);
-    groups.putIfAbsent(dashGroup(s), () => s.strokeWidth);
-  }
-  for (final MapEntry(key: g, value: w) in groups.entries) {
+  final ids = <String>[];
+  for (final (id, color, more) in [
+    ('$source-casing', cssHex(casing.toARGB32()), casingWidth),
+    ('$source-stroke', const ['get', 'color'], 0.0),
+  ]) {
     await map.addLineLayer(
       source,
-      '$source-$g',
+      id,
       ml.LineLayerProperties(
-        lineColor: const ['get', 'color'],
-        lineOpacity: const ['get', 'a'],
-        lineWidth: const ['get', 'w'],
+        lineColor: color,
+        lineOpacity: approach(const ['get', 'fa'], const ['get', 'a']),
+        lineWidth: approach(
+          [
+            '+',
+            const ['get', 'fw'],
+            more == 0 ? 0 : 1.5,
+          ],
+          [
+            '+',
+            const ['get', 'w'],
+            more,
+          ],
+        ),
         lineCap: 'round',
         lineJoin: 'round',
-        lineDasharray: dashArray(g, w),
+        lineSortKey: const ['get', 'order'],
       ),
-      filter: [
-        'all',
-        notBus,
-        [
-          '==',
-          ['get', 'g'],
-          g,
-        ],
+      filter: const [
+        '!',
+        ['get', 'bus'],
       ],
       belowLayerId: belowLayerId,
       enableInteraction: false,
     );
-    ids.add('$source-$g');
+    ids.add(id);
   }
   return ids;
 }
@@ -265,17 +258,14 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
   bool tappable = true,
 }) async {
   final keys = {for (final m in TransitMode.values) m.styleKey};
-  for (final key in keys) {
-    final s = TransitModeStyle.of(key, brightness: brightness);
-    await map.addImage(
-      'dot-$key',
-      await _dotPng(s.color, ring),
-      false,
-      imageScale,
-    );
-    await map.addImage(
-      'stop-$key',
-      await markerPng(
+  final styles = {
+    for (final key in keys)
+      key: TransitModeStyle.of(key, brightness: brightness),
+  };
+  await addImages(map, {
+    for (final MapEntry(:key, value: s) in styles.entries) ...{
+      'dot-$key': _dotPng(s.color, ring),
+      'stop-$key': markerPng(
         icon: s.icon,
         color: s.onColor,
         fill: s.color,
@@ -283,10 +273,8 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
         size: 26,
         iconSize: 14,
       ),
-      false,
-      imageScale,
-    );
-  }
+    },
+  });
 
   final stops = <String>[], signs = <String>[];
   Object rank(int r) => [
@@ -312,7 +300,7 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
   const steps = [
     (rank: 2, dot: 15.0, mark: 17.0, name: 16.5, size: 13.0),
     (rank: 1, dot: 13.0, mark: 15.0, name: 14.5, size: 14.0),
-    (rank: 0, dot: null, mark: 11.5, name: 12.5, size: 15.0),
+    (rank: 0, dot: 11.0, mark: 12.5, name: 12.5, size: 15.0),
   ];
   await map.addGeoJsonSource('stops', Geo.collection(const []));
   for (final s in steps) {
@@ -322,15 +310,13 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
       id,
       ink.label(
         size: s.size,
-        offset: s.dot == null
-            ? 1.05
-            : [
-                'step',
-                ['zoom'],
-                0.6,
-                s.mark,
-                1.1,
-              ],
+        offset: [
+          'step',
+          ['zoom'],
+          0.6,
+          s.mark,
+          1.1,
+        ],
       ),
       minzoom: s.name,
       filter: [
@@ -344,7 +330,6 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
     stops.add(id);
   }
   for (final s in steps) {
-    if (s.dot == null) continue;
     final id = 'stops-dot-${s.rank}';
     await map.addSymbolLayer(
       'stops',
@@ -367,18 +352,20 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
 
   for (final source in signSources) {
     await map.addGeoJsonSource(source, Geo.collection(const []));
-    for (final feeders in const [true, false]) {
-      final id = feeders ? '$source-feeders' : source;
+    // Neighbourhood lines are many: their signs wait for the neighbourhood,
+    // and keep more room around them.
+    for (final local in const [true, false]) {
+      final id = local ? '$source-local' : source;
       await map.addSymbolLayer(
         source,
         id,
         ml.SymbolLayerProperties(
           iconImage: const ['get', 'icon'],
           iconSize: ink.letters,
-          iconPadding: 10,
+          iconPadding: local ? 20 : 8,
           symbolSortKey: const ['get', 'order'],
         ),
-        minzoom: feeders ? 13.5 : null,
+        minzoom: local ? 13.5 : null,
         filter: [
           'all',
           const [
@@ -386,11 +373,11 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
             ['get', 'from'],
             ['zoom'],
           ],
-          feeders
-              ? const ['get', 'feeder']
+          local
+              ? const ['get', 'local']
               : const [
                   '!',
-                  ['get', 'feeder'],
+                  ['get', 'local'],
                 ],
         ],
         enableInteraction: tappable,

@@ -257,7 +257,14 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       color: TransitModeStyle.of('walk', brightness: brightness).color,
       casing: casing,
     );
-    await addRouteMarks(map, 'trip', ink: ink, casing: casing, pin: pin);
+    await addRouteMarks(
+      map,
+      'trip',
+      ink: ink,
+      casing: casing,
+      pin: pin,
+      along: 'trip-ahead',
+    );
     if (!mounted) return;
     _ready = true;
     _gate.reset();

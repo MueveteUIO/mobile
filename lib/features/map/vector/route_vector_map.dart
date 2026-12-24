@@ -227,6 +227,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       ink: ink,
       casing: casing,
       pin: cs.secondary,
+      along: 'route',
       tappable: widget.onStopTap != null,
     );
     await addRider(map, at: widget.rider);

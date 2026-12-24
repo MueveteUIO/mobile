@@ -392,6 +392,27 @@ Future<void> addWalkDots(
   );
 }
 
+/// Puts the images of the marks in the style, by name. All at once: drawn one
+/// by one they hold back everything that comes after.
+Future<void> addImages(
+  ml.MapLibreMapController map,
+  Map<String, Future<Uint8List>> images,
+) => Future.wait([
+  for (final MapEntry(:key, :value) in images.entries)
+    value.then((png) => map.addImage(key, png, false, imageScale)),
+]);
+
+/// A clear image, [size] logical pixels wide: a mark that only takes its place.
+Future<Uint8List> clearPng(double size) async {
+  final rec = ui.PictureRecorder();
+  Canvas(rec);
+  final px = (size * imageScale).ceil();
+  final img = await rec.endRecording().toImage(px, px);
+  final png = await img.toByteData(format: ui.ImageByteFormat.png);
+  img.dispose();
+  return png!.buffer.asUint8List();
+}
+
 ml.LatLng toMl(LatLng p) => ml.LatLng(p.latitude, p.longitude);
 
 /// Bounds of [pts] for `CameraUpdate.newLatLngBounds`.

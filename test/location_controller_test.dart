@@ -23,6 +23,8 @@ class _Gps implements LocationService {
   final fixes = StreamController<LocationFix>.broadcast();
   LocationStatus is_ = LocationStatus.granted;
   LatLng? next = _before;
+  LatLng? last = _before;
+  Duration slow = Duration.zero;
   int asked = 0;
 
   @override
@@ -37,7 +39,11 @@ class _Gps implements LocationService {
   }
 
   @override
-  Future<LatLng?> lastKnown() async => _before;
+  Future<LatLng?> lastKnown() async {
+    await Future<void>.delayed(slow);
+    return last;
+  }
+
   @override
   Stream<LocationFix> watchFix({bool keepAlive = false}) => fixes.stream;
   @override
@@ -270,6 +276,30 @@ void main() {
       await expectLater(service.current(), throwsA(isA<TimeoutException>()));
       expect(phone.chip, [false]);
       expect(prefs.getInt(declined), isNull);
+    });
+  });
+
+  group('the place the app opens at', () {
+    test('is where the phone last was', () async {
+      expect(await openingPlace(_Gps()), _before);
+    });
+
+    test('is not asked for without permission', () async {
+      final gps = _Gps()..is_ = LocationStatus.denied;
+      expect(await openingPlace(gps), isNull);
+    });
+
+    test('is not one outside Quito', () async {
+      final gps = _Gps()..last = const LatLng(-2.19, -79.88);
+      expect(await openingPlace(gps), isNull);
+    });
+
+    test('does not hold the app back', () async {
+      final gps = _Gps()..slow = const Duration(seconds: 5);
+      expect(
+        await openingPlace(gps, patience: const Duration(milliseconds: 20)),
+        isNull,
+      );
     });
   });
 

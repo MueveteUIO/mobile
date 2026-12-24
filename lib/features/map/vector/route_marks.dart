@@ -66,6 +66,10 @@ Map<String, Object> routeSignFeatures(
 /// the bottom up: the last ones keep their place when there is no room for
 /// all. Where one gets off matters more than one more sign of the same line.
 ///
+/// Seen whole, no name crosses the route in the source [along]: the places of
+/// the map make way for it, and the stops named here for its stretches on
+/// foot, short and faint. Up close the names of its streets matter more.
+///
 /// Returns the layers a stop is touched on.
 Future<Set<String>> addRouteMarks(
   ml.MapLibreMapController map,
@@ -73,6 +77,7 @@ Future<Set<String>> addRouteMarks(
   required MapInk ink,
   required Color casing,
   required Color pin,
+  String? along,
   bool tappable = false,
 }) async {
   const isMain = ['get', 'main'];
@@ -97,6 +102,32 @@ Future<Set<String>> addRouteMarks(
       ['case', isMain, main[i], rest[i]],
     ],
   ];
+  // Nothing to see: only its place is taken.
+  Future<void> takePlace(String layer, double maxzoom, Object filter) async {
+    if (along == null) return;
+    await map.addSymbolLayer(
+      along,
+      layer,
+      const ml.SymbolLayerProperties(
+        symbolPlacement: 'line',
+        symbolSpacing: 12,
+        iconImage: 'clear',
+        iconAllowOverlap: true,
+        iconPadding: 0,
+      ),
+      filter: filter,
+      maxzoom: maxzoom,
+      enableInteraction: false,
+    );
+  }
+
+  if (along != null) {
+    await addImages(map, {'clear': clearPng(8)});
+  }
+  await takePlace('$id-clear', 14, const [
+    '!',
+    ['get', 'walk'],
+  ]);
   final stops = '$id-stops';
   await map.addGeoJsonSource(stops, Geo.collection(const []));
   await map.addCircleLayer(
@@ -177,5 +208,6 @@ Future<Set<String>> addRouteMarks(
     ),
     enableInteraction: false,
   );
+  await takePlace('$id-clear-walks', 15, const ['get', 'walk']);
   return {stops, '$id-names', '$id-names-main'};
 }
