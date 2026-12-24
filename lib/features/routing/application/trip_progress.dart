@@ -74,9 +74,11 @@ class TripPlan {
       if (leg.type == LegType.walk) {
         out.add(TripStep(kind: TripStepKind.walk, legIndex: i, target: leg.to));
       } else {
-        out.add(
-          TripStep(kind: TripStepKind.board, legIndex: i, target: leg.from),
-        );
+        if (i > 0 || !it.startsAboard) {
+          out.add(
+            TripStep(kind: TripStepKind.board, legIndex: i, target: leg.from),
+          );
+        }
         final stops = [...leg.intermediate, leg.to];
         for (var k = 0; k < stops.length; k++) {
           out.add(

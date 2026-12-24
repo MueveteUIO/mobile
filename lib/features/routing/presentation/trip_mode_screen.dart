@@ -20,6 +20,7 @@ import '../../qa/presentation/qa_marks.dart';
 import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
 import '../../tracking/application/live_trip.dart';
+import '../../tracking/application/trip_alerts.dart';
 import '../application/in_words.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
@@ -204,7 +205,13 @@ class _TripState extends ConsumerState<_Trip> {
     final live = _trip.live;
     final here = live != null && live.legIndex == step?.legIndex;
     final ins = _trip.instruction;
-    final detour = _trip.follower.detour;
+    final wrong = _trip.follower.wrongBus;
+    final note = _trip.follower.detour
+        ? 'El bus va por otra calle'
+        // Until there is a new plan, the card itself says it.
+        : wrong != null && !_trip.follower.lost
+        ? wrongBusWords(wrong)
+        : null;
     final leg = step == null ? null : _trip.itinerary.legs[step.legIndex];
     final lineId = leg?.line?.id;
     final tt = Theme.of(context).textTheme;
@@ -216,7 +223,7 @@ class _TripState extends ConsumerState<_Trip> {
     final moment = (
       _trip.step,
       ins.title,
-      detour,
+      note,
       here && step?.kind == TripStepKind.walk
           ? (live.metersLeftInLeg / 100).ceil()
           : 0,
@@ -230,7 +237,7 @@ class _TripState extends ConsumerState<_Trip> {
         if (ins.subtitle.isNotEmpty) ins.subtitle,
         if (ins.nextStop != null && !ins.alightNext)
           'Próxima parada: ${ins.nextStop}',
-        if (detour) _detourText,
+        ?note,
       ].join('. ');
     }
     final next = _trip.plan.nextLegHeadline(_trip.step);
@@ -322,7 +329,7 @@ class _TripState extends ConsumerState<_Trip> {
                         instruction: ins,
                         spoken: _spoken,
                         prepare: prepare,
-                        detour: detour,
+                        note: note,
                         style: style,
                       ),
                     ),
@@ -517,8 +524,6 @@ class _TripState extends ConsumerState<_Trip> {
   }
 }
 
-const _detourText = 'El bus va por otra calle';
-
 /// What to do now, over the map. Quito red is "alert" (Flag Roles): the card
 /// turns red only for "get off now", always with its own icon and words.
 class _InstructionCard extends StatelessWidget {
@@ -526,7 +531,7 @@ class _InstructionCard extends StatelessWidget {
     required this.instruction,
     required this.spoken,
     required this.prepare,
-    required this.detour,
+    required this.note,
     required this.style,
   });
 
@@ -538,8 +543,8 @@ class _InstructionCard extends StatelessWidget {
   /// Two stops left.
   final bool prepare;
 
-  /// The bus left its route, and goes on beside it.
-  final bool detour;
+  /// What is odd about this bus: it left its route, or is not theirs.
+  final String? note;
 
   /// Of the current leg; null once arrived.
   final TransitModeStyle? style;
@@ -613,11 +618,8 @@ class _InstructionCard extends StatelessWidget {
                         'Próxima parada: ${instruction.nextStop}',
                         style: tt.bodyMedium!.copyWith(color: fg),
                       ),
-                    if (detour)
-                      Text(
-                        _detourText,
-                        style: tt.bodyMedium!.copyWith(color: fg),
-                      ),
+                    if (note case final note?)
+                      Text(note, style: tt.bodyMedium!.copyWith(color: fg)),
                   ],
                 ),
               ),

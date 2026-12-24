@@ -128,12 +128,20 @@ class RoutePattern {
   /// Ride seconds between positions [from] < [to].
   double rideSeconds(int from, int to) => cumSeconds[to] - cumSeconds[from];
 
+  /// Ride seconds to position [to] from [along] metres into the shape.
+  double secondsTo(int to, {required double along}) =>
+      (stopCum[to] - along) / (line.avgSpeedKmh / 3.6);
+
   /// Ride meters between positions.
   double rideMeters(int from, int to) => stopCum[to] - stopCum[from];
 
   /// Sub-polyline of the shape between stop positions [from] and [to].
-  List<LatLng> pathBetween(int from, int to) {
-    final a = stopCum[from], b = stopCum[to];
+  List<LatLng> pathBetween(int from, int to) => pathFrom(stopCum[from], to);
+
+  /// The rest of the way to the stop position [to], [along] metres into the
+  /// shape.
+  List<LatLng> pathFrom(double along, int to) {
+    final a = along, b = stopCum[to];
     final out = <LatLng>[_pointAt(a)];
     for (var i = 0; i < shape.length; i++) {
       if (shapeCum[i] > a && shapeCum[i] < b) out.add(shape[i]);

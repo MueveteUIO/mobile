@@ -7,6 +7,7 @@ import '../../../data/models/models.dart';
 import '../../routing/application/trip_progress.dart';
 import '../../routing/domain/routing.dart';
 import '../domain/motion.dart';
+import '../domain/ride_finder.dart';
 import '../domain/trip_tracker.dart';
 
 /// What the rider has to know now, looking at the phone or not.
@@ -23,6 +24,12 @@ enum TripCue {
 
   /// The stop went by with the rider still on the bus.
   missed,
+
+  /// This is the bus, going the other way.
+  backwards,
+
+  /// This looks like another bus.
+  otherBus,
 }
 
 /// A [TripCue] and the stop to get off at; [estimated] when it comes from the
@@ -55,6 +62,10 @@ class TripFollower {
   /// the streets are not loaded.
   WalkRouter? walks;
 
+  /// Finds which bus this is when it does not go where the trip does. Null
+  /// while the network is not loaded.
+  RideFinder? buses;
+
   Itinerary _itinerary;
   TripPlan _plan;
   TripTracker _tracker;
@@ -79,8 +90,24 @@ class TripFollower {
 
   /// Whether the trip no longer gets the rider there from where they are, and
   /// [follow] should be called with a new one.
-  bool get lost => _lost;
+  bool get lost => _lost || _wrong != null;
   bool _lost = false;
+
+  /// Why the bus the rider is on is not the one of the trip, until [follow]
+  /// brings another trip.
+  TripCue? _wrong;
+
+  /// Why the rider has to get off the bus that [itinerary] begins on.
+  TripCue? _why;
+
+  /// The reason to leave this bus for another one, while the rider is on it.
+  TripCue? get wrongBus => _wrong ?? (current?.legIndex == 0 ? _why : null);
+
+  /// The way of the vehicle the rider is on.
+  final RideTrail _trail = RideTrail();
+
+  /// Metres of [_trail] where the bus left the route.
+  double _leftRouteAt = 0;
 
   /// Metres per second over the last half minute.
   double get speed => _motion.speed;
@@ -168,6 +195,18 @@ class TripFollower {
   static const _awayMeters = 150.0;
   static const _awayFor = Duration(seconds: 45);
 
+  /// Farther than this from where a bus stops, nobody was waiting for it.
+  static const _boarding = 300.0;
+
+  /// Metres of the way of a vehicle that tell which bus it is: a dozen lines
+  /// share the first street. The rider's own one the other way round is known
+  /// sooner.
+  static const _ownKnown = 250.0, _otherKnown = 500.0;
+
+  /// A bus that leaves its route this far behind, for this long, by the route
+  /// of another line, is of that line.
+  static const _divergedMeters = 300.0, _divergedFor = 400.0;
+
   /// What to tell the rider at the current step.
   TripAlert? get alert {
     if (_here case final stop?) {
@@ -178,6 +217,10 @@ class TripFollower {
     }
     final step = current;
     if (step == null || step.kind != TripStepKind.ride) return null;
+    // Said once, with the stop to get off at: the plan begins here.
+    if (_why case final why? when _step == 0) {
+      return (cue: why, stop: itinerary.legs.first.to, estimated: false);
+    }
     final cue = switch (step.remainingInLeg) {
       2 => TripCue.prepare,
       1 => TripCue.getOff,
@@ -233,6 +276,7 @@ class TripFollower {
     _watchMissed(p);
     final tracker = _tracker;
     _keepUp(p, at);
+    _watchBus(p, accuracy);
     if (!identical(tracker, _tracker)) {
       live = _tracker.add(p, accuracy: accuracy, at: at);
     }
@@ -312,8 +356,8 @@ class TripFollower {
     return GeoUtils.snapToPolyline(step.target.position, path)?.along ?? 0;
   }();
 
-  /// Goes on with another trip from its step [step].
-  void follow(Itinerary it, {int step = 0}) {
+  /// Goes on with another trip, made for where the rider is.
+  void follow(Itinerary it) {
     final now = current;
     if (_left == null && now?.kind == TripStepKind.ride) {
       _left = _Left(
@@ -327,7 +371,25 @@ class TripFollower {
       _collect(_itinerary, _tracker);
     }
     _planned.clear();
-    _switchTo(it, step);
+    final why = _wrong ?? (_missed == null ? TripCue.otherBus : null);
+    _switchTo(it, 0);
+    if (it.startsAboard) _why = why;
+  }
+
+  /// The bus the rider at [p] is on, whichever trip it was for: a new plan
+  /// begins on it. Null on foot, and on a vehicle that is not one of ours.
+  Aboard? aboardAt(LatLng p) {
+    final buses = this.buses;
+    if (buses == null || !_motion.onWheels) return null;
+    final found = buses.match([..._trail.places, p]);
+    final ride = _rideOf(_step);
+    // Of all that go by here, theirs is the one they took.
+    final own = found.where((bus) => _isOwn(bus, ride)).firstOrNull;
+    return Aboard.any(
+      [?own, ...found.where((bus) => bus != own)],
+      buses.graph.stops,
+      sameCorner: buses.graph.config.sameCornerMeters,
+    );
   }
 
   /// Ends the trip and returns what each ride took, to learn from.
@@ -342,6 +404,8 @@ class TripFollower {
   void _collect(Itinerary trip, TripTracker tracker) {
     tracker.finish();
     final rides = tracker.takeObservations();
+    // Of the bus they were already on, not even the line is certain.
+    if (trip.startsAboard) rides.removeWhere((r) => r.legIndex == 0);
     if (rides.isNotEmpty) _rides.add((trip: trip, rides: rides));
   }
 
@@ -360,6 +424,7 @@ class TripFollower {
     _here = null;
     _aheadSince = _beyondSince = _farSince = null;
     _lost = false;
+    _wrong = _why = null;
     live = null;
   }
 
@@ -420,6 +485,80 @@ class TripFollower {
         GeoUtils.haversine(p, ridden.target.position) > 250) {
       _missed = ridden.target;
     }
+  }
+
+  /// Notices the rider on a bus that does not go where the trip does, by the
+  /// line whose route it follows. Without one it is a detour, or no bus.
+  void _watchBus(LatLng p, double? accuracy) {
+    if (!_motion.onWheels) {
+      _trail.clear();
+      _leftRouteAt = 0;
+      _wrong = null;
+      return;
+    }
+    final grew = _trail.add(p, accuracy: accuracy);
+    final step = current, buses = this.buses;
+    final riding = step?.kind == TripStepKind.ride;
+    if (riding && _tracker.offSince == null) {
+      _leftRouteAt = _trail.meters;
+      _wrong = null;
+      return;
+    }
+    final ride = step == null ? null : _rideOf(_step);
+    if (!grew || buses == null || ride == null || _missed != null) return;
+    if (riding
+        ? _trail.meters - _leftRouteAt < _divergedFor ||
+              _awayFrom(step!, p) < _divergedMeters
+        // Getting on somewhere else is a lift to the stop, or another trip.
+        : !_gotOff ||
+              _trail.meters < _ownKnown ||
+              GeoUtils.haversine(_trail.start!, ride.from.position) >
+                  _boarding) {
+      return;
+    }
+    final found = buses.match(_trail.places);
+    if (found.isEmpty) return;
+    if (found.any(_serves)) {
+      _wrong = null;
+    } else if (found.any((bus) => _isOwn(bus, ride))) {
+      _wrong = TripCue.backwards;
+    } else if (riding || _trail.meters >= _otherKnown) {
+      _wrong = TripCue.otherBus;
+    }
+  }
+
+  /// The ride of the step [i], or the one it leads to.
+  Leg? _rideOf(int i) => done
+      ? null
+      : itinerary.legs
+            .skip(plan.steps[i].legIndex)
+            .where((leg) => leg.type == LegType.ride)
+            .firstOrNull;
+
+  bool _isOwn(RideMatch bus, Leg? ride) =>
+      ride != null &&
+      [
+        ride.line!,
+        ...ride.alternatives,
+      ].any((l) => l.id == bus.pattern.line.id);
+
+  /// Whether [bus] has yet to stop by a place of the rest of the trip, without
+  /// going round half the city.
+  bool _serves(RideMatch bus) {
+    final left = itinerary.legs
+        .skip(plan.steps[_step].legIndex)
+        .fold(0.0, (sum, leg) => sum + leg.distanceMeters);
+    final stops = buses!.graph.stops, p = bus.pattern;
+    final goals = plan.steps.skip(_step).map((s) => s.target.position).toList();
+    for (var i = 0; i < p.stops.length; i++) {
+      final ahead = p.stopCum[i] - bus.along;
+      if (ahead < 0 || ahead > 1000 + 1.5 * left) continue;
+      final at = stops[p.stops[i]].position;
+      if (goals.any((g) => GeoUtils.haversine(g, at) < _awayMeters)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Compares the trip with where the rider goes.

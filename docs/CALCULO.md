@@ -184,6 +184,19 @@ salen de viajes reales grabados en la ciudad.
   al lado de la ruta y los avisos también. Solo se busca otro plan si pasa 45 segundos
   a más de 400 m del recorrido, y el anterior se sigue mirando 15 minutos por si
   vuelve.
+- **Si te subes al bus que no es**: `ride_finder.dart` compara tus últimos 1500 m con
+  todos los recorridos de la ciudad, con el mismo cálculo que te ubica en la calle, y
+  se queda con los buses que explican ese camino. La app avisa solo si ninguno de ellos
+  te sirve y todos van a otro lado. Cuánto espera depende de lo que se puede confundir:
+  - tu línea en sentido contrario: 250 m de camino;
+  - otra línea que pasa por tu parada: 500 m;
+  - una que comparte calle con la tuya y luego se separa: cuando está a 300 m de tu
+    ruta y lleva 400 m por la suya.
+
+  Si ningún recorrido coincide es un desvío, y vale lo de arriba.
+- **El plan nuevo empieza en ese bus** (`aboard.dart`). Sigues a bordo, así que las
+  primeras paradas posibles son las que le quedan, sin espera y sin otro pasaje. Si
+  varios buses explican el camino, solo cuentan las paradas en que todos coinciden.
 - **Si te pasas de la parada**: con 250 m de más y todavía en el bus, la app avisa
   que te bajes en la próxima.
 - **Al llegar**: a menos de 60 m del destino. En un centro comercial o un campus,
