@@ -84,6 +84,11 @@ class Stop {
   /// Display name.
   final String name;
 
+  /// Whether people call it something. Otherwise [name] only says where it
+  /// is (see [readableName]), and the map already shows that.
+  bool get hasName =>
+      !name.startsWith('Parada en ') && name != 'Parada sin nombre';
+
   /// Coordinate.
   final LatLng position;
 

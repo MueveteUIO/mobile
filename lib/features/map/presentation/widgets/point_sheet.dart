@@ -9,6 +9,7 @@ import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/providers.dart';
 import '../../../profile/application/settings_controller.dart';
+import '../../../routing/application/places.dart';
 import '../../../routing/application/point_names.dart';
 import '../../../routing/application/route_query.dart';
 import '../../application/location_controller.dart';
@@ -19,15 +20,18 @@ import 'stop_sheet.dart';
 /// Long-press point actions (Google Maps "dropped pin"): distance from
 /// you, nearest stop, and the two trip actions; coordinates can be copied.
 class PointSheet extends ConsumerWidget {
-  const PointSheet({super.key, required this.point});
+  const PointSheet({super.key, required this.point, this.place});
 
   final LatLng point;
+
+  /// The place there, when it already has a name for this person.
+  final Place? place;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final place = ref.watch(pointNamesProvider)(point);
+    final place = this.place ?? ref.watch(pointNamesProvider)(point);
     final inside = QuitoGeo.contains(point);
     final me = ref.watch(locationControllerProvider.select((s) => s.position));
     final nearest = ref.watch(stopsOnFootProvider(point))?.firstOrNull;

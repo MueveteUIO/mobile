@@ -12,18 +12,19 @@ import '../../../../core/widgets/mode_ui.dart';
 import '../../../map/application/puck_gate.dart';
 import '../../../map/vector/map_style.dart';
 import '../../../map/vector/own_moves.dart';
+import '../../../map/vector/route_marks.dart';
+import '../../../map/vector/transit_layers.dart';
 import '../../../map/vector/vector_map.dart';
 import '../../../map/widgets/map_credits.dart';
 import '../../domain/routing.dart';
+import 'itinerary_stops.dart';
 
 /// The color of the mode, the same as its badge: the dataset's own colors
 /// clash with each other and with the alerts.
-String _legColor(Leg leg, Brightness b) => cssHex(
-  TransitModeStyle.of(
-    leg.type == LegType.walk ? 'walk' : leg.line!.mode.styleKey,
-    brightness: b,
-  ).color.toARGB32(),
-);
+Color _legColor(Leg leg, Brightness b) => TransitModeStyle.of(
+  leg.type == LegType.walk ? 'walk' : leg.line!.mode.styleKey,
+  brightness: b,
+).color;
 
 /// What trip mode draws, split by the rider's position: legs already done
 /// and the traveled part of the current leg in grey, the rest in each
@@ -43,7 +44,7 @@ tripGeometry(
   double? bearing;
   void add(List<Map<String, Object>> to, Leg leg, List<LatLng> path) {
     final f = Geo.line(path, {
-      'color': _legColor(leg, brightness),
+      'color': cssHex(_legColor(leg, brightness).toARGB32()),
       'walk': leg.type == LegType.walk,
     });
     if (f != null) to.add(f);
@@ -135,6 +136,7 @@ enum _View {
 class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false;
+  final _signs = <String>{};
   _View _view = _View.follow;
   final _own = OwnMoves();
   double _lastBearing = 0;
@@ -201,6 +203,10 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     if (map == null || !mounted) return;
     final brightness = Theme.of(context).brightness;
     final dark = brightness == Brightness.dark;
+    final casing = dark ? AppColorsDark.mapCasing : AppColorsLight.mapCasing;
+    final ink = MapInk.of(context);
+    final pin = Theme.of(context).colorScheme.secondary;
+    _signs.clear();
     await addBuildings(map, dark: dark, belowLayerId: firstLabelLayer);
     _drawn = null;
     await map.addGeoJsonSource('trip-done', Geo.collection(const []));
@@ -220,7 +226,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       'trip-ahead',
       'trip-ahead-casing',
       ml.LineLayerProperties(
-        lineColor: dark ? '#14161C' : '#FFFFFF',
+        lineColor: cssHex(casing.toARGB32()),
         lineWidth: 10,
         lineCap: 'round',
         lineJoin: 'round',
@@ -249,19 +255,15 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       'trip-ahead',
       'trip-ahead-walk',
       color: TransitModeStyle.of('walk', brightness: brightness).color,
-      casing: dark ? const Color(0xFF14161C) : Colors.white,
+      casing: casing,
     );
-    await map.addGeoJsonSource('trip-stops', Geo.collection(const []));
-    await map.addCircleLayer(
-      'trip-stops',
-      'trip-stops',
-      const ml.CircleLayerProperties(
-        circleRadius: 7,
-        circleColor: '#FFFFFF',
-        circleStrokeColor: ['get', 'color'],
-        circleStrokeWidth: 4,
-        circlePitchAlignment: 'map',
-      ),
+    await addRouteMarks(
+      map,
+      'trip',
+      ink: ink,
+      casing: casing,
+      pin: pin,
+      along: 'trip-ahead',
     );
     if (!mounted) return;
     _ready = true;
@@ -271,15 +273,35 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     if (_view == _View.follow) await _startFollow(animate: false);
   }
 
-  Map<String, Object> _stops(Brightness brightness) => Geo.collection([
-    for (final l in widget.itinerary.legs)
-      if (l.type == LegType.ride) ...[
-        Geo.point(l.from.position, {'color': _legColor(l, brightness)}),
-        Geo.point(l.to.position, {'color': _legColor(l, brightness)}),
-      ],
-    if (widget.itinerary.legs.isNotEmpty)
-      Geo.point(widget.itinerary.legs.last.to.position, {'color': '#B3141B'}),
-  ]);
+  /// Stops, signs and the end of what is left of the trip.
+  Future<void> _mark(
+    ml.MapLibreMapController map,
+    Itinerary trip,
+    int? leg,
+    Brightness brightness,
+  ) async {
+    final from = leg ?? trip.legs.length;
+    final rides = [
+      for (final l in trip.legs.skip(from))
+        if (l.line case final line?) (line, l.path, false),
+    ];
+    await addSignImages(map, [for (final r in rides) r.$1], brightness, _signs);
+    await Future.wait([
+      map.setGeoJsonSource(
+        'trip-stops',
+        routeStopFeatures(
+          itineraryStops(trip, (l) => _legColor(l, brightness), from: from),
+        ),
+      ),
+      map.setGeoJsonSource('trip-signs', routeSignFeatures(rides)),
+      map.setGeoJsonSource(
+        'trip-end',
+        Geo.collection([
+          if (trip.legs.lastOrNull case final l?) Geo.point(l.to.position),
+        ]),
+      ),
+    ]);
+  }
 
   Future<void> _update() async {
     final map = _map;
@@ -322,7 +344,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           map.setGeoJsonSource('trip-done', g.done),
           map.setGeoJsonSource('trip-ahead', g.ahead),
         ],
-        if (newTrip) map.setGeoJsonSource('trip-stops', _stops(brightness)),
+        if (newTrip || last!.leg != leg) _mark(map, trip, leg, brightness),
         if (_gate.admits(at, heading: _lastBearing, now: now))
           map.updateManualLocation(
             ml.ManualLocationUpdate(

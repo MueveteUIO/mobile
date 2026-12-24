@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -16,8 +18,29 @@ class FakeMapEngine extends MapLibrePlatform {
     return engine;
   }
 
+  /// Like [install], with one for each map there is: the last one is that of
+  /// the page on top.
+  static List<FakeMapEngine> installEach() {
+    final engines = <FakeMapEngine>[];
+    final before = MapLibrePlatform.createInstance;
+    MapLibrePlatform.createInstance = () {
+      final engine = FakeMapEngine();
+      engines.add(engine);
+      return engine;
+    };
+    addTearDown(() => MapLibrePlatform.createInstance = before);
+    return engines;
+  }
+
   /// What each source holds now.
   final sources = <String, Map<String, dynamic>>{};
+
+  /// The layers of signs and names, from the bottom up: when two of them want
+  /// the same place, the last one has it.
+  final symbols = <String>[];
+
+  /// Where the map was when it opened: latitude, longitude and zoom.
+  late (double, double, double) opened;
 
   /// Every place the camera was sent to, in order.
   final cameras = <Object?>[];
@@ -39,15 +62,38 @@ class FakeMapEngine extends MapLibrePlatform {
     return out;
   }
 
+  /// The features of [source], as they were given.
+  List<Map<String, dynamic>> featuresOf(String source) => [
+    for (final f in sources[source]?['features'] as List? ?? const [])
+      (f as Map).cast<String, dynamic>(),
+  ];
+
+  /// Touches the feature [id] on [layer].
+  void touch(String layer, String id) => onFeatureTappedPlatform({
+    'id': id,
+    'layerId': layer,
+    'point': const Point<double>(0, 0),
+    'latLng': const LatLng(0, 0),
+  });
+
   @override
   Widget buildView(
     Map<String, dynamic> creationParams,
     OnPlatformViewCreatedCallback onPlatformViewCreated,
     Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers,
-  ) => _View(() {
-    onPlatformViewCreated(0);
-    Future.microtask(() => onMapStyleLoadedPlatform(null));
-  });
+  ) {
+    final camera = creationParams['initialCameraPosition'] as Map;
+    final target = camera['target'] as List;
+    opened = (
+      (target[0] as num).toDouble(),
+      (target[1] as num).toDouble(),
+      (camera['zoom'] as num).toDouble(),
+    );
+    return _View(() {
+      onPlatformViewCreated(0);
+      Future.microtask(() => onMapStyleLoadedPlatform(null));
+    });
+  }
 
   @override
   Future<void> addGeoJsonSource(
@@ -61,6 +107,19 @@ class FakeMapEngine extends MapLibrePlatform {
     String sourceId,
     Map<String, dynamic> geojson,
   ) async => sources[sourceId] = geojson;
+
+  @override
+  Future<void> addSymbolLayer(
+    String sourceId,
+    String layerId,
+    Map<String, dynamic> properties, {
+    String? belowLayerId,
+    String? sourceLayer,
+    double? minzoom,
+    double? maxzoom,
+    dynamic filter,
+    required bool enableInteraction,
+  }) async => symbols.add(layerId);
 
   @override
   Future<bool?> moveCamera(CameraUpdate cameraUpdate) async {

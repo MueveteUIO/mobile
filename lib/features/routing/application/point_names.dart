@@ -26,19 +26,35 @@ Place placeAtPoint(
       _nearest(p, [
         for (final k in known)
           if (k.kind == PlaceKind.landmark && k.group != 'barrio')
-            (k.name, k.position),
+            (k.name, k.position, 0),
       ], within: 100) ??
-      _nearest(p, [for (final s in stops) (s.name, s.position)], within: 250) ??
+      _nearest(p, [
+        for (final s in stops) (s.name, s.position, 0),
+        for (final k in known)
+          if (_halfWidth(k) case final reach?) (k.name, k.position, reach),
+      ], within: 250) ??
       _nearest(p, [
         for (final k in known)
           // "Near Quito" says nothing.
           if (k.kind == PlaceKind.landmark &&
               k.group == 'barrio' &&
               k.name != 'Quito')
-            (k.name, k.position),
+            (k.name, k.position, 0),
       ], within: 1000);
   return near == null ? Place.point(p) : Place.near(p, near);
 }
+
+/// How far from the point that marks it one is still in a place, in meters:
+/// someone in the middle of a campus is at the university, not at the stop
+/// past its fence.
+double? _halfWidth(Place k) => k.kind != PlaceKind.landmark
+    ? null
+    : switch (k.subtitle?.split(',').first) {
+        'Universidad' || 'Aeropuerto' => 150,
+        'Centro comercial' || 'Estadio' || 'Hospital' || 'Terminal' => 80,
+        'Parque' => 60,
+        _ => null,
+      };
 
 /// The main street and the one it crosses, when [p] is where they meet.
 String? _corner(LatLng p, RoadNetwork roads) {
@@ -86,15 +102,16 @@ bool _mayReach(LatLng p, List<LatLng> line, double meters) {
       p.longitude < east + grow;
 }
 
+/// The nearest of [places] (name, where, how far from there it reaches).
 String? _nearest(
   LatLng p,
-  List<(String, LatLng)> places, {
+  List<(String, LatLng, double)> places, {
   required double within,
 }) {
   String? name;
   var best = within;
-  for (final (n, at) in places) {
-    final d = GeoUtils.haversine(p, at);
+  for (final (n, at, reach) in places) {
+    final d = math.max(0.0, GeoUtils.haversine(p, at) - reach);
     if (d <= best) {
       best = d;
       name = n;

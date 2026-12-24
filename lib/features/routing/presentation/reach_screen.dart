@@ -207,11 +207,7 @@ class _Top extends StatelessWidget {
       children: [
         IconButton.filled(
           tooltip: 'Volver',
-          style: IconButton.styleFrom(
-            backgroundColor: surface,
-            foregroundColor: cs.onSurface,
-            elevation: AppElevation.level2,
-          ),
+          style: overMapButton(context),
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.arrow_back),
         ),

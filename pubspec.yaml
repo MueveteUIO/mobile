@@ -77,6 +77,8 @@ flutter:
   # The network travels with the app: it works without signal.
   assets:
     - assets/data/
+    # What each map looks like, in the layers sheet.
+    - assets/muestras/
     # The map: `MapFiles` puts it on the phone.
     - assets/map/
     - assets/map/letras/AtkinsonHyperlegible-Bold/

@@ -153,17 +153,6 @@ def letters(name, numbers):
         file.write_bytes(data(1, body))
 
 
-def badge(ratio):
-    """The plate of a line's name: it stretches, its corners do not."""
-    w, h, r = 20 * ratio, 16 * ratio, 4 * ratio
-    corners = ((w - r, h - r, 0), (r, h - r, 90), (r, r, 180), (w - r, r, 270))
-    pts = [
-        (x + r * np.cos(np.radians(a + d)), y + r * np.sin(np.radians(a + d)))
-        for x, y, a in corners for d in range(0, 91, 9)
-    ]
-    return list(zip(pts, [*pts[1:], pts[0]])), (0, h, w, h)
-
-
 def png(pixels):
     h, w = pixels.shape
     rgba = np.zeros((h, w, 4), np.uint8)
@@ -182,7 +171,7 @@ def signs(flutter):
     glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
     for ratio, suffix in ((1, ""), (2, "@2x")):
         scale = SIGN * ratio / font["head"].unitsPerEm
-        cells = {"plate": badge(ratio)}
+        cells = {}
         for sign, icon in SIGNS.items():
             code = int(re.search(rf"IconData {icon} = IconData\((0x\w+)", codes)[1], 16)
             edges = outline(glyphs, cmap[code], scale)
@@ -194,12 +183,6 @@ def signs(flutter):
             size = w + 2 * BUFFER, h + 2 * BUFFER
             sheet[: size[1], x : x + size[0]] = picture(edges, left, top, w, h).reshape(size[1], size[0])
             index[sign] = {"x": x, "y": 0, "width": size[0], "height": size[1], "pixelRatio": ratio, "sdf": True}
-            if sign == "plate":
-                index[sign] |= {
-                    "stretchX": [[8 * ratio + BUFFER, 12 * ratio + BUFFER]],
-                    "stretchY": [[6 * ratio + BUFFER, 10 * ratio + BUFFER]],
-                    "content": [4 * ratio + BUFFER, 1 * ratio + BUFFER, 16 * ratio + BUFFER, 15 * ratio + BUFFER],
-                }
             x += size[0]
         (OUT / f"signos{suffix}.png").write_bytes(png(sheet))
         (OUT / f"signos{suffix}.json").write_text(json.dumps(index, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")

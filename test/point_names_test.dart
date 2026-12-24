@@ -76,6 +76,30 @@ void main() {
     expect(name(const [], const []), 'Punto en el mapa');
   });
 
+  test('a campus is named before the stop past its fence', () {
+    const p = LatLng(-0.25, -78.52);
+    Place campus(double lat) => Place(
+      name: 'Escuela Politécnica Nacional',
+      subtitle: 'Universidad, La Floresta',
+      position: LatLng(lat, -78.52),
+      kind: PlaceKind.landmark,
+      group: 'educacion',
+    );
+    final stop = Stop.fromJson(const {
+      'id': 's',
+      'name': 'La Magdalena',
+      'lat': -0.2515,
+      'lng': -78.52,
+      'modes': ['bus'],
+    });
+    String name(double lat) =>
+        placeAtPoint(p, known: [campus(lat)], stops: [stop]).name;
+    // 200 m from its mark, against a stop at 165 m.
+    expect(name(-0.2482), 'Cerca de Escuela Politécnica Nacional');
+    // Past the campus, the stop.
+    expect(name(-0.2470), 'Cerca de La Magdalena');
+  });
+
   test('inside a sentence it is still a point', () {
     final p = Place.near(corner, 'El Recreo');
     expect(p.spoken, 'un punto cerca de El Recreo');

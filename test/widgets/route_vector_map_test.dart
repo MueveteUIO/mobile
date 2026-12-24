@@ -16,7 +16,7 @@ Widget _map(List<LatLng> path, {LatLng? end, bool still = false}) =>
         data: MediaQueryData(disableAnimations: still),
         child: RouteVectorMap(
           parts: [RoutePart(path, Colors.red)],
-          stops: [for (final p in path) (p, Colors.red)],
+          stops: [for (final p in path) RouteStop(p, Colors.red)],
           destination: end,
         ),
       ),

@@ -4,12 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../profile/application/settings_controller.dart';
 import '../widgets/uio_map.dart';
 
-/// Map type picked in the layers sheet (Google Maps "Tipo de mapa").
+/// Map type picked in the layers sheet. Both are ours: the same streets, names
+/// and lines, drawn or over the photo.
 enum MapBaseType {
   predeterminado('Normal', Icons.map_outlined),
-  satelite('Satélite', Icons.satellite_alt_outlined),
-  relieve('Relieve', Icons.terrain_outlined),
-  transporte('Buses', Icons.directions_bus_outlined);
+  satelite('Satélite', Icons.satellite_alt_outlined);
 
   const MapBaseType(this.label, this.icon);
 
@@ -21,8 +20,6 @@ enum MapBaseType {
     predeterminado =>
       brightness == Brightness.dark ? UioTileStyle.osmDark : UioTileStyle.osm,
     satelite => UioTileStyle.satellite,
-    relieve => UioTileStyle.terrain,
-    transporte => UioTileStyle.transport,
   };
 }
 

@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/clock.dart';
+import '../../../core/geo/geo.dart';
 import '../../profile/application/settings_controller.dart';
 import 'location_filter.dart';
 
@@ -81,6 +82,25 @@ abstract class LocationService {
   Stream<LocationFix> watchFix({bool keepAlive = false});
   Future<void> openAppSettings();
   Future<void> openLocationSettings();
+}
+
+/// Where the phone last was, read before the first frame so that the app opens
+/// there. Null when it may not know, or when that is outside Quito.
+final openingPlaceProvider = Provider<LatLng?>((ref) => null);
+
+/// Reads it from the system, which has it at hand: no GPS and no question. The
+/// app does not wait for a phone that takes its time.
+Future<LatLng?> openingPlace(
+  LocationService service, {
+  Duration patience = const Duration(milliseconds: 400),
+}) async {
+  Future<LatLng?> read() async {
+    if (await service.status() != LocationStatus.granted) return null;
+    final last = await service.lastKnown();
+    return last != null && QuitoGeo.contains(last) ? last : null;
+  }
+
+  return read().timeout(patience, onTimeout: () => null);
 }
 
 /// Production implementation (geolocator).
@@ -353,7 +373,7 @@ class LocationController extends Notifier<LocationState> {
     final life = AppLifecycleListener(onResume: refreshStatus);
     ref.onDispose(life.dispose);
     ref.onDispose(_cancel);
-    return const LocationState();
+    return LocationState(position: ref.read(openingPlaceProvider));
   }
 
   Future<LocationStatus> refreshStatus() async {

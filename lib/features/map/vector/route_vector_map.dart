@@ -5,20 +5,29 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../data/models/models.dart';
 import '../widgets/map_credits.dart';
 import 'map_style.dart';
+import 'route_marks.dart';
+import 'transit_layers.dart';
 import 'vector_map.dart';
+
+export 'route_marks.dart' show RouteStop;
 
 /// One stretch of a route on the map.
 @immutable
 class RoutePart {
-  const RoutePart(this.path, this.color, {this.walk = false});
+  const RoutePart(this.path, this.color, {this.walk = false, this.line});
 
   final List<LatLng> path;
   final Color color;
 
   /// Dotted instead of solid.
   final bool walk;
+
+  /// The line ridden, to put its signs along the stretch. Without it, the
+  /// page already says which one it is.
+  final TransitLine? line;
 }
 
 /// The parts of a route as they look when [drawn] (0-1) of its length has
@@ -57,6 +66,9 @@ class RouteVectorMap extends StatefulWidget {
     super.key,
     required this.parts,
     this.stops = const [],
+    this.onStopTap,
+    this.onTap,
+    this.rider,
     this.destination,
     this.highlighted,
     this.padding = const EdgeInsets.all(32),
@@ -66,8 +78,17 @@ class RouteVectorMap extends StatefulWidget {
 
   final List<RoutePart> parts;
 
-  /// Stops drawn as white dots ringed with their color.
-  final List<(LatLng, Color)> stops;
+  /// Drawn as clear dots ringed with their color, with their names.
+  final List<RouteStop> stops;
+
+  /// Called with the place in [stops] of the one touched.
+  final ValueChanged<int>? onStopTap;
+
+  /// Called when the map itself is touched.
+  final VoidCallback? onTap;
+
+  /// Where the person is, when that helps to place the route.
+  final LatLng? rider;
 
   /// Pin at the end of the trip.
   final LatLng? destination;
@@ -90,6 +111,8 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     with SingleTickerProviderStateMixin, RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false, _pushing = false, _stale = false;
+  final _signs = <String>{};
+  Set<String> _touchable = const {};
   late final AnimationController _draw = AnimationController(
     vsync: this,
     duration: AppDurations.routeDraw,
@@ -117,6 +140,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       widget.highlighted?.addListener(_focus);
     }
     if (!_sameRoute(old, widget)) _redraw();
+    if (old.rider != widget.rider && _ready) _place();
   }
 
   static bool _sameRoute(RouteVectorMap a, RouteVectorMap b) =>
@@ -127,23 +151,33 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         final other = b.parts[p.$1];
         return p.$2.color == other.color &&
             p.$2.walk == other.walk &&
+            p.$2.line?.id == other.line?.id &&
             listEquals(p.$2.path, other.path);
       });
 
   @override
   void dispose() {
     widget.highlighted?.removeListener(_focus);
+    _map?.onFeatureTapped.remove(_onTap);
     _draw.dispose();
     super.dispose();
+  }
+
+  void _onTap(Object _, Object _, String id, String layer, Object? _) {
+    final i = int.tryParse(id);
+    if (i == null || !_touchable.contains(layer)) return;
+    if (i < widget.stops.length) widget.onStopTap?.call(i);
   }
 
   Future<void> _onStyle() async {
     final map = _map;
     if (map == null || !mounted) return;
     _ready = false;
+    _signs.clear();
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
-    final casing = dark ? '#14161C' : '#FFFFFF';
+    final ink = MapInk.of(context);
+    final casing = dark ? AppColorsDark.mapCasing : AppColorsLight.mapCasing;
     const solid = [
       '!',
       ['get', 'walk'],
@@ -154,7 +188,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       'route',
       'route-casing',
       ml.LineLayerProperties(
-        lineColor: casing,
+        lineColor: cssHex(casing.toARGB32()),
         lineOpacity: const ['get', 'a'],
         lineWidth: 9,
         lineCap: 'round',
@@ -182,64 +216,33 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         'route',
         'route-walk',
         color: walk.color,
-        casing: dark ? const Color(0xFF14161C) : Colors.white,
+        casing: casing,
         opacity: const ['get', 'a'],
         belowLayerId: firstLabelLayer,
       );
     }
-    await map.addGeoJsonSource('route-stops', Geo.collection(const []));
-    await map.addCircleLayer(
-      'route-stops',
-      'route-stops',
-      ml.CircleLayerProperties(
-        circleRadius: const [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          10,
-          2,
-          14,
-          5,
-        ],
-        circleColor: casing,
-        circleStrokeColor: const ['get', 'color'],
-        circleStrokeWidth: const [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          10,
-          1,
-          14,
-          3,
-        ],
-      ),
+    _touchable = await addRouteMarks(
+      map,
+      'route',
+      ink: ink,
+      casing: casing,
+      pin: cs.secondary,
+      along: 'route',
+      tappable: widget.onStopTap != null,
     );
-    await map.addImage(
-      'pin',
-      await markerPng(
-        icon: Icons.location_on,
-        color: cs.secondary,
-        size: 48,
-        iconSize: 44,
-        shadow: true,
-      ),
-      false,
-      imageScale,
-    );
-    await map.addGeoJsonSource('route-end', Geo.collection(const []));
-    await map.addSymbolLayer(
-      'route-end',
-      'route-end',
-      const ml.SymbolLayerProperties(
-        iconImage: 'pin',
-        iconAnchor: 'bottom',
-        iconAllowOverlap: true,
-      ),
-    );
+    await addRider(map, at: widget.rider);
     if (!mounted) return;
     _ready = true;
     await _frame(_framed);
     await _trace();
+  }
+
+  Future<void> _place() async {
+    try {
+      await moveRider(_map!, widget.rider);
+    } catch (e) {
+      debugPrint('RouteVectorMap: rider failed ($e)');
+    }
   }
 
   /// Another route on the same map: the way back of a line, or another line.
@@ -254,17 +257,23 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final map = _map;
     if (map == null || !mounted) return;
     AppMotion.reduced(context) ? _draw.value = 1 : _draw.forward(from: 0);
+    final brightness = Theme.of(context).brightness;
     try {
       await map.setGeoJsonSource(
         'route-stops',
-        Geo.collection([
-          for (final (p, c) in widget.stops)
-            Geo.point(p, {'color': cssHex(c.toARGB32())}),
-        ]),
+        routeStopFeatures(widget.stops),
       );
+      // They come back once the stroke of the new route is whole.
+      await map.setGeoJsonSource('route-signs', Geo.collection(const []));
       await map.setGeoJsonSource(
         'route-end',
         Geo.collection([if (widget.destination case final p?) Geo.point(p)]),
+      );
+      await addSignImages(
+        map,
+        [for (final p in widget.parts) ?p.line],
+        brightness,
+        _signs,
       );
     } catch (e) {
       debugPrint('RouteVectorMap: stops failed ($e)');
@@ -282,13 +291,24 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     try {
       while (mounted && _stale) {
         _stale = false;
+        final highlighted = widget.highlighted?.value;
+        final whole = _draw.value == 1;
         await map.setGeoJsonSource(
           'route',
           routeFeatures(
             widget.parts,
             drawn: AppCurves.routeDraw.transform(_draw.value),
-            highlighted: widget.highlighted?.value,
+            highlighted: highlighted,
           ),
+        );
+        if (!whole) continue;
+        await map.setGeoJsonSource(
+          'route-signs',
+          routeSignFeatures([
+            for (final (i, p) in widget.parts.indexed)
+              if (p.line case final line?)
+                (line, p.path, highlighted != null && highlighted != i),
+          ]),
         );
       }
     } catch (e) {
@@ -343,9 +363,11 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         onMapCreated: (c) {
           _map = c;
           restWhenCovered(c);
+          if (widget.onStopTap != null) c.onFeatureTapped.add(_onTap);
           _frame(pts);
         },
         onStyleLoadedCallback: _onStyle,
+        onMapClick: widget.onTap == null ? null : (_, _) => widget.onTap!(),
         compassEnabled: false,
         scrollGesturesEnabled: on,
         zoomGesturesEnabled: on,

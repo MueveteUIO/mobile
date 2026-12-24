@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,7 +9,7 @@ import '../../application/map_layers.dart';
 import '../../traffic/traffic_model.dart';
 import '../../widgets/uio_map.dart';
 
-/// Google-Maps-style "Capas" sheet: map type thumbnails on top, map
+/// The "Capas" sheet: the two maps on top, map
 /// details (traffic, transit lines, stops, reports) as toggle tiles below.
 /// Every change applies immediately with a selection haptic.
 Future<void> showLayersSheet(BuildContext context) {
@@ -48,28 +46,22 @@ class _LayersSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader('Tipo de mapa', inset: false),
-          LayoutBuilder(
-            builder: (context, c) {
-              final w = (c.maxWidth - AppSpacing.sm * 3) / 4;
-              // In fours while the names fit, in twos with larger text.
-              final fours = _MapTypeTile.widest(context) <= w;
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.md,
-                children: [
-                  for (final b in MapBaseType.values)
-                    _MapTypeTile(
-                      type: b,
-                      width: fours ? w : (c.maxWidth - AppSpacing.sm) / 2,
-                      selected: layers.base == b,
-                      onTap: () {
-                        haptics.selection();
-                        ctl.setBase(b);
-                      },
-                    ),
-                ],
-              );
-            },
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.sm,
+            children: [
+              for (final b in MapBaseType.values)
+                Expanded(
+                  child: _MapTypeTile(
+                    type: b,
+                    selected: layers.base == b,
+                    onTap: () {
+                      haptics.selection();
+                      ctl.setBase(b);
+                    },
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xl),
           const SectionHeader('Detalles del mapa', inset: false),
@@ -121,116 +113,110 @@ class _LayersSheet extends ConsumerWidget {
   }
 }
 
-/// Tile at z14 over Quito centro, used as a real preview of each type.
-String _previewUrl(UioTileStyle s) => s.urlTemplate
-    .replaceAll('{z}', '14')
-    .replaceAll('{x}', '4619')
-    .replaceAll('{y}', '8201');
-
-class _MapTypeTile extends ConsumerWidget {
+class _MapTypeTile extends StatelessWidget {
   const _MapTypeTile({
     required this.type,
-    required this.width,
     required this.selected,
     required this.onTap,
   });
 
   final MapBaseType type;
-  final double width;
   final bool selected;
   final VoidCallback onTap;
 
-  static const _inset = 2.0;
-
-  /// The width the longest name needs, selected.
-  static double widest(BuildContext context) {
-    final painter = TextPainter(
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    );
-    var width = 0.0;
-    for (final type in MapBaseType.values) {
-      painter
-        ..text = TextSpan(text: type.label, style: _labelStyle(context, true))
-        ..layout();
-      width = math.max(width, painter.width);
-    }
-    painter.dispose();
-    return width + _inset * 2;
-  }
-
-  static TextStyle _labelStyle(BuildContext context, bool selected) =>
-      Theme.of(context).textTheme.labelMedium!
-          .copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w500);
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final online = ref.watch(mapTilesEnabledProvider);
-    final style = type.tileStyle(Theme.of(context).brightness);
-    final placeholder = ColoredBox(
-      color: cs.surfaceContainerHighest,
-      child: Center(child: Icon(type.icon, color: cs.onSurfaceVariant)),
-    );
     return Semantics(
       button: true,
       selected: selected,
       label: 'Mapa ${type.label}',
       excludeSemantics: true,
       onTap: onTap,
-      child: SizedBox(
-        width: width,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(_inset),
-            child: Column(
-              children: [
-                AnimatedContainer(
-                  duration: AppMotion.of(context, AppDurations.fast),
-                  height: 64,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: selected ? cs.primary : cs.outlineVariant,
-                      width: selected ? 3 : 1,
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(selected ? 9 : 11),
-                    child: SizedBox.expand(
-                      child: online
-                          ? Image.network(
-                              _previewUrl(style),
-                              fit: BoxFit.cover,
-                              headers: const {
-                                'User-Agent': UioMap.userAgentPackageName,
-                              },
-                              errorBuilder: (_, _, _) => placeholder,
-                              frameBuilder: (context, child, frame, sync) =>
-                                  frame == null && !sync ? placeholder : child,
-                            )
-                          : placeholder,
-                    ),
-                  ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadii.card,
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: AppMotion.of(context, AppDurations.fast),
+              height: 84,
+              // Over the picture: the edge of a photo never shows by the line.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: AppRadii.field,
+                border: Border.all(
+                  color: selected ? cs.primary : cs.outlineVariant,
+                  width: selected ? 3 : 1,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  type.label,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: _labelStyle(
-                    context,
-                    selected,
-                  ).copyWith(color: selected ? cs.primary : cs.onSurface),
-                ),
-              ],
+              ),
+              child: ClipRRect(
+                borderRadius: AppRadii.field,
+                child: SizedBox.expand(child: _MapTypePicture(type)),
+              ),
             ),
-          ),
+            const SizedBox(height: 6),
+            Text(
+              type.label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? cs.primary : cs.onSurface,
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// The centre of Quito, around El Ejido, as each map shows it: ours is a
+/// picture that comes with the app; the photo, two tiles of the real one.
+class _MapTypePicture extends ConsumerWidget {
+  const _MapTypePicture(this.type);
+
+  final MapBaseType type;
+
+  static const _zoom = 15, _y = 16403, _xs = [9238, 9239];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (type == MapBaseType.predeterminado) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Image.asset(
+        'assets/muestras/mapa-${dark ? 'noche' : 'dia'}.webp',
+        fit: BoxFit.cover,
+      );
+    }
+    final cs = Theme.of(context).colorScheme;
+    final placeholder = ColoredBox(
+      color: cs.surfaceContainerHighest,
+      child: Center(child: Icon(type.icon, color: cs.onSurfaceVariant)),
+    );
+    if (!ref.watch(mapTilesEnabledProvider)) return placeholder;
+    String url(int x) => UioTileStyle.satellite.urlTemplate
+        .replaceAll('{z}', '$_zoom')
+        .replaceAll('{x}', '$x')
+        .replaceAll('{y}', '$_y');
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: Row(
+        children: [
+          for (final x in _xs)
+            SizedBox.square(
+              dimension: 128,
+              child: Image.network(
+                url(x),
+                headers: const {'User-Agent': UioMap.userAgentPackageName},
+                errorBuilder: (_, _, _) => placeholder,
+                frameBuilder: (context, child, frame, sync) =>
+                    frame == null && !sync ? placeholder : child,
+              ),
+            ),
+        ],
       ),
     );
   }

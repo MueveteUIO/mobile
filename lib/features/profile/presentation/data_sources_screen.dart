@@ -90,8 +90,6 @@ class DataSourcesScreen extends ConsumerWidget {
             ),
             for (final (icon, use, credit) in [
               (Icons.satellite_alt_outlined, 'Mapa Satélite', MapSource.esri),
-              (Icons.terrain_outlined, 'Mapa Relieve', MapSource.openTopoMap),
-              (Icons.directions_bus_outlined, 'Mapa Buses', MapSource.memomaps),
               if (liveTrafficAvailable)
                 (Icons.traffic_outlined, 'Tráfico en vivo', MapSource.tomTom),
             ])

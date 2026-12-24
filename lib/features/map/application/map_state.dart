@@ -5,6 +5,7 @@ import '../../../core/clock.dart';
 import '../../../core/geo/geo.dart';
 import '../../../data/providers.dart';
 import '../../routing/domain/routing.dart';
+import 'location_controller.dart';
 
 /// Spatial index of stops (built once per network).
 final stopIndexProvider = Provider<SpatialIndex<Stop>?>((ref) {
@@ -17,7 +18,7 @@ final stopIndexProvider = Provider<SpatialIndex<Stop>?>((ref) {
 /// user's position when known, else the (debounced) map center.
 class MapFocusController extends Notifier<LatLng> {
   @override
-  LatLng build() => QuitoGeo.center;
+  LatLng build() => ref.read(openingPlaceProvider) ?? QuitoGeo.center;
 
   /// Rounded to ~100 m so small pans do not resubscribe streams.
   void set(LatLng p) {

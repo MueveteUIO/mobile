@@ -54,16 +54,6 @@ abstract final class MapSource {
     'Powered by Esri',
     'https://www.esri.com',
   );
-  static const openTopoMap = MapCredit(
-    '© OpenTopoMap (CC-BY-SA)',
-    'https://opentopomap.org/about',
-    onMap: 'OpenTopoMap',
-  );
-  static const memomaps = MapCredit(
-    '© ÖPNVKarte, de memomaps.de (CC-BY-SA)',
-    'https://memomaps.de/en/',
-    onMap: 'memomaps.de',
-  );
   static const tomTom = MapCredit(
     'Tráfico: © TomTom',
     'https://www.tomtom.com/legal/en_gb/product-attributions/',
@@ -212,17 +202,40 @@ class _CreditedMapState extends State<CreditedMap> {
     final cs = Theme.of(context).colorScheme;
     final right = widget.corner.x > 0;
     final names = _names(widget);
-    final text = Flexible(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(right ? 12 : 0, 4, right ? 0 : 12, 4),
-        child: Text(
-          names,
-          textScaler: MediaQuery.textScalerOf(context)
-              .clamp(maxScaleFactor: _maxGrowth),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: cs.onSurfaceVariant),
+    final motion = AppMotion.of(context, AppDurations.medium);
+    final text = AnimatedSwitcher(
+      duration: motion,
+      switchInCurve: AppCurves.standard,
+      switchOutCurve: AppCurves.standard.flipped,
+      // The names leave with the space they took: never an empty box.
+      transitionBuilder: (child, open) => SizeTransition(
+        axis: Axis.horizontal,
+        sizeFactor: open,
+        fixedCrossAxisSizeFactor: 1,
+        alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+        child: SizeTransition(
+          sizeFactor: open,
+          fixedCrossAxisSizeFactor: 1,
+          child: child,
         ),
       ),
+      child: !_named
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.fromLTRB(
+                right ? 12 : 0,
+                4,
+                right ? 0 : 12,
+                4,
+              ),
+              child: Text(
+                names,
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: _maxGrowth),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ),
     );
     return Semantics(
       container: true,
@@ -241,27 +254,22 @@ class _CreditedMapState extends State<CreditedMap> {
                 color: cs.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: AnimatedSize(
-                duration: AppMotion.of(context, AppDurations.medium),
-                curve: AppCurves.standard,
-                alignment: right ? Alignment.topRight : Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 280),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_named && right) text,
-                      Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Icon(
-                          Icons.info_outline,
-                          size: 20,
-                          color: cs.onSurfaceVariant,
-                        ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (right) Flexible(child: text),
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 20,
+                        color: cs.onSurfaceVariant,
                       ),
-                      if (_named && !right) text,
-                    ],
-                  ),
+                    ),
+                    if (!right) Flexible(child: text),
+                  ],
                 ),
               ),
             ),

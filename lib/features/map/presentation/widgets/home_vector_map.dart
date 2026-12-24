@@ -9,7 +9,6 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
-import '../../../../core/widgets/mode_ui.dart';
 import '../../../../core/widgets/report_type_ui.dart';
 import '../../../../data/providers.dart';
 import '../../../reports/application/reports_controller.dart';
@@ -22,6 +21,9 @@ import '../../traffic/traffic_model.dart';
 import '../../vector/home_layers.dart';
 import '../../vector/map_style.dart';
 import '../../vector/own_moves.dart';
+import '../../vector/place_layers.dart';
+import '../../vector/signs.dart';
+import '../../vector/transit_layers.dart';
 import '../../vector/vector_map.dart';
 import '../../widgets/map_credits.dart';
 
@@ -159,6 +161,8 @@ class HomeVectorMap extends ConsumerStatefulWidget {
     this.onTrackingDismissed,
     this.onLongPress,
     this.onStopTap,
+    this.onLineTap,
+    this.onPlaceTap,
     this.onReportTap,
   });
 
@@ -190,6 +194,12 @@ class HomeVectorMap extends ConsumerStatefulWidget {
   final VoidCallback? onTrackingDismissed;
   final ValueChanged<LatLng>? onLongPress;
   final ValueChanged<Stop>? onStopTap;
+
+  /// One of the signs along the lines.
+  final ValueChanged<TransitLine>? onLineTap;
+
+  /// One of the places of this person.
+  final ValueChanged<MapPlace>? onPlaceTap;
   final ValueChanged<UserReport>? onReportTap;
 
   @override
@@ -211,6 +221,11 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
 
   // What the map shows now, to upload only what changed.
   Object? _linesKey, _nearKey, _stopsKey, _reportsKey, _trafficKey, _visKey;
+  Object? _signsKey, _placesKey;
+  List<MapPlace> _places = const [];
+
+  /// Images of the signs that the style already has.
+  final _signs = <String>{};
   double? _busMinZoom;
   List<UserReport> _reports = const [];
   bool _syncing = false, _dirty = false;
@@ -282,15 +297,16 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     _ready = false;
     _linesKey = _nearKey = _stopsKey = null;
     _reportsKey = _trafficKey = _visKey = null;
+    _signsKey = _placesKey = null;
     _busMinZoom = null;
     _ids.clear();
+    _signs.clear();
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final brightness = theme.brightness;
     final dark = brightness == Brightness.dark;
-    final casing = cssHex(
-      (dark ? AppColorsDark.mapCasing : AppColorsLight.mapCasing).toARGB32(),
-    );
+    final casing = dark ? AppColorsDark.mapCasing : AppColorsLight.mapCasing;
+    final ink = MapInk.of(context, base: ref.read(mapLayersProvider).base);
     final reportStyles = {
       for (final t in ReportType.values) t: t.style(context),
     };
@@ -298,35 +314,26 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
 
     try {
       // Marker images, drawn by Flutter so they match the app's icons.
-      for (final e in reportStyles.entries) {
-        await map.addImage(
-          reportIcon(e.key),
-          await markerPng(
+      await addImages(map, {
+        for (final e in reportStyles.entries)
+          reportIcon(e.key): markerPng(
             icon: e.value.icon,
             color: e.value.color,
             fill: cs.surfaceContainerLowest,
             ring: e.value.color,
             shadow: true,
           ),
-          false,
-          imageScale,
-        );
-      }
-      await map.addImage(
-        'pin',
-        await markerPng(
+        'pin': markerPng(
           icon: Icons.location_on,
           color: cs.secondary,
           size: 48,
           iconSize: 44,
           shadow: true,
         ),
-        false,
-        imageScale,
-      );
+      });
 
       // Routes and traffic run under the street names.
-      final names = hasOwnLabels(_style ?? '') ? firstLabelLayer : null;
+      const names = firstLabelLayer;
 
       // Traffic, right above the basemap.
       if (liveTrafficAvailable) {
@@ -405,7 +412,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
           'traffic',
           'traffic-casing-$rank',
           ml.LineLayerProperties(
-            lineColor: casing,
+            lineColor: cssHex(casing.toARGB32()),
             lineOpacity: 0.85,
             lineWidth: [
               'step',
@@ -449,70 +456,20 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
       }
       _ids[_Group.traffic] = traffic;
 
-      // Transit lines: faint street buses, cased rapid transit, one layer
-      // per dash pattern (MapLibre cannot vary dashes per feature).
-      final groups = <String, double>{};
-      for (final m in TransitMode.values) {
-        final s = TransitModeStyle.of(m.styleKey, brightness: brightness);
-        groups.putIfAbsent(dashGroup(s), () => s.strokeWidth);
-      }
-      final lineIds = <String>[];
       // The network, and over it the lines near the rider.
-      for (final (source, casingWidth) in [('lines', 2), ('near', 4)]) {
+      final lineIds = <String>[];
+      for (final (source, casingWidth) in [('lines', 2.0), ('near', 4.0)]) {
         await map.addGeoJsonSource(source, _empty);
-        await map.addLineLayer(
-          source,
-          '$source-casing',
-          ml.LineLayerProperties(
-            lineColor: casing,
-            lineOpacity: ['get', 'a'],
-            lineWidth: [
-              '+',
-              ['get', 'w'],
-              casingWidth,
-            ],
-            lineCap: 'round',
-            lineJoin: 'round',
-          ),
-          filter: [
-            '!',
-            ['get', 'bus'],
-          ],
-          belowLayerId: names,
-          enableInteraction: false,
-        );
-        lineIds.add('$source-casing');
-        for (final MapEntry(key: g, value: w) in groups.entries) {
-          await map.addLineLayer(
+        lineIds.addAll(
+          await addLineLayers(
+            map,
             source,
-            '$source-$g',
-            ml.LineLayerProperties(
-              lineColor: ['get', 'color'],
-              lineOpacity: ['get', 'a'],
-              lineWidth: ['get', 'w'],
-              lineCap: 'round',
-              lineJoin: 'round',
-              lineDasharray: dashArray(g, w),
-            ),
-            filter: [
-              'all',
-              [
-                '!',
-                ['get', 'bus'],
-              ],
-              [
-                '==',
-                ['get', 'g'],
-                g,
-              ],
-            ],
+            casing: casing,
+            casingWidth: casingWidth,
             belowLayerId: names,
-            enableInteraction: false,
-          );
-          lineIds.add('$source-$g');
-        }
+          ),
+        );
       }
-      _ids[_Group.lines] = lineIds;
 
       // Reports heat under the stops, markers above them.
       await map.addGeoJsonSource('reports-all', _empty);
@@ -545,40 +502,15 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         maxzoom: 17,
       );
 
-      await map.addGeoJsonSource('stops', _empty);
-      final stopCircle = ml.CircleLayerProperties(
-        circleColor: ['get', 'color'],
-        circleRadius: [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          14,
-          3.5,
-          17,
-          7,
-        ],
-        circleStrokeColor: cssHex(cs.surfaceContainerLowest.toARGB32()),
-        circleStrokeWidth: 2,
-        circlePitchAlignment: 'map',
+      final marks = await addStopsAndSigns(
+        map,
+        ink: ink,
+        brightness: brightness,
+        ring: cs.surfaceContainerLowest,
+        signSources: const ['signs', 'near-signs'],
       );
-      await map.addCircleLayer(
-        'stops',
-        'stops-stations',
-        stopCircle,
-        minzoom: 14,
-        filter: ['get', 'station'],
-      );
-      await map.addCircleLayer(
-        'stops',
-        'stops-bus',
-        stopCircle,
-        minzoom: 15.5,
-        filter: [
-          '!',
-          ['get', 'station'],
-        ],
-      );
-      _ids[_Group.stops] = ['stops-stations', 'stops-bus'];
+      _ids[_Group.stops] = marks.stops;
+      _ids[_Group.lines] = [...lineIds, ...marks.signs];
 
       await map.addGeoJsonSource('reports', _empty);
       await map.addSymbolLayer(
@@ -592,6 +524,8 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         minzoom: 13,
       );
       _ids[_Group.reports] = ['reports-heat', 'reports-markers'];
+
+      await addPlacesLayer(map, ink: ink);
 
       await map.addGeoJsonSource('pin', _empty);
       await map.addSymbolLayer(
@@ -662,7 +596,6 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     final map = _map;
     if (map == null || !mounted) return;
     final brightness = Theme.of(context).brightness;
-    final cs = Theme.of(context).colorScheme;
     final layers = ref.read(mapLayersProvider);
     final net = ref.read(transitNetworkProvider).value;
     final liveTraffic = layers.traffic && liveTrafficAvailable;
@@ -690,21 +623,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     if (busMin != _busMinZoom) {
       if (_busMinZoom != null) await map.removeLayer('lines-bus');
       _busMinZoom = busMin;
-      await map.addLineLayer(
-        'lines',
-        'lines-bus',
-        const ml.LineLayerProperties(
-          lineColor: ['get', 'color'],
-          lineOpacity: ['get', 'a'],
-          lineWidth: 1.5,
-          lineCap: 'round',
-          lineJoin: 'round',
-        ),
-        belowLayerId: 'lines-casing',
-        minzoom: busMin,
-        filter: ['get', 'bus'],
-        enableInteraction: false,
-      );
+      await addBusLines(map, 'lines', minzoom: busMin);
       await map.setLayerVisibility('lines-bus', layers.lines);
       _ids[_Group.lines] = {...?_ids[_Group.lines], 'lines-bus'}.toList();
     }
@@ -742,17 +661,35 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
           'near',
           nearLines(net.lines, emphasized, brightness: brightness),
         );
+        final led = [
+          for (final l in net.lines)
+            if (emphasized.contains(l.id)) l,
+        ];
+        await addSignImages(map, led, brightness, _signs);
+        await map.setGeoJsonSource(
+          'near-signs',
+          signFeatures(
+            led,
+            anchors: {
+              ...signAnchors(led),
+              ...signAnchors(net.lines.where(alwaysSigned)),
+            },
+            stops: net.stopById,
+          ),
+        );
       }
     }
 
+    final places = ref.read(mapPlacesProvider);
+    if (places != _placesKey) {
+      _placesKey = _places = places;
+      await map.setGeoJsonSource('places', placeFeatures(places));
+    }
+
     if (net != null && layers.stops) {
-      final key = (net, brightness);
-      if (key != _stopsKey) {
-        _stopsKey = key;
-        await map.setGeoJsonSource(
-          'stops',
-          homeStops(net.stops, brightness: brightness, fallback: cs.primary),
-        );
+      if (net != _stopsKey) {
+        _stopsKey = net;
+        await map.setGeoJsonSource('stops', stopFeatures(net.stops));
       }
     }
 
@@ -779,6 +716,18 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         _trafficKey = key;
         await map.setGeoJsonSource('traffic', trafficLines(snap, brightness));
       }
+    }
+
+    // Last, because there are many to draw: the signs of the network.
+    if (net != null && layers.lines && net != _signsKey) {
+      _signsKey = net;
+      final signed = net.lines.where(alwaysSigned).toList()
+        ..sort((a, b) => a.mode.index.compareTo(b.mode.index));
+      await addSignImages(map, signed, brightness, _signs);
+      await map.setGeoJsonSource(
+        'signs',
+        signFeatures(signed, anchors: signAnchors(signed), stops: net.stopById),
+      );
     }
   }
 
@@ -833,6 +782,17 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     if (layerId.startsWith('stops')) {
       final stop = ref.read(transitNetworkProvider).value?.stopById[id];
       if (stop != null) widget.onStopTap?.call(stop);
+    } else if (layerId.startsWith('signs') ||
+        layerId.startsWith('near-signs')) {
+      final line = ref.read(transitNetworkProvider).value?.lineById[id];
+      if (line != null) widget.onLineTap?.call(line);
+    } else if (layerId == 'places') {
+      for (final p in _places) {
+        if (p.id == id) {
+          widget.onPlaceTap?.call(p);
+          return;
+        }
+      }
     } else if (layerId == 'reports-markers') {
       for (final r in _reports) {
         if (r.id == id) {
@@ -863,6 +823,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
       ..watch(transitNetworkProvider)
       ..watch(locationControllerProvider.select((s) => s.position != null))
       ..watch(nearbyStopsProvider)
+      ..watch(mapPlacesProvider)
       ..watch(focusReportsProvider)
       ..watch(reportsControllerProvider.select((s) => s.pending));
     if (layers.traffic && !liveTrafficAvailable) {

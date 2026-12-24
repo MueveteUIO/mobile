@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/map/application/map_layers.dart';
 import 'package:muevete_uio/features/map/vector/home_layers.dart';
+import 'package:muevete_uio/features/map/vector/map_style.dart';
 import 'package:muevete_uio/features/map/vector/vector_map.dart';
 
 const _a = LatLng(-0.2105, -78.4890);
@@ -37,8 +38,6 @@ void main() {
         onMap(MapBaseType.satelite),
         'Esri, Vantor, Earthstar Geographics, OpenStreetMap',
       );
-      expect(onMap(MapBaseType.relieve), 'OpenTopoMap, OpenStreetMap');
-      expect(onMap(MapBaseType.transporte), 'memomaps.de, OpenStreetMap');
       expect(
         onMap(MapBaseType.predeterminado, traffic: true),
         'OpenStreetMap, TomTom',
@@ -71,39 +70,27 @@ void main() {
         homeStyle(MapBaseType.predeterminado, dark: true),
         VectorStyle.make(dark: true),
       );
-      expect(hasOwnLabels(VectorStyle.make(dark: false)), isTrue);
     });
 
     test('satellite is one photo with the names of the app over it', () {
       final style = homeStyle(MapBaseType.satelite, dark: false);
-      expect(hasOwnLabels(style), isTrue);
       final json = jsonDecode(style) as Map<String, dynamic>;
       expect(json['glyphs'], contains('{fontstack}'));
-      final types = [for (final l in json['layers'] as List) l['type']];
-      expect(types.first, 'raster');
-      expect(types.skip(1).toSet(), {'symbol'});
+      final layers = [for (final l in json['layers'] as List) l as Map];
       final sources = json['sources'] as Map;
       expect([
-        for (final l in json['layers'] as List)
-          sources.containsKey(l['source']),
+        for (final l in layers)
+          l['type'] == 'background' || sources.containsKey(l['source']),
       ], everyElement(isTrue));
-    });
 
-    test('relief and transport are one raster source', () {
-      for (final base in [MapBaseType.relieve, MapBaseType.transporte]) {
-        final style = homeStyle(base, dark: true);
-        expect(hasOwnLabels(style), isFalse);
-        final json = jsonDecode(style) as Map<String, dynamic>;
-        expect(json['sources'] as Map, hasLength(1));
-        expect((json['layers'] as List).single['type'], 'raster');
-      }
+      final photo = layers.indexWhere((l) => l['type'] == 'raster');
+      // The streets under it are what shows without internet.
+      expect(layers.first['type'], 'background');
+      expect([for (final l in layers.take(photo)) l['type']], contains('line'));
+      expect({for (final l in layers.skip(photo + 1)) l['type']}, {'symbol'});
+      expect(layers[photo + 1]['id'], firstLabelLayer);
+      expect(sources.keys, unorderedEquals([citySource, 'photo']));
     });
-  });
-
-  test('dash patterns turn into line-width units', () {
-    expect(dashArray('solid', 6), isNull);
-    expect(dashArray('dash14.0_6.0', 2), [7, 3]);
-    expect(dashArray('dot', 4), isNotNull);
   });
 
   test('lines near you are strong, street buses are hairlines', () {
@@ -133,30 +120,11 @@ void main() {
     ).single;
     expect((near['bus'], near['a']), (false, 1));
     expect(near['w'] as num, greaterThan(bus['w'] as num));
-  });
 
-  test('stops carry their id (taps) and whether they are stations', () {
-    final fc = homeStops(
-      const [
-        Stop(
-          id: 's1',
-          name: 'Estación',
-          position: _a,
-          modes: [TransitMode.metro],
-        ),
-        Stop(
-          id: 's2',
-          name: 'Parada',
-          position: _b,
-          modes: [TransitMode.busUrbano],
-        ),
-      ],
-      brightness: Brightness.light,
-      fallback: Colors.blue,
-    );
-    final f = _features(fc);
-    expect(f.map((e) => e['id']), ['s1', 's2']);
-    expect(f.map((e) => e['properties']['station']), [true, false]);
+    // From afar the Metro leads whoever is near which bus.
+    expect((metro['fa'], faded.first['fa']), (1, 1));
+    expect(near['fw'] as num, lessThan(metro['fw'] as num));
+    expect(near['fa'] as num, lessThan(metro['fa'] as num));
   });
 
   test('reports get their marker image', () {

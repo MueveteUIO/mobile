@@ -229,14 +229,21 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 
 ## Mapa
 
+- El mapa se abre donde el teléfono estuvo por última vez, no en el Centro. Sin ese dato, enseña la ciudad.
 - Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas.
+- Solo hay dos mapas: el propio y la foto satelital. Los mapas de otros traen su propio idioma y tapan el nuestro. Bajo la foto van las calles, para que sin internet nunca quede en negro.
 - De lejos se lee la ciudad: su mancha es clara y el relieve se queda atrás. El relieve crece al acercarse y se va al llegar a la calle.
 - Las letras del mapa son las de la app: Barlow Condensed en calles y barrios, Atkinson en los lugares, y nunca un cero tachado.
 - Los lugares llevan el pictograma y el color de lo que son. Primero los que la gente usa para ubicarse: estaciones, centros comerciales, universidades, hospitales y mercados.
-- La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Caminar es punteado. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle.
+- La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Solo caminar es punteado: una línea de bus es continua. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle.
 - El mapa llega hasta arriba, pero se desvanece detrás de la hora y la batería del teléfono (`MapSheetLayout`): ningún nombre de calle las cruza.
+- Una línea nunca es solo un color: lleva su letrero a lo largo del trazo, el mismo de las listas (`signs.dart`). A cualquier distancia quedan igual de separados y siempre hay uno a la vista. Tocarlo abre la línea.
+- Las paradas aparecen por importancia: primero el Metro, luego Trole y Ecovía, y las de la calle al llegar a ella. Los dos andenes de una estación son un solo punto hasta que caben los dos.
+- Los lugares de cada persona son soles: los guardados y los tres a los que más va. Nada más en el mapa lleva ese color de relleno.
+- En una ruta se nombra dónde subir y dónde bajar, sin tapar lo que se camina. Con la ruta entera a la vista, ningún nombre del mapa la cruza. Las paradas de paso se nombran al acercarse.
+- Un mapa pequeño es un dibujo: no se arrastra, y al tocarlo se abre entero. Al elegir un punto, un panel dice en palabras dónde está.
 - Los recorridos estimados se dicen con texto en su página.
-- Lo urbano denso (85 líneas de barrio) no se pinta entero: aparece al elegir una línea.
+- De lejos mandan el Metro y los corredores. Los buses de barrio aparecen al acercarse o al elegir una línea, con un trazo más fino.
 
 ## Lenguaje
 
