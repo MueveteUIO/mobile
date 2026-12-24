@@ -16,6 +16,27 @@ void main() {
     expect(_res('values-es/map_texts.xml'), texts);
   });
 
+  test('only the shared pictures leave the app', () {
+    const main = 'android/app/src/main';
+    final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
+    final provider = RegExp(
+      '<provider.*?</provider>',
+      dotAll: true,
+    ).firstMatch(manifest)![0]!;
+    expect(provider, contains(r'android:authorities="${applicationId}.share"'));
+    expect(provider, contains('android:exported="false"'));
+    expect(
+      RegExp('<[a-z-]+-path .*')
+          .allMatches(_res('xml/share_paths.xml'))
+          .single[0],
+      '<cache-path name="share" path="share/" />',
+    );
+    final activity = File('$main/kotlin/ec/mueveteuio/app/MainActivity.kt')
+        .readAsStringSync();
+    expect(activity, contains('File(cacheDir, "share")'));
+    expect(activity, contains(r'"$packageName.share"'));
+  });
+
   test('the app starts with its mark, and never keeps anyone waiting', () {
     final route = MarkShape.route
         .map((p) => '${p.dx},${p.dy}'.replaceAll('.0', ''))

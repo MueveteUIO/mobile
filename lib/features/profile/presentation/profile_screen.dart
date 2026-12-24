@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/platform/say_aloud.dart';
+import '../../../core/platform/share_text.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -47,6 +50,7 @@ class ProfileScreen extends ConsumerWidget {
     // The trips go, and so do the notices already in the phone's hands.
     await ref.read(departureNoticesProvider).schedule(const [], exact: false);
     await ref.read(settingsProvider.notifier).clearLocalData();
+    unawaited(forgetShared());
     ref
       ..invalidate(learningProvider)
       ..invalidate(savedPlacesProvider)

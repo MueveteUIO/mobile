@@ -227,6 +227,7 @@ La marca es un viaje: una ruta sube el Pichincha, pasa ante el sol que el ecuado
 - **Buscar**: la marca de un color está en «¿A dónde vas?», donde empieza cada viaje.
 - **Sin nada que mostrar**: la misma ruta termina en una parada con el ícono de esa pantalla (`RouteToStop`).
 - **Llegar**: la marca a color se traza sola. Es la única celebración.
+- **Compartir**: la ruta viaja como imagen (`RoutePicture`), blanca sobre las líneas de la ciudad y hasta su parada roja: cada viaje dibuja su propia marca. Va con el texto, que llega aunque la imagen no cargue. Empieza en la primera parada, nunca donde está quien la envía.
 
 El azul de la marca (`AppBrandColors`) es igual de día y de noche, y sobre él se toca lo amarillo.
 

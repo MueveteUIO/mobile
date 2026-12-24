@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/clock.dart';
 import '../../../core/geo/geo.dart';
 import '../../../core/platform/share_text.dart';
+import '../../../core/platform/widget_image.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
@@ -25,6 +26,7 @@ import 'widgets/itinerary_map.dart';
 import 'widgets/itinerary_stops.dart';
 import 'widgets/leg_timeline.dart';
 import 'widgets/route_card.dart';
+import 'widgets/route_picture.dart';
 
 /// Resolves `/routes/:index` to an itinerary.
 class ItineraryLoader extends ConsumerWidget {
@@ -242,6 +244,22 @@ class _DetailState extends ConsumerState<_Detail> {
                           now: ref.read(clockProvider)(),
                           reduced: reduced,
                         ),
+                        picture: it.isWalkOnly
+                            ? null
+                            : () => pngOf(
+                                RoutePicture(
+                                  itinerary: it,
+                                  from: q.origin,
+                                  to: q.destination,
+                                  now: ref.read(clockProvider)(),
+                                  network: ref
+                                      .read(transitNetworkProvider)
+                                      .value,
+                                  reduced: reduced,
+                                ),
+                                view: View.of(context),
+                                width: RoutePicture.width,
+                              ),
                       ),
                       icon: Icon(Icons.adaptive.share),
                     ),
