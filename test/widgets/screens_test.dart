@@ -762,6 +762,26 @@ void main() {
       });
     }
 
+    testWidgets('the help of the search is read whole with the largest text', (
+      tester,
+    ) async {
+      final c = await pumpApp(
+        tester,
+        size: const Size(360, 760),
+        textScaler: const LargestAndroidText(),
+      );
+      await loadBodyFont(tester);
+      await pushTo(tester, c, '/search');
+      final help = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('Escribe desde dónde sales'),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(help.didExceedMaxLines, isFalse);
+      await tearDownApp(tester);
+    });
+
     testWidgets('the results keep their room with the largest text', (
       tester,
     ) async {

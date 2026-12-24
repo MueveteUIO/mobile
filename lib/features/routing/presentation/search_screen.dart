@@ -308,6 +308,7 @@ class _RouteFields extends StatelessWidget {
                 decoration: InputDecoration(
                   labelText: 'Desde',
                   helperText: originHelp,
+                  helperMaxLines: 2,
                   prefixIcon: ExcludeSemantics(
                     child: Icon(
                       Icons.radio_button_unchecked,
