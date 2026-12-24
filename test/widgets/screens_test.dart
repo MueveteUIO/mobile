@@ -12,6 +12,7 @@ import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart'
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/application/map_layers.dart';
 import 'package:muevete_uio/features/map/traffic/traffic_layer.dart';
+import 'package:muevete_uio/features/map/widgets/map_credits.dart';
 import 'package:muevete_uio/features/onboarding/presentation/network_poster.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart';
 import 'package:muevete_uio/features/profile/presentation/data_sources_screen.dart';
@@ -650,7 +651,13 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      for (final t in ['Fixture manual', 'OpenFreeMap y © OpenMapTiles']) {
+      for (final t in [
+        'Fixture manual',
+        'OpenFreeMap y © OpenMapTiles',
+        MapSource.esri.label,
+        MapSource.openTopoMap.label,
+        MapSource.memomaps.label,
+      ]) {
         await tester.scrollUntilVisible(find.text(t), 120, scrollable: page);
         expect(find.text(t), findsOneWidget);
       }
@@ -767,8 +774,11 @@ void main() {
       expect(c.read(mapLayersProvider).traffic, isFalse);
       await tester.tap(find.byTooltip('Capas y tipo de mapa'));
       await settle(tester, 10);
+      // The other layers stay where they are, for the next tap.
+      final stops = tester.getCenter(find.text('Paradas'));
       await tester.tap(find.text('Tráfico'));
       await settle(tester, 10);
+      expect(tester.getCenter(find.text('Paradas')), stops);
       await tester.tapAt(const Offset(20, 20)); // closes the sheet
       await settle(tester, 10);
       expect(c.read(mapLayersProvider).traffic, isTrue);

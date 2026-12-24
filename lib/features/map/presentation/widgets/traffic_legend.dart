@@ -85,9 +85,9 @@ class TrafficLegendPill extends ConsumerWidget {
         color: cs.surfaceContainerLowest,
         elevation: AppElevation.level2,
         shadowColor: cs.shadow.withValues(alpha: 0.3),
-        shape: const StadiumBorder(),
+        borderRadius: AppRadii.card,
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          borderRadius: AppRadii.card,
           onTap: () => showTrafficInfo(context),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),

@@ -10,7 +10,6 @@ import '../../../profile/application/settings_controller.dart';
 import '../../application/map_layers.dart';
 import '../../traffic/traffic_model.dart';
 import '../../widgets/uio_map.dart';
-import 'traffic_legend.dart';
 
 /// Google-Maps-style "Capas" sheet: map type thumbnails on top, map
 /// details (traffic, transit lines, stops, reports) as toggle tiles below.
@@ -33,7 +32,6 @@ class _LayersSheet extends ConsumerWidget {
     final layers = ref.watch(mapLayersProvider);
     final ctl = ref.read(mapLayersProvider.notifier);
     final haptics = ref.read(hapticsProvider);
-    final tt = Theme.of(context).textTheme;
     void toggle(void Function(bool) set, bool v) {
       haptics.selection();
       set(v);
@@ -117,20 +115,6 @@ class _LayersSheet extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           const _ReachTile(),
-          if (layers.traffic) ...[
-            const SizedBox(height: AppSpacing.lg),
-            const TrafficScale(),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              liveTrafficAvailable
-                  ? 'Velocidad real de TomTom Traffic, actualizada cada pocos minutos.'
-                  : 'Estimación por hora y día sobre las vías principales de '
-                        'Quito, corregida con los reportes de la comunidad.',
-              style: tt.bodySmall!.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
         ],
       ),
     );

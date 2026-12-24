@@ -5,6 +5,8 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/open_link.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
+import '../../map/traffic/traffic_model.dart';
+import '../../map/widgets/map_credits.dart';
 import 'profile_screen.dart';
 
 /// `/profile/sources`: data sources, disclaimer and map attribution.
@@ -127,6 +129,19 @@ class DataSourcesScreen extends ConsumerWidget {
                 'https://registry.opendata.aws/terrain-tiles/',
               ),
             ),
+            for (final (icon, use, credit) in [
+              (Icons.satellite_alt_outlined, 'Mapa Satélite', MapSource.esri),
+              (Icons.terrain_outlined, 'Mapa Relieve', MapSource.openTopoMap),
+              (Icons.directions_bus_outlined, 'Mapa Buses', MapSource.memomaps),
+              if (liveTrafficAvailable)
+                (Icons.traffic_outlined, 'Tráfico en vivo', MapSource.tomTom),
+            ])
+              ListTile(
+                leading: Icon(icon),
+                title: Text(credit.label),
+                subtitle: Text(use),
+                onTap: () => openLink(context, credit.url),
+              ),
             const SectionHeader('Lugares del buscador'),
             ListTile(
               leading: const Icon(Icons.storefront_outlined),
