@@ -306,9 +306,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
       ),
       map: ml.MapLibreMap(
         androidView: androidMapView,
-        styleString: VectorStyle.of(
-          dark: Theme.of(context).brightness == Brightness.dark,
-        ),
+        styleString: VectorStyle.of(context),
         initialCameraPosition: ml.CameraPosition(
           target: toMl(widget.from),
           zoom: 12,
@@ -322,6 +320,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
         compassEnabled: false,
         tiltGesturesEnabled: false,
         attributionButtonMargins: noCreditsButton,
+        cameraTargetBounds: cityBounds,
         minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
       ),
     );

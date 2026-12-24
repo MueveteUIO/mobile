@@ -59,8 +59,9 @@ jobs:
         with: { repository: MueveteUIO/api, path: api, persist-credentials: false }
       - name: ¿La app lleva la última red?
         run: |
-          cmp -s mobile/assets/data/transit_uio.json database/data/transit_uio.json ||
-            echo "::warning::La red de la app no es la de database@main. Ejecuta tool/sync_network."
+          cmp -s mobile/assets/data/transit_uio.json database/data/transit_uio.json &&
+          cmp -s mobile/assets/map/map_uio.pmtiles database/data/map_uio.pmtiles ||
+            echo "::warning::La red o el mapa de la app no son los de database@main. Ejecuta tool/sync_network."
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { working-directory: api }
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,13 +10,32 @@ double _contrast(Color a, Color b) {
   return x > y ? x / y : y / x;
 }
 
+Map<String, Object?> _json(String style) =>
+    jsonDecode(style) as Map<String, Object?>;
+
+List<Map<String, Object?>> _layers(Map<String, Object?> style) =>
+    (style['layers']! as List).cast();
+
+/// Everything written in quotes inside [value].
+Iterable<String> _words(Object? value) sync* {
+  switch (value) {
+    case String():
+      yield value;
+    case List():
+      for (final v in value) {
+        yield* _words(v);
+      }
+  }
+}
+
 void main() {
   for (final dark in [false, true]) {
-    final style = jsonDecode(mapStyle(dark: dark)) as Map<String, Object?>;
-    final layers = (style['layers']! as List).cast<Map<String, Object?>>();
+    final name = dark ? 'night' : 'day';
+    final style = _json(mapStyle(dark: dark, files: '/map'));
+    final layers = _layers(style);
     final p = dark ? MapPalette.night : MapPalette.day;
 
-    test('${dark ? 'night' : 'day'} style is well formed', () {
+    test('the $name style is well formed', () {
       final ids = [for (final l in layers) l['id']];
       expect(ids.toSet(), hasLength(ids.length));
       final sources = (style['sources']! as Map).keys.toSet();
@@ -29,12 +49,72 @@ void main() {
       expect(layers.take(cut).any((l) => l['type'] == 'symbol'), isFalse);
     });
 
-    test('${dark ? 'night' : 'day'} labels are readable', () {
+    test('the names of the $name map are readable', () {
       for (final ground in [p.land, p.block, p.campus]) {
         expect(_contrast(p.label, ground), greaterThan(7));
-        expect(_contrast(p.labelQuiet, ground), greaterThan(4.5));
+        for (final ink in [p.labelQuiet, p.health, p.learning, p.shopping]) {
+          expect(_contrast(ink, ground), greaterThan(4.5), reason: '$ink');
+        }
       }
       expect(_contrast(p.labelGreen, p.green), greaterThan(4.5));
+      expect(_contrast(p.labelWater, p.water), greaterThan(4.5));
     });
   }
+
+  test('with its files, the city asks nothing of the network', () {
+    final style = _json(mapStyle(dark: false, files: '/map'));
+    final city = (style['sources']! as Map)[citySource] as Map;
+    expect(city['url'], 'pmtiles://file:///map/map_uio.pmtiles');
+    expect(style['glyphs'], startsWith('file:///map/'));
+    expect(style['sprite'], startsWith('file:///map/'));
+  });
+
+  test('the letters and pictograms it asks for are there', () {
+    final signs =
+        jsonDecode(File('assets/map/signos.json').readAsStringSync()) as Map;
+    final layers = _layers(_json(mapStyle(dark: false, files: '/map')));
+    var signed = 0;
+    for (final l in layers.where((l) => l['type'] == 'symbol')) {
+      final layout = l['layout']! as Map;
+      for (final font in _words(layout['text-font'])) {
+        expect(
+          Directory('assets/map/letras/$font').existsSync(),
+          isTrue,
+          reason: font,
+        );
+      }
+      final icon = layout['icon-image'];
+      if (icon is String) expect(signs, contains(icon));
+      if (icon is List) signed++;
+    }
+    expect(signed, 1);
+  });
+
+  test('without them it is the same city, from OpenFreeMap', () {
+    final own = _json(mapStyle(dark: false, files: '/map'));
+    final far = _json(mapStyle(dark: false));
+    expect(
+      [for (final l in _layers(far)) l['id']],
+      [for (final l in _layers(own)) l['id']],
+    );
+    expect(
+      ((far['sources']! as Map)[citySource] as Map)['url'],
+      contains('openfreemap'),
+    );
+    // No pictograms there: asking for one would log an error on every tile.
+    expect(far, isNot(contains('sprite')));
+    expect(jsonEncode(far), isNot(contains('icon-image')));
+    expect(jsonEncode(far), isNot(contains('Barlow')));
+  });
+
+  test('the names grow with the letters of the phone', () {
+    num size(double letters) {
+      final l = _layers(
+        _json(mapStyle(dark: false, files: '/map', letters: letters)),
+      ).firstWhere((l) => l['id'] == 'names-major');
+      return ((l['layout']! as Map)['text-size'] as List)[4] as num;
+    }
+
+    expect(size(1.5), size(1) * 1.5);
+  });
 }

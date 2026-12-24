@@ -7,16 +7,29 @@ import 'package:flutter/material.dart' show Color;
 ///
 /// Built here instead of downloaded, so the map opens with its own background
 /// at once (never black), looks the same in every screen and can be tested.
-/// Data: OpenMapTiles schema served by OpenFreeMap (© OpenStreetMap), relief
-/// from the public Terrain Tiles on AWS.
+///
+/// Its data travels with the app (`MapFiles`): the streets of OpenStreetMap in
+/// the OpenMapTiles schema, the neighbourhoods and landmarks the search knows,
+/// and the app's own letters and pictograms. Without those files it draws the
+/// map of OpenFreeMap, which has the same layers. The relief comes from the
+/// public Terrain Tiles on AWS: with no signal the city is flat, but whole.
 class MapPalette {
   const MapPalette({
     required this.land,
     required this.block,
+    required this.city,
+    required this.works,
+    required this.field,
     required this.green,
+    required this.lawn,
+    required this.rock,
+    required this.snow,
+    required this.plaza,
     required this.water,
+    required this.stream,
     required this.campus,
     required this.building,
+    required this.landmark,
     required this.street,
     required this.streetEdge,
     required this.avenue,
@@ -25,24 +38,40 @@ class MapPalette {
     required this.label,
     required this.labelQuiet,
     required this.labelGreen,
+    required this.labelWater,
+    required this.health,
+    required this.learning,
+    required this.shopping,
     required this.halo,
     required this.shade,
     required this.light,
     required this.reliefStrength,
   });
 
-  final Color land, block, green, water, campus, building;
+  final Color land, block, city, works, field, green, lawn, rock, snow, plaza;
+  final Color water, stream, campus, building, landmark;
   final Color street, streetEdge, avenue, avenueEdge, path;
-  final Color label, labelQuiet, labelGreen, halo, shade, light;
+  final Color label, labelQuiet, labelGreen, labelWater;
+  final Color health, learning, shopping;
+  final Color halo, shade, light;
   final double reliefStrength;
 
   static const day = MapPalette(
     land: Color(0xFFEDEFF3),
     block: Color(0xFFF3F4F7),
+    city: Color(0xFFFCFCFE),
+    works: Color(0xFFE6E8EE),
+    field: Color(0xFFE2EADB),
     green: Color(0xFFCFE2CC),
+    lawn: Color(0xFFBEDABB),
+    rock: Color(0xFFDFDEDC),
+    snow: Color(0xFFFFFFFF),
+    plaza: Color(0xFFF7EFDA),
     water: Color(0xFFB9D2EC),
+    stream: Color(0xFFA3C3E6),
     campus: Color(0xFFE3E7F3),
     building: Color(0xFFE0E4EB),
+    landmark: Color(0xFFC8D3EC),
     street: Color(0xFFFFFFFF),
     streetEdge: Color(0xFFD5DAE3),
     avenue: Color(0xFFFFEDBD),
@@ -51,6 +80,10 @@ class MapPalette {
     label: Color(0xFF3A3F49), // 9.2:1 on land
     labelQuiet: Color(0xFF5B616D), // 5.4:1 on land
     labelGreen: Color(0xFF2F5E36), // 5.6:1 on green
+    labelWater: Color(0xFF28548A), // 4.9:1 on water
+    health: Color(0xFF0B6B66), // 5.4:1 on land
+    learning: Color(0xFF1C4396), // 7.9:1 on land
+    shopping: Color(0xFF7A5800), // 5.6:1 on land
     halo: Color(0xFFFFFFFF),
     shade: Color(0xFF4A5468),
     light: Color(0xFFFFFFFF),
@@ -60,10 +93,19 @@ class MapPalette {
   static const night = MapPalette(
     land: Color(0xFF14171E),
     block: Color(0xFF181C24),
+    city: Color(0xFF222734),
+    works: Color(0xFF1B1F28),
+    field: Color(0xFF17201C),
     green: Color(0xFF1B2C22),
+    lawn: Color(0xFF21382A),
+    rock: Color(0xFF21242C),
+    snow: Color(0xFF3A4150),
+    plaza: Color(0xFF2A2720),
     water: Color(0xFF16283F),
+    stream: Color(0xFF1F3A5A),
     campus: Color(0xFF1D2331),
     building: Color(0xFF21252F),
+    landmark: Color(0xFF2B3653),
     street: Color(0xFF2C313C),
     streetEdge: Color(0xFF0F1218),
     avenue: Color(0xFF4A4129),
@@ -72,6 +114,10 @@ class MapPalette {
     label: Color(0xFFD5D8E0), // 12.6:1 on land
     labelQuiet: Color(0xFFA3A8B4), // 7.5:1 on land
     labelGreen: Color(0xFF9CC4A3), // 7.6:1 on green
+    labelWater: Color(0xFF8FB4E0), // 6.9:1 on water
+    health: Color(0xFF7CCBC5),
+    learning: Color(0xFFB3C5FF),
+    shopping: Color(0xFFF0C667),
     halo: Color(0xFF12151C),
     shade: Color(0xFF000000),
     light: Color(0xFF3B4252),
@@ -82,6 +128,39 @@ class MapPalette {
 /// First layer that must stay above the transit lines: street names read over
 /// a route, not under it.
 const firstLabelLayer = 'names-minor';
+
+/// The source with the streets, buildings and names.
+const citySource = 'city';
+
+/// The letters of the map: the app's own typefaces, or the nearest ones that
+/// OpenFreeMap serves when [files] could not be unpacked.
+String mapFont(MapFont font, {required String? files}) => files == null
+    ? (font.bold ? 'Noto Sans Bold' : 'Noto Sans Regular')
+    : font.file;
+
+/// Who writes what on the map, like on the screens: Barlow Condensed for
+/// streets and neighbourhoods, Atkinson for what has to be read letter by
+/// letter.
+enum MapFont {
+  street('BarlowCondensed-Medium', bold: false),
+  place('BarlowCondensed-SemiBold', bold: true),
+  text('AtkinsonHyperlegible-Regular', bold: false),
+  strong('AtkinsonHyperlegible-Bold', bold: true);
+
+  const MapFont(this.file, {required this.bold});
+
+  final String file;
+  final bool bold;
+}
+
+/// Where each letter is. `glyphs` of any style of the app.
+String mapGlyphs({required String? files}) => files == null
+    ? 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
+    : 'file://$files/letras/{fontstack}/{range}.pbf';
+
+/// Where the pictograms are. `sprite` of any style of the app.
+String? mapSprite({required String? files}) =>
+    files == null ? null : 'file://$files/signos';
 
 String _hex(Color c) =>
     '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
@@ -100,15 +179,24 @@ List<Object> _is(String key, List<String> values) => [
   ['literal', values],
 ];
 
-/// The style as MapLibre JSON.
-String mapStyle({required bool dark}) => _style(dark: dark);
+/// The style as MapLibre JSON. [files] is where the map was unpacked;
+/// [letters], how much the person has enlarged the text of the phone.
+String mapStyle({required bool dark, String? files, double letters = 1}) =>
+    _style(dark: dark, files: files, letters: letters);
 
 /// Aerial photo with the app's own names over it. One layer of images: the
 /// provider's own names would be two more, three times the download and the
 /// drawing, and blurred on a phone screen.
-String satelliteStyle({required String tiles, required int maxzoom}) => _style(
+String satelliteStyle({
+  required String tiles,
+  required int maxzoom,
+  String? files,
+  double letters = 1,
+}) => _style(
   // Light names with a dark edge, which read over any photo.
   dark: true,
+  files: files,
+  letters: letters,
   photo: {
     'type': 'raster',
     'tiles': [tiles],
@@ -117,7 +205,12 @@ String satelliteStyle({required String tiles, required int maxzoom}) => _style(
   },
 );
 
-String _style({required bool dark, Map<String, Object>? photo}) {
+String _style({
+  required bool dark,
+  required String? files,
+  required double letters,
+  Map<String, Object>? photo,
+}) {
   final p = dark ? MapPalette.night : MapPalette.day;
   const name = [
     'coalesce',
@@ -131,15 +224,16 @@ String _style({required bool dark, Map<String, Object>? photo}) {
     Color color, {
     Object? filter,
     num minzoom = 0,
-    double opacity = 1,
+    Object opacity = 1,
+    Object? paint,
   }) => {
     'id': id,
     'type': 'fill',
-    'source': 'openmaptiles',
+    'source': citySource,
     'source-layer': from,
     'minzoom': minzoom,
     'filter': ?filter,
-    'paint': {'fill-color': _hex(color), 'fill-opacity': opacity},
+    'paint': {'fill-color': paint ?? _hex(color), 'fill-opacity': opacity},
   };
 
   Map<String, Object> road(
@@ -149,29 +243,31 @@ String _style({required bool dark, Map<String, Object>? photo}) {
     List<(num, num)> width, {
     num minzoom = 0,
     List<num>? dash,
+    bool tunnel = false,
   }) => {
     'id': id,
     'type': 'line',
-    'source': 'openmaptiles',
+    'source': citySource,
     'source-layer': 'transportation',
     'minzoom': minzoom,
     'filter': [
       'all',
       _is('class', classes),
       [
-        '!=',
+        tunnel ? '==' : '!=',
         ['get', 'brunnel'],
         'tunnel',
       ],
     ],
     'layout': {
-      'line-cap': dash == null ? 'round' : 'butt',
+      'line-cap': dash == null && !tunnel ? 'round' : 'butt',
       'line-join': 'round',
     },
     'paint': {
       'line-color': _hex(color),
       'line-width': _grow(width),
       'line-dasharray': ?dash,
+      if (tunnel) 'line-opacity': 0.45,
     },
   };
 
@@ -180,29 +276,33 @@ String _style({required bool dark, Map<String, Object>? photo}) {
     String from,
     Color color,
     List<(num, num)> size, {
+    required MapFont font,
     Object? filter,
     num minzoom = 0,
     num maxzoom = 24,
-    bool bold = false,
     bool alongLine = false,
     double spacing = 0,
     num wrap = 8,
+    Object? text,
+    Object? paint,
+    // What the pictogram is: a name of `signos`, or how to find it.
+    Object? sign,
   }) => {
     'id': id,
     'type': 'symbol',
-    'source': 'openmaptiles',
+    'source': citySource,
     'source-layer': from,
     'minzoom': minzoom,
     'maxzoom': maxzoom,
     'filter': ?filter,
     'layout': {
-      'text-field': name,
-      'text-font': [bold ? 'Noto Sans Bold' : 'Noto Sans Regular'],
+      'text-field': text ?? name,
+      'text-font': [mapFont(font, files: files)],
       'text-size': [
         'interpolate',
         ['linear'],
         ['zoom'],
-        for (final (z, s) in size) ...[z, s],
+        for (final (z, s) in size) ...[z, s * letters],
       ],
       'text-letter-spacing': spacing,
       'text-max-width': wrap,
@@ -210,18 +310,33 @@ String _style({required bool dark, Map<String, Object>? photo}) {
         'symbol-placement': 'line',
         'symbol-spacing': 320,
         'text-rotation-alignment': 'map',
-      } else
+      } else ...{
         'symbol-sort-key': [
           'coalesce',
           ['get', 'rank'],
           99,
         ],
+        'text-padding': 4,
+      },
+      if (sign != null && files != null) ...{
+        'icon-image': sign,
+        'icon-size': letters,
+        // The name goes where there is room around its pictogram.
+        'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
+        'text-radial-offset': 0.8,
+        'text-justify': 'auto',
+      },
     },
     'paint': {
       // A photo has every colour under the names: only white reads on all.
-      'text-color': photo == null ? _hex(color) : '#ffffff',
+      'text-color': photo == null ? paint ?? _hex(color) : '#ffffff',
       'text-halo-color': _hex(p.halo),
       'text-halo-width': 1.4,
+      if (sign != null && files != null) ...{
+        'icon-color': photo == null ? paint ?? _hex(color) : '#ffffff',
+        'icon-halo-color': _hex(p.halo),
+        'icon-halo-width': 1.4,
+      },
     },
   };
 
@@ -235,6 +350,26 @@ String _style({required bool dark, Map<String, Object>? photo}) {
     for (final (z, x) in w) (z, x + (z < 13 ? 0.6 : 1.6)),
   ];
 
+  // More places as the camera comes closer, the best known first.
+  final known = [
+    '<=',
+    [
+      'coalesce',
+      ['get', 'rank'],
+      99,
+    ],
+    [
+      'step',
+      ['zoom'],
+      2,
+      ...[13, 12],
+      ...[14, 20],
+      ...[15, 34],
+      ...[16, 45],
+      ...[17, 1000],
+    ],
+  ];
+
   final layers = [
     {
       'id': 'land',
@@ -242,18 +377,45 @@ String _style({required bool dark, Map<String, Object>? photo}) {
       'paint': {'background-color': _hex(p.land)},
     },
     fill(
+      'fields',
+      'landcover',
+      p.field,
+      filter: _is('class', ['farmland', 'scrub', 'grass']),
+    ),
+    fill(
       'blocks',
       'landuse',
       p.block,
-      filter: _is('class', ['residential', 'suburb', 'neighbourhood']),
+      // 'city' is ours; the rest, what an online map has instead.
+      filter: _is('class', [
+        'city',
+        ...['residential', 'suburb', 'neighbourhood'],
+      ]),
+      // Where the city ends is the first thing to see on the whole map.
+      paint: [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        ...[11, _hex(p.city)],
+        ...[13.5, _hex(p.block)],
+      ],
+    ),
+    fill(
+      'works',
+      'landuse',
+      p.works,
+      filter: _is('class', ['industrial', 'commercial', 'military', 'quarry']),
+      minzoom: 12,
     ),
     fill(
       'wild',
       'landcover',
       p.green,
-      filter: _is('class', ['wood', 'grass', 'farmland', 'wetland']),
-      opacity: 0.7,
+      filter: _is('class', ['wood', 'wetland']),
+      opacity: 0.8,
     ),
+    fill('rock', 'landcover', p.rock, filter: _is('class', ['rock', 'sand'])),
+    fill('snow', 'landcover', p.snow, filter: _is('class', ['ice'])),
     // The World Heritage area of Quito is a "protected area" too, and the
     // Centro Histórico is anything but a lawn. Real woods come from 'wild'.
     fill(
@@ -265,6 +427,13 @@ String _style({required bool dark, Map<String, Object>? photo}) {
         ['get', 'class'],
         'protected_area',
       ],
+    ),
+    fill(
+      'graves',
+      'landuse',
+      p.field,
+      filter: _is('class', ['cemetery']),
+      minzoom: 12,
     ),
     fill(
       'campus',
@@ -283,31 +452,124 @@ String _style({required bool dark, Map<String, Object>? photo}) {
           'interpolate',
           ['linear'],
           ['zoom'],
-          10,
-          p.reliefStrength,
-          14,
-          p.reliefStrength * 0.6,
-          16,
-          0,
+          // From afar the slopes pile up and bury the city.
+          ...[9, p.reliefStrength * 0.35],
+          ...[11, p.reliefStrength * 0.55],
+          ...[13, p.reliefStrength],
+          ...[14.5, p.reliefStrength * 0.6],
+          ...[16, 0],
         ],
         'hillshade-shadow-color': _hex(p.shade),
         'hillshade-highlight-color': _hex(p.light),
         'hillshade-accent-color': _hex(p.shade),
       },
     },
+    fill(
+      'courts',
+      'landuse',
+      p.lawn,
+      filter: _is('class', ['pitch', 'stadium']),
+      minzoom: 13,
+    ),
+    fill(
+      'squares',
+      'landuse',
+      p.plaza,
+      filter: _is('class', ['plaza']),
+      minzoom: 14,
+    ),
     fill('water', 'water', p.water),
+    {
+      'id': 'streams',
+      'type': 'line',
+      'source': citySource,
+      'source-layer': 'waterway',
+      'minzoom': 13,
+      'filter': _is('class', ['stream', 'canal', 'ditch', 'drain']),
+      'layout': {'line-cap': 'round', 'line-join': 'round'},
+      'paint': {
+        'line-color': _hex(p.stream),
+        'line-width': _grow([(13, 0.6), (18, 4)]),
+      },
+    },
     {
       'id': 'rivers',
       'type': 'line',
-      'source': 'openmaptiles',
+      'source': citySource,
       'source-layer': 'waterway',
-      'minzoom': 12,
+      'minzoom': 9,
+      'filter': _is('class', ['river']),
+      'layout': {'line-cap': 'round', 'line-join': 'round'},
       'paint': {
-        'line-color': _hex(p.water),
-        'line-width': _grow([(12, 0.8), (18, 6)]),
+        'line-color': _hex(p.stream),
+        'line-width': _grow([(9, 0.6), (13, 1.6), (18, 9)]),
       },
     },
-    fill('buildings', 'building', p.building, minzoom: 15),
+    fill(
+      'apron',
+      'aeroway',
+      p.works,
+      filter: _is('class', ['apron']),
+      minzoom: 12,
+    ),
+    {
+      'id': 'runways',
+      'type': 'line',
+      'source': citySource,
+      'source-layer': 'aeroway',
+      'minzoom': 10,
+      'filter': _is('class', ['runway', 'taxiway']),
+      'paint': {
+        'line-color': _hex(p.path),
+        'line-width': [
+          'interpolate',
+          ['exponential', 1.5],
+          ['zoom'],
+          for (final (z, runway, taxiway) in const [
+            (10, 1, 0.3),
+            (14, 12, 4),
+            (18, 120, 40),
+          ]) ...[
+            z,
+            [
+              'match',
+              ['get', 'class'],
+              'runway',
+              runway,
+              taxiway,
+            ],
+          ],
+        ],
+      },
+    },
+    fill(
+      'buildings',
+      'building',
+      p.building,
+      minzoom: 14.5,
+      opacity: [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        14.5,
+        0,
+        15.5,
+        1,
+      ],
+      // The ones people find their way by stand out.
+      paint: [
+        'case',
+        ['has', 'landmark'],
+        _hex(p.landmark),
+        _hex(p.building),
+      ],
+    ),
+    for (final (id, classes, color, width, minzoom) in [
+      ('small-under', small, p.streetEdge, smallWidth, 14),
+      ('middle-under', middle, p.streetEdge, middleWidth, 12),
+      ('big-under', big, p.avenueEdge, bigWidth, 11),
+    ])
+      road(id, classes, color, width, minzoom: minzoom, tunnel: true),
     road(
       'paths',
       ['path', 'pedestrian', 'track'],
@@ -326,54 +588,108 @@ String _style({required bool dark, Map<String, Object>? photo}) {
       firstLabelLayer,
       'transportation_name',
       p.labelQuiet,
-      [(15, 11), (18, 14)],
+      [(15, 12), (18, 16)],
+      font: MapFont.street,
       filter: _is('class', small),
-      minzoom: 15.5,
+      minzoom: 15,
       alongLine: true,
     ),
     label(
       'names-major',
       'transportation_name',
       p.label,
-      [(13, 11), (18, 15)],
+      [(13, 12), (18, 17)],
+      font: MapFont.street,
       filter: _is('class', [...big, ...middle]),
       minzoom: 13,
       alongLine: true,
     ),
     label(
-      'names-parks',
-      'poi',
-      p.labelGreen,
-      [(14, 11), (18, 14)],
-      filter: _is('class', ['park', 'garden', 'zoo']),
-      minzoom: 14.5,
+      'names-rivers',
+      'water_name',
+      p.labelWater,
+      [(13, 11), (17, 14)],
+      font: MapFont.text,
+      minzoom: 13,
+      alongLine: true,
     ),
     label(
       'names-landmarks',
       'poi',
       p.labelQuiet,
-      [(15, 11), (18, 13)],
-      filter: _is('class', [
-        'college',
-        'hospital',
-        'stadium',
-        'museum',
-        'town_hall',
-        'library',
-      ]),
-      minzoom: 15.5,
+      [(12, 11), (18, 13)],
+      font: MapFont.text,
+      filter: ['all', _is('class', _landmarks), known],
+      minzoom: 12,
+      sign: ['get', 'class'],
+      paint: [
+        'match',
+        ['get', 'class'],
+        ['hospital', 'clinic'],
+        _hex(p.health),
+        ['college', 'school', 'library'],
+        _hex(p.learning),
+        ['mall', 'market'],
+        _hex(p.shopping),
+        ['park', 'garden', 'zoo', 'stadium'],
+        _hex(p.labelGreen),
+        _hex(p.labelQuiet),
+      ],
     ),
-    label('names-peaks', 'mountain_peak', p.labelGreen, [
-      (10, 11),
-      (14, 14),
-    ], minzoom: 10),
+    label(
+      'names-peaks',
+      'mountain_peak',
+      p.labelGreen,
+      [(10, 11), (14, 13)],
+      font: MapFont.text,
+      minzoom: 10,
+      sign: 'peak',
+      text: [
+        'case',
+        ['has', 'ele'],
+        [
+          'concat',
+          name,
+          '\n',
+          [
+            'to-string',
+            ['get', 'ele'],
+          ],
+          ' m',
+        ],
+        name,
+      ],
+    ),
+    label(
+      'names-estates',
+      'place',
+      p.labelQuiet,
+      [(15, 12), (17, 14)],
+      font: MapFont.street,
+      filter: _is('class', ['estate', 'neighbourhood']),
+      minzoom: 15,
+      maxzoom: 17,
+      spacing: 0.02,
+    ),
     label(
       'names-barrios',
       'place',
       p.labelQuiet,
-      [(12, 11), (15, 14)],
-      filter: _is('class', ['suburb', 'quarter', 'neighbourhood']),
-      minzoom: 12,
+      [(12, 12), (15, 16)],
+      font: MapFont.place,
+      filter: _is('class', ['quarter']),
+      minzoom: 12.5,
+      maxzoom: 16.5,
+      spacing: 0.02,
+    ),
+    label(
+      'names-sectors',
+      'place',
+      p.label,
+      [(11, 12), (15, 18)],
+      font: MapFont.place,
+      filter: _is('class', ['suburb']),
+      minzoom: 11,
       maxzoom: 16,
       spacing: 0.02,
     ),
@@ -381,10 +697,22 @@ String _style({required bool dark, Map<String, Object>? photo}) {
       'names-towns',
       'place',
       p.label,
-      [(8, 12), (13, 17)],
-      filter: _is('class', ['city', 'town', 'village']),
-      maxzoom: 13,
-      bold: true,
+      [(8, 13), (13, 20)],
+      font: MapFont.place,
+      filter: _is('class', ['town', 'village']),
+      maxzoom: 14,
+      spacing: 0.01,
+    ),
+    // Inside the city its name says nothing.
+    label(
+      'names-city',
+      'place',
+      p.label,
+      [(8, 20), (12, 30)],
+      font: MapFont.place,
+      filter: _is('class', ['city']),
+      maxzoom: 12.5,
+      spacing: 0.01,
     ),
   ];
 
@@ -393,11 +721,14 @@ String _style({required bool dark, Map<String, Object>? photo}) {
     'name': 'MuéveteUIO ${dark ? 'noche' : 'día'}',
     // Flat, even light: extruded walls stay a shade of the city, not black.
     'light': {'anchor': 'viewport', 'color': '#ffffff', 'intensity': 0.12},
-    'glyphs': 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    'glyphs': mapGlyphs(files: files),
+    'sprite': ?mapSprite(files: files),
     'sources': {
-      'openmaptiles': {
+      citySource: {
         'type': 'vector',
-        'url': 'https://tiles.openfreemap.org/planet',
+        'url': files == null
+            ? 'https://tiles.openfreemap.org/planet'
+            : 'pmtiles://file://$files/map_uio.pmtiles',
       },
       if (photo != null)
         'photo': photo
@@ -421,3 +752,29 @@ String _style({required bool dark, Map<String, Object>? photo}) {
           ],
   });
 }
+
+/// The places people find their way by. Those of the map that travels with the
+/// app have a pictogram each, under the same name.
+const _landmarks = [
+  'airport',
+  'attraction',
+  'church',
+  'clinic',
+  'college',
+  'embassy',
+  'garden',
+  'hospital',
+  'library',
+  'mall',
+  'market',
+  'museum',
+  'park',
+  'plaza',
+  'school',
+  'stadium',
+  'terminal',
+  'theatre',
+  'town_hall',
+  'viewpoint',
+  'zoo',
+];

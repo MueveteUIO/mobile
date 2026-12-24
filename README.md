@@ -72,4 +72,4 @@ secretos del entorno `prod`: `ANDROID_KEYSTORE_BASE64`,
 mapa contienen datos de [OpenStreetMap](https://www.openstreetmap.org/copyright)
 (ODbL 1.0), y los negocios, de
 [Overture Maps](https://docs.overturemaps.org/guides/places/).
-Tipografías: SIL Open Font License 1.1.
+Tipografías: SIL Open Font License 1.1. Signos del mapa: Material Icons, Apache 2.0.

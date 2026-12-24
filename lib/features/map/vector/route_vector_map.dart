@@ -328,7 +328,6 @@ class _RouteVectorMapState extends State<RouteVectorMap>
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final pts = _all;
     final on = widget.interactive;
     return CreditedMap(
@@ -336,7 +335,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       margin: widget.creditsMargin,
       map: ml.MapLibreMap(
         androidView: androidMapView,
-        styleString: VectorStyle.of(dark: dark),
+        styleString: VectorStyle.of(context),
         initialCameraPosition: ml.CameraPosition(
           target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),
           zoom: 12,
@@ -354,6 +353,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
         doubleClickZoomEnabled: on,
         tiltGesturesEnabled: false,
         attributionButtonMargins: noCreditsButton,
+        cameraTargetBounds: cityBounds,
         minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
       ),
     );

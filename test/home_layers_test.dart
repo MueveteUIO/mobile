@@ -50,10 +50,7 @@ void main() {
         for (final c in homeCredits(base)) c.label,
       ];
       expect(labels(MapBaseType.satelite), contains('Powered by Esri'));
-      expect(
-        labels(MapBaseType.predeterminado),
-        containsAll(['© OpenMapTiles', 'OpenFreeMap']),
-      );
+      expect(labels(MapBaseType.predeterminado), contains('© OpenMapTiles'));
       // The photo has no relief under it.
       expect(labels(MapBaseType.satelite).join(), isNot(contains('Relieve')));
       for (final base in MapBaseType.values) {
@@ -65,16 +62,16 @@ void main() {
   });
 
   group('styles', () {
-    test('the normal map is the OpenFreeMap vector style', () {
+    test('the normal map is the vector style of the app', () {
       expect(
         homeStyle(MapBaseType.predeterminado, dark: false),
-        VectorStyle.light,
+        VectorStyle.make(dark: false),
       );
       expect(
         homeStyle(MapBaseType.predeterminado, dark: true),
-        VectorStyle.dark,
+        VectorStyle.make(dark: true),
       );
-      expect(hasOwnLabels(VectorStyle.light), isTrue);
+      expect(hasOwnLabels(VectorStyle.make(dark: false)), isTrue);
     });
 
     test('satellite is one photo with the names of the app over it', () {

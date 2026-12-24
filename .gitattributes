@@ -1,5 +1,9 @@
 * text=auto eol=lf
 pubspec.lock linguist-generated
 assets/data/*.json linguist-generated
+assets/map/** linguist-generated
+*.bin binary
+*.pbf binary
+*.pmtiles binary
 *.webp binary
 *.png binary

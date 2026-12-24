@@ -431,7 +431,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           ),
           child: ml.MapLibreMap(
             androidView: androidMapView,
-            styleString: VectorStyle.of(dark: dark),
+            styleString: VectorStyle.of(context),
             initialCameraPosition: ml.CameraPosition(
               target: toMl(start),
               zoom: 16,
@@ -460,6 +460,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
             ),
             compassEnabled: false,
             attributionButtonMargins: noCreditsButton,
+            cameraTargetBounds: cityBounds,
             minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
           ),
         ),

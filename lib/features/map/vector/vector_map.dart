@@ -10,10 +10,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
+import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/num_text.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../routing/domain/contours.dart';
 import '../widgets/map_credits.dart';
+import 'map_files.dart';
 import 'map_style.dart';
 
 /// Shared pieces of the GPU vector map (MapLibre Native).
@@ -34,12 +36,28 @@ final vectorMapsProvider = Provider<bool>((ref) {
 
 /// The app's own basemap (see [mapStyle]), quiet so the transit layers lead.
 abstract final class VectorStyle {
-  static final light = mapStyle(dark: false);
-  static final dark = mapStyle(dark: true);
-  static String of({required bool dark}) => dark ? VectorStyle.dark : light;
+  static final _made = <(bool, String?, double), String>{};
 
-  /// Fonts served by the style's glyph endpoint.
-  static const fontBold = ['Noto Sans Bold'];
+  /// The style for the theme and the text size of [context].
+  static String of(BuildContext context) => make(
+    dark: Theme.of(context).brightness == Brightness.dark,
+    letters: lettersOf(context),
+  );
+
+  /// The same text for the same map: the engine loads it again if it changes.
+  static String make({required bool dark, double letters = 1}) {
+    final files = MapFiles.folder;
+    return _made[(dark, files, letters)] ??= mapStyle(
+      dark: dark,
+      files: files,
+      letters: letters,
+    );
+  }
+
+  /// How much to enlarge the names on the map for this person. Up to half as
+  /// much again: past that, a few names would push all the others out.
+  static double lettersOf(BuildContext context) =>
+      textGrowth(context, 14).clamp(1.0, 1.5);
 
   /// Brand blue of the rider dot (matches the raster map's).
   static const rider = '#1A3E96';
@@ -55,6 +73,15 @@ const androidMapView = ml.AndroidMapView(
 /// Moves the engine's own credits button off the map. It cannot be turned off,
 /// and [CreditedMap] has the credits.
 const noCreditsButton = Point<num>(-100, -100);
+
+/// The middle of the map stays over the city: past it there are no streets,
+/// lines or places to show, and no way back in sight.
+final cityBounds = ml.CameraTargetBounds(
+  ml.LatLngBounds(
+    southwest: toMl(QuitoGeo.southWest),
+    northeast: toMl(QuitoGeo.northEast),
+  ),
+);
 
 /// Rests the map of a widget while another screen covers it: its last frame
 /// stays, and the phone does no work for a map nobody sees.
@@ -197,7 +224,7 @@ Future<void> addBuildings(
   required bool dark,
   String? belowLayerId,
 }) => map.addFillExtrusionLayer(
-  'openmaptiles',
+  citySource,
   'buildings-3d',
   ml.FillExtrusionLayerProperties(
     fillExtrusionColor: cssHex(

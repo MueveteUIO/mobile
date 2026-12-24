@@ -4,11 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'data/providers.dart';
+import 'features/map/vector/map_files.dart';
 
 /// App entry point.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
+  final (prefs, _) = await (
+    SharedPreferences.getInstance(),
+    MapFiles.unpack(),
+  ).wait;
   runApp(
     ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],

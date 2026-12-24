@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/open_link.dart';
+import '../vector/map_files.dart';
 
 /// Someone whose data is on the map.
 @immutable
@@ -69,8 +70,16 @@ abstract final class MapSource {
     onMap: 'TomTom',
   );
 
-  /// The app's own map.
-  static const streets = [osm, openMapTiles, openFreeMap, relief];
+  /// The names of the app's own map. OpenFreeMap serves it only to a phone
+  /// that could not unpack the one that travels with the app.
+  static List<MapCredit> get names => [
+    osm,
+    openMapTiles,
+    if (MapFiles.folder == null) openFreeMap,
+  ];
+
+  /// The app's own map, whole.
+  static List<MapCredit> get streets => [...names, relief];
 }
 
 /// A map with the credits its data asks for in a corner.
