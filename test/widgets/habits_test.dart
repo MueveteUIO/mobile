@@ -62,6 +62,28 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('larger text gets a wider chip', (tester) async {
+      final corner = Place.near(epn, 'Av. Universitaria y Av. La Gasca');
+      final widths = <double>[];
+      for (final scaler in const [TextScaler.noScaling, LargestAndroidText()]) {
+        await pumpApp(
+          tester,
+          textScaler: scaler,
+          prefs: {
+            'search.recents': jsonEncode([corner.toJson()]),
+          },
+        );
+        final name = find.descendant(
+          of: find.byTooltip('Ir a ${corner.name}'),
+          matching: find.text(corner.brief, findRichText: true),
+        );
+        widths.add(tester.getSize(name.first).width);
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      }
+      expect(widths, [180, 240]);
+    });
+
     testWidgets('the place of this hour jumps ahead, and only then', (
       tester,
     ) async {

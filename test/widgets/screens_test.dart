@@ -2,12 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/theme/app_theme.dart';
-import 'package:muevete_uio/core/theme/app_tokens.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart';
@@ -29,6 +27,29 @@ import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dar
 
 import '../fixtures/fixtures.dart';
 import 'harness.dart';
+
+/// The mini network with a first line that charges by the stretch.
+Map<String, dynamic> _ruralJson() {
+  final json = jsonDecode(miniNetworkJson()) as Map<String, dynamic>;
+  final line = (json['lines'] as List).first as Map<String, dynamic>;
+  final count = (line['stopIds'] as List).length;
+  line['sections'] = {
+    'validFrom': '2027-01-01',
+    'points': ['La Marín', 'Conocoto'],
+    'stops': [for (var i = 0; i < count; i++) i == 0 ? 0 : 1],
+    'full': [
+      [0.4, 0.65],
+      [0.65, 0.4],
+    ],
+    'reduced': [
+      [0.2, 0.32],
+      [0.32, 0.2],
+    ],
+  };
+  return json;
+}
+
+final _ruralLine = '/lines/${miniNetwork().lines.first.id}';
 
 void main() {
   group('ReportType ↔ ReportTypeStyle', () {
@@ -444,22 +465,7 @@ void main() {
     });
 
     testWidgets('a rural line says what each stretch costs', (tester) async {
-      final json = jsonDecode(miniNetworkJson()) as Map<String, dynamic>;
-      final line = (json['lines'] as List).first as Map<String, dynamic>;
-      final count = (line['stopIds'] as List).length;
-      line['sections'] = {
-        'validFrom': '2027-01-01',
-        'points': ['La Marín', 'Conocoto'],
-        'stops': [for (var i = 0; i < count; i++) i == 0 ? 0 : 1],
-        'full': [
-          [0.4, 0.65],
-          [0.65, 0.4],
-        ],
-        'reduced': [
-          [0.2, 0.32],
-          [0.32, 0.2],
-        ],
-      };
+      final json = _ruralJson();
       for (final (day, announced) in [
         (DateTime(2026, 12, 31), findsOneWidget),
         (DateTime(2027), findsNothing),
@@ -470,7 +476,7 @@ void main() {
           clock: () => day,
           size: const Size(360, 1600),
         );
-        await goTo(tester, c, '/lines/${line['id']}');
+        await goTo(tester, c, _ruralLine);
         await tester.tap(find.text('Tarifas'));
         await settle(tester, 5);
         // Until then, what is paid today comes first.
@@ -481,6 +487,39 @@ void main() {
           find.bySemanticsLabel('Conocoto: 65 centavos, reducida 32 centavos'),
           findsOneWidget,
         );
+        await tearDownApp(tester);
+      }
+    });
+
+    testWidgets('the prices by stretch are whole with larger text', (
+      tester,
+    ) async {
+      await loadBodyFont(tester);
+      final json = _ruralJson();
+      for (final scaler in const [
+        TextScaler.noScaling,
+        TextScaler.linear(1.25),
+        TextScaler.linear(2),
+        LargestAndroidText(),
+      ]) {
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => DateTime(2027),
+          size: const Size(360, 1600),
+          textScaler: scaler,
+        );
+        await goTo(tester, c, _ruralLine);
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        for (final text in ['Bajas en', 'General', 'Reducida', 'Conocoto']) {
+          expectOneLine(
+            tester,
+            find.text(text, findRichText: true).last,
+            reason: '$text at $scaler',
+          );
+        }
+        expectNoLayoutErrors(tester);
         await tearDownApp(tester);
       }
     });
@@ -662,6 +701,34 @@ void main() {
       });
     }
 
+    for (final loc in [
+      ...screens,
+      '/search',
+      '/onboarding',
+      routesLocation(),
+      routesLocation('/0'),
+    ]) {
+      final name = Uri.parse(loc).path;
+      testWidgets('no overflow with the largest text of Android: $name', (
+        tester,
+      ) async {
+        final c = await pumpApp(tester, textScaler: const LargestAndroidText());
+        await (screens.contains(loc) ? goTo : pushTo)(tester, c, loc);
+        expectNoLayoutErrors(tester);
+        await tearDownApp(tester);
+      });
+    }
+
+    testWidgets('the results keep their room with the largest text', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester, textScale: 2);
+      await pushTo(tester, c, routesLocation());
+      expect(tester.getSize(find.byType(AppBar).last).height, lessThan(81));
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
     testWidgets('no overflow at textScaler 2.0: trip and its bar', (
       tester,
     ) async {
@@ -717,16 +784,7 @@ void main() {
     testWidgets('the map types keep their whole name with larger text', (
       tester,
     ) async {
-      // The square letters of the tests are wider than real ones.
-      await tester.runAsync(() {
-        final font = FontLoader(AppTypography.bodyFamily);
-        for (final weight in ['Regular', 'Bold']) {
-          font.addFont(
-            rootBundle.load('assets/fonts/AtkinsonHyperlegible-$weight.ttf'),
-          );
-        }
-        return font.load();
-      });
+      await loadBodyFont(tester);
       for (final scale in [1.0, 1.25, 1.6, 2.0]) {
         await pumpApp(tester, textScale: scale);
         await tester.tap(find.byTooltip('Capas y tipo de mapa'));
@@ -738,16 +796,9 @@ void main() {
         };
         expect(rows, hasLength(scale < 1.5 ? 1 : 2), reason: 'at $scale');
         for (final type in MapBaseType.values) {
-          final name = tester.renderObject<RenderParagraph>(
-            find.descendant(
-              of: find.text(type.label),
-              matching: find.byType(RichText),
-            ),
-          );
-          expect(name.didExceedMaxLines, isFalse, reason: '$type at $scale');
-          expect(
-            name.getMaxIntrinsicWidth(double.infinity),
-            lessThanOrEqualTo(name.constraints.maxWidth),
+          expectOneLine(
+            tester,
+            find.text(type.label),
             reason: '$type at $scale',
           );
         }

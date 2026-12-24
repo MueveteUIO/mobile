@@ -590,20 +590,30 @@ class _PriceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.textScalerOf(context).scale(76);
+    final growth = textGrowth(context, style.fontSize!);
     Widget price(String text) => SizedBox(
-      width: width,
+      width: 76 * growth,
       child: NumText(text, style: style, textAlign: TextAlign.end),
     );
+    final place = NumText(name, style: style);
+    final prices = [price(full), price(reduced)];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Expanded(child: NumText(name, style: style)),
-          price(full),
-          price(reduced),
-        ],
-      ),
+      // With large text the prices leave no room for a name beside them.
+      child: growth > 1.4
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (name.isNotEmpty) place,
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: prices),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: place),
+                ...prices,
+              ],
+            ),
     );
   }
 }

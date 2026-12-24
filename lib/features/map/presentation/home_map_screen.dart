@@ -743,7 +743,7 @@ class _QuickPlaces extends ConsumerWidget {
     }
     if (shown.isEmpty) return const SizedBox.shrink();
     // Wider with larger text, and still room to see that another follows.
-    final widest = MediaQuery.textScalerOf(context).scale(180).clamp(180, 240);
+    final widest = (180 * textGrowth(context, 15)).clamp(180, 240);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(

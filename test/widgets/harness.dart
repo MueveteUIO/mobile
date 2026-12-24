@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -215,6 +216,69 @@ class FailingTransitRepository implements TransitRepository {
       Future.error(const FormatException('transit_uio.json inválido'));
 }
 
+/// The largest text of Android 14: twice the size for what is small, and the
+/// same size for what already was large.
+class LargestAndroidText extends TextScaler {
+  const LargestAndroidText();
+
+  static const _sizes = [
+    (8.0, 16.0),
+    (10.0, 20.0),
+    (12.0, 24.0),
+    (14.0, 26.0),
+    (18.0, 30.0),
+    (20.0, 34.0),
+    (24.0, 36.0),
+    (30.0, 38.0),
+    (100.0, 100.0),
+  ];
+
+  @override
+  double scale(double fontSize) {
+    if (fontSize <= _sizes.first.$1) return fontSize * 2;
+    for (var i = 1; i < _sizes.length; i++) {
+      final (from, small) = _sizes[i - 1];
+      final (to, large) = _sizes[i];
+      if (fontSize <= to) {
+        return small + (large - small) * (fontSize - from) / (to - from);
+      }
+    }
+    return fontSize;
+  }
+
+  @override
+  double get textScaleFactor => 2;
+}
+
+/// Loads the letters of the app: the square ones of the tests are wider.
+Future<void> loadBodyFont(WidgetTester tester) => tester.runAsync(() {
+  final font = FontLoader(AppTypography.bodyFamily);
+  for (final weight in ['Regular', 'Bold']) {
+    font.addFont(
+      rootBundle.load('assets/fonts/AtkinsonHyperlegible-$weight.ttf'),
+    );
+  }
+  return font.load();
+});
+
+/// Whether [text] is written whole and in one line.
+void expectOneLine(WidgetTester tester, Finder text, {String? reason}) {
+  final found = find.descendant(
+    of: text,
+    matching: find.byType(RichText),
+    matchRoot: true,
+  );
+  expect(found, findsWidgets, reason: reason);
+  for (final p in tester.renderObjectList<RenderParagraph>(found)) {
+    expect(p.didExceedMaxLines, isFalse, reason: reason);
+    expect(
+      p.getMaxIntrinsicWidth(double.infinity),
+      lessThanOrEqualTo(p.constraints.maxWidth),
+      reason: reason,
+    );
+  }
+}
+
 /// Pumps the full app with test overrides and returns its container.
 Future<ProviderContainer> pumpApp(
   WidgetTester tester, {
@@ -222,6 +286,7 @@ Future<ProviderContainer> pumpApp(
   bool onboarded = true,
   Map<String, Object> prefs = const {},
   double textScale = 1,
+  TextScaler? textScaler,
   Size size = const Size(360, 800),
   ThemeMode? themeMode,
   LocationService? locationService,
@@ -281,7 +346,14 @@ Future<ProviderContainer> pumpApp(
         ),
       ],
       retry: (_, _) => null,
-      child: const MuevemeApp(),
+      child: textScaler == null
+          ? const MuevemeApp()
+          : Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: const MuevemeApp(),
+              ),
+            ),
     ),
   );
   await settle(tester);
