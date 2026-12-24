@@ -202,7 +202,7 @@ def signs(flutter):
                 }
             x += size[0]
         (OUT / f"signos{suffix}.png").write_bytes(png(sheet))
-        (OUT / f"signos{suffix}.json").write_text(json.dumps(index, separators=(",", ":")) + "\n", encoding="utf-8")
+        (OUT / f"signos{suffix}.json").write_text(json.dumps(index, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 
 
 def main(flutter):
