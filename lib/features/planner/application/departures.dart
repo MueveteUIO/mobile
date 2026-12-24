@@ -90,13 +90,13 @@ class Departure {
 }
 
 /// The dates of [trip], grouped by the days that share a timetable: one plan
-/// serves the group.
+/// serves the group. Holidays go apart, as some lines have hours of their own.
 Iterable<List<DateTime>> _arrivals(RecurringTrip trip, DateTime now) {
-  final groups = <DayKind, List<DateTime>>{};
+  final groups = <Object, List<DateTime>>{};
   final end = now.add(kDeparturesAhead);
   var at = trip.nextArrival(now);
   while (at != null && at.isBefore(end)) {
-    groups.putIfAbsent(dayKind(at), () => []).add(at);
+    groups.putIfAbsent(isHoliday(at) ? at : dayKind(at), () => []).add(at);
     at = trip.nextArrival(at);
   }
   return groups.values;

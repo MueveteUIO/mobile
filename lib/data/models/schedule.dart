@@ -12,6 +12,20 @@ DayKind dayKind(DateTime date) =>
     ? DayKind.saturday
     : DayKind.weekday;
 
+/// Whether the city's own buses run Saturday's service on the holiday [date]:
+/// so they do when it falls on a Tuesday, a Friday or a Saturday, except on New
+/// Year's Day. See `docs/INVESTIGACION.md` in the database repository.
+bool cityHolidayIsSaturday(DateTime date) =>
+    isHoliday(date) &&
+    !_isNewYear(date) &&
+    const {
+      DateTime.tuesday,
+      DateTime.friday,
+      DateTime.saturday,
+    }.contains(date.weekday);
+
+bool _isNewYear(DateTime date) => date.month == 1 && date.day == 1;
+
 /// Daily service window, in minutes from midnight. `end` may be past 24 h
 /// (e.g. 00:30 → 1470) when service crosses midnight.
 class ServiceWindow {
@@ -70,7 +84,12 @@ class ServiceWindow {
 /// (see [Schedule.always]) means the line always operates.
 class Schedule {
   /// Creates a schedule.
-  const Schedule({this.weekday, this.saturday, this.sunday});
+  const Schedule({
+    this.weekday,
+    this.saturday,
+    this.sunday,
+    this.cityHolidays = false,
+  });
 
   /// A schedule that never restricts service (used when data is missing).
   static const Schedule always = Schedule(
@@ -90,6 +109,7 @@ class Schedule {
       weekday: weekday,
       saturday: day('saturday'),
       sunday: day('sunday'),
+      cityHolidays: map['cityHolidays'] == true,
     );
   }
 
@@ -102,12 +122,34 @@ class Schedule {
   /// Sunday / holiday window (`null` = no service).
   final ServiceWindow? sunday;
 
-  /// Window applying to the calendar day of [date].
-  ServiceWindow? windowFor(DateTime date) => switch (dayKind(date)) {
-    DayKind.saturday => saturday,
-    DayKind.sunday => sunday,
-    DayKind.weekday => weekday,
-  };
+  /// Whether holidays go by [cityHolidayIsSaturday], with a start at 08:00 on
+  /// New Year's Day: the Trolebús, the Ecovía and their feeders.
+  final bool cityHolidays;
+
+  /// When the city's buses start on New Year's Day, minutes from midnight.
+  static const _newYearStart = 8 * 60;
+
+  /// Window applying to the calendar day of [date]. Same rule as
+  /// `network.operates` in the database.
+  ServiceWindow? windowFor(DateTime date) {
+    if (cityHolidays) {
+      if (cityHolidayIsSaturday(date)) return saturday;
+      if (_isNewYear(date)) {
+        final day = sunday;
+        return day == null || day.startMinute >= _newYearStart
+            ? day
+            : ServiceWindow(
+                startMinute: _newYearStart,
+                endMinute: day.endMinute,
+              );
+      }
+    }
+    return switch (dayKind(date)) {
+      DayKind.saturday => saturday,
+      DayKind.sunday => sunday,
+      DayKind.weekday => weekday,
+    };
+  }
 
   /// Whether the line operates at [time], including service that started
   /// the previous day and runs past midnight.
@@ -155,6 +197,7 @@ class Schedule {
     'weekday': weekday?.toJson(),
     'saturday': saturday?.toJson(),
     'sunday': sunday?.toJson(),
+    if (cityHolidays) 'cityHolidays': true,
   };
 }
 
