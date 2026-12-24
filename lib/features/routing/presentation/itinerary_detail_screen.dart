@@ -159,11 +159,11 @@ class _DetailState extends ConsumerState<_Detail> {
     }
     final going = ref.watch(liveTripProvider)?.isAlong(q, it) ?? false;
     final height = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top;
+    // A button and the air around it.
+    const button = kMinInteractiveDimension + AppSpacing.sm * 2;
     // Pulled all the way up, the sheet stops under the way back.
-    final bar =
-        MediaQuery.paddingOf(context).top +
-        kMinInteractiveDimension +
-        AppSpacing.sm * 2;
+    final bar = top + button;
     // The pin stands on the point it marks, so it needs its own height too: a
     // trip that ends up north would hide it behind the buttons. On its side,
     // the phone has no room for both and the route comes first.
@@ -174,6 +174,8 @@ class _DetailState extends ConsumerState<_Detail> {
       48,
       sheet + 24,
     );
+    // Between the two buttons, where no route is drawn.
+    final credits = EdgeInsets.fromLTRB(button, top + AppSpacing.lg, button, 0);
     final overMap = IconButton.styleFrom(
       backgroundColor: cs.brightness == Brightness.dark
           ? cs.surfaceContainerHigh
@@ -209,18 +211,13 @@ class _DetailState extends ConsumerState<_Detail> {
                 destination: it.legs.lastOrNull?.to.position,
                 highlighted: _highlight,
                 padding: frame,
-                creditsTop: bar,
+                creditsMargin: credits,
               )
             : ItineraryMap(
                 itinerary: it,
                 highlighted: _highlight,
                 padding: frame,
-                creditsMargin: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  bar,
-                  AppSpacing.md,
-                  0,
-                ),
+                creditsMargin: credits,
               ),
         overlays: [
           Positioned(

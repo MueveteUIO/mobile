@@ -61,7 +61,7 @@ class RouteVectorMap extends StatefulWidget {
     this.highlighted,
     this.padding = const EdgeInsets.all(32),
     this.interactive = true,
-    this.creditsTop = AppSpacing.md,
+    this.creditsMargin = const EdgeInsets.all(AppSpacing.md),
   });
 
   final List<RoutePart> parts;
@@ -79,8 +79,8 @@ class RouteVectorMap extends StatefulWidget {
   final EdgeInsets padding;
   final bool interactive;
 
-  /// Where the map credits start, clear of the buttons laid over the map.
-  final double creditsTop;
+  /// Keeps the map credits clear of the buttons laid over the map.
+  final EdgeInsets creditsMargin;
 
   @override
   State<RouteVectorMap> createState() => _RouteVectorMapState();
@@ -296,12 +296,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final on = widget.interactive;
     return CreditedMap(
       credits: MapSource.streets,
-      margin: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        widget.creditsTop,
-        AppSpacing.md,
-        AppSpacing.md,
-      ),
+      margin: widget.creditsMargin,
       map: ml.MapLibreMap(
         androidView: androidMapView,
         styleString: VectorStyle.of(dark: dark),
