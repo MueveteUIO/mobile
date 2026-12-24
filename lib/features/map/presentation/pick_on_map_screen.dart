@@ -59,9 +59,7 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                     margin: const EdgeInsets.all(AppSpacing.md),
                     map: ml.MapLibreMap(
                       androidView: androidMapView,
-                      styleString: VectorStyle.of(
-                        dark: Theme.of(context).brightness == Brightness.dark,
-                      ),
+                      styleString: VectorStyle.of(context),
                       initialCameraPosition: ml.CameraPosition(
                         target: toMl(_center),
                         zoom: 15.5,
@@ -74,6 +72,7 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                       compassEnabled: false,
                       tiltGesturesEnabled: false,
                       attributionButtonMargins: noCreditsButton,
+                      cameraTargetBounds: cityBounds,
                       minMaxZoomPreference: const ml.MinMaxZoomPreference(
                         10,
                         19,

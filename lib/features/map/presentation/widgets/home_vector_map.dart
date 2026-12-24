@@ -139,7 +139,7 @@ class HomeVectorController {
   }
 }
 
-/// The home map on the GPU vector engine (MapLibre + OpenFreeMap): the
+/// The home map on the GPU vector engine (MapLibre): the
 /// same layers as the raster map, drawn as style layers, plus the native
 /// location puck, which MapLibre animates between GPS fixes so the rider
 /// glides instead of jumping once a second.
@@ -848,7 +848,11 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     final layers = ref.watch(mapLayersProvider);
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final style = homeStyle(layers.base, dark: dark);
+    final style = homeStyle(
+      layers.base,
+      dark: dark,
+      letters: VectorStyle.lettersOf(context),
+    );
     if (style != _style) {
       // MapLibre reloads the style and calls [_onStyle] again.
       _style = style;
@@ -918,6 +922,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
                 ),
           compassEnabled: false,
           attributionButtonMargins: noCreditsButton,
+          cameraTargetBounds: cityBounds,
           minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
         ),
       ),

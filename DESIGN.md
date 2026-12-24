@@ -230,6 +230,9 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 ## Mapa
 
 - Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas.
+- De lejos se lee la ciudad: su mancha es clara y el relieve se queda atrás. El relieve crece al acercarse y se va al llegar a la calle.
+- Las letras del mapa son las de la app: Barlow Condensed en calles y barrios, Atkinson en los lugares, y nunca un cero tachado.
+- Los lugares llevan el pictograma y el color de lo que son. Primero los que la gente usa para ubicarse: estaciones, centros comerciales, universidades, hospitales y mercados.
 - La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Caminar es punteado. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle.
 - El mapa llega hasta arriba, pero se desvanece detrás de la hora y la batería del teléfono (`MapSheetLayout`): ningún nombre de calle las cruza.
 - Los recorridos estimados se dicen con texto en su página.

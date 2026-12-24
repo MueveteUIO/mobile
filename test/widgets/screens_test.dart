@@ -657,7 +657,7 @@ void main() {
           .first;
       for (final t in [
         // Whose map it is, before the long list of the press.
-        'OpenFreeMap y © OpenMapTiles',
+        MapSource.openMapTiles.label,
         MapSource.esri.label,
         MapSource.openTopoMap.label,
         MapSource.memomaps.label,

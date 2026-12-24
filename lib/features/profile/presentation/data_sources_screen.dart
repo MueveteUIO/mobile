@@ -70,9 +70,11 @@ class DataSourcesScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.layers_outlined),
-              title: const Text('OpenFreeMap y © OpenMapTiles'),
-              subtitle: const Text('Mapa vectorial'),
-              onTap: () => openLink(context, 'https://openfreemap.org'),
+              title: const Text('© OpenMapTiles'),
+              subtitle: const Text(
+                'Orden de los datos del mapa, con licencia CC-BY',
+              ),
+              onTap: () => openLink(context, 'https://www.openmaptiles.org/'),
             ),
             ListTile(
               leading: const Icon(Icons.terrain_outlined),

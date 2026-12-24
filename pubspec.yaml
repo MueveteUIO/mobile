@@ -51,6 +51,7 @@ dependencies:
   timezone: ^0.11.2
 
 dev_dependencies:
+  crypto: ^3.0.6
   flutter_test:
     sdk: flutter
 
@@ -76,6 +77,12 @@ flutter:
   # The network travels with the app: it works without signal.
   assets:
     - assets/data/
+    # The map: `MapFiles` puts it on the phone.
+    - assets/map/
+    - assets/map/letras/AtkinsonHyperlegible-Bold/
+    - assets/map/letras/AtkinsonHyperlegible-Regular/
+    - assets/map/letras/BarlowCondensed-Medium/
+    - assets/map/letras/BarlowCondensed-SemiBold/
 
   # Quito 2026 typography (SIL Open Font License 1.1, see assets/fonts/OFL-*.txt).
   fonts:

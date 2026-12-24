@@ -13,6 +13,7 @@ import '../traffic/road_network.dart';
 import '../traffic/traffic_model.dart';
 import '../widgets/map_credits.dart';
 import '../widgets/uio_map.dart';
+import 'map_files.dart';
 import 'map_style.dart';
 import 'vector_map.dart';
 
@@ -20,18 +21,21 @@ import 'vector_map.dart';
 /// app's own types. Pure (no map engine), so it is unit-tested on the host;
 /// the widget only uploads these collections and styles them.
 
-/// Glyphs for the raster styles (cluster counts, labels), same as the
-/// vector style.
-const _glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-
 /// Style for [base]: the app's vector basemap for the normal map, the same
 /// names over the photo for satellite, and a raster style for relief and
 /// transport.
-String homeStyle(MapBaseType base, {required bool dark}) {
-  if (base == MapBaseType.predeterminado) return VectorStyle.of(dark: dark);
+String homeStyle(MapBaseType base, {required bool dark, double letters = 1}) {
+  if (base == MapBaseType.predeterminado) {
+    return VectorStyle.make(dark: dark, letters: letters);
+  }
   final t = base.tileStyle(dark ? Brightness.dark : Brightness.light);
   return base == MapBaseType.satelite
-      ? satelliteStyle(tiles: t.urlTemplate, maxzoom: t.maxNativeZoom)
+      ? satelliteStyle(
+          tiles: t.urlTemplate,
+          maxzoom: t.maxNativeZoom,
+          files: MapFiles.folder,
+          letters: letters,
+        )
       : rasterStyle(t);
 }
 
@@ -39,12 +43,10 @@ String homeStyle(MapBaseType base, {required bool dark}) {
 List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
   ...switch (base) {
     MapBaseType.predeterminado => MapSource.streets,
-    MapBaseType.satelite => const [
+    MapBaseType.satelite => [
       MapSource.esri,
       MapSource.poweredByEsri,
-      MapSource.osm,
-      MapSource.openMapTiles,
-      MapSource.openFreeMap,
+      ...MapSource.names,
     ],
     _ => base.tileStyle(Brightness.light).credits,
   },
@@ -55,7 +57,8 @@ List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
 String rasterStyle(UioTileStyle t) {
   return jsonEncode({
     'version': 8,
-    'glyphs': _glyphs,
+    // Of the labels the app adds (how many reports there are).
+    'glyphs': mapGlyphs(files: MapFiles.folder),
     'sources': {
       'raster': {
         'type': 'raster',

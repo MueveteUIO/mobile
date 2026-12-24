@@ -19,7 +19,7 @@ Finder get _button => find.descendant(
 );
 
 Widget _map({
-  List<MapCredit> credits = MapSource.streets,
+  List<MapCredit>? credits,
   Alignment corner = Alignment.topRight,
   Brightness theme = Brightness.light,
   double textScale = 1,
@@ -28,7 +28,7 @@ Widget _map({
   home: MediaQuery(
     data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
     child: CreditedMap(
-      credits: credits,
+      credits: credits ?? MapSource.streets,
       corner: corner,
       margin: const EdgeInsets.all(16),
       map: const ColoredBox(color: Colors.white),

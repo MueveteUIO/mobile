@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stamps assets/map with what is in it. The app unpacks the map again when the
+# stamp changes: run this after `map_letters.py`; `sync_network` already does.
+set -euo pipefail
+cd "$(dirname "$0")/../assets/map"
+find . -type f ! -name version.txt | LC_ALL=C sort | while read -r f; do
+  printf '%s\n' "$f"
+  cat "$f"
+done | sha256sum | cut -c1-12 > version.txt
