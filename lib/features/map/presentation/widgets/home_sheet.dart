@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/brand/brand_mark.dart';
 import '../../../../core/geo/geo.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -57,7 +58,7 @@ class SearchPill extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.search, color: cs.primary),
+                    BrandMark(height: AppSizes.iconMd, ink: cs.primary),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Text(

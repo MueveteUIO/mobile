@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/brand.py. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp"
+            android:viewportWidth="108" android:viewportHeight="108">
+            <group android:pivotX="54" android:pivotY="54"
+                android:scaleX="0.88" android:scaleY="0.88">
+                <path android:fillColor="#FFD66B"
+                    android:pathData="M73.96,45.39 73.85,44.28 73.67,43.18 73.42,42.10 73.27,41.57 72.94,40.60 41.06,40.60 40.73,41.57 40.44,42.64 40.33,43.18 40.15,44.28 40.08,44.83 40.01,45.94 40.01,47.06 40.04,47.61 40.15,48.72 40.23,49.27 40.41,50.20 40.74,50.05 41.10,49.91 41.47,49.80 41.85,49.71 42.23,49.65 42.61,49.61 43.00,49.60 43.39,49.61 43.77,49.65 44.15,49.71 44.53,49.80 44.90,49.91 45.26,50.05 45.61,50.21 45.95,50.39 46.28,50.59 46.59,50.82 46.89,51.06 47.17,51.33 48.50,52.66 56.83,44.33 57.11,44.06 57.41,43.82 57.72,43.59 58.05,43.39 58.39,43.21 58.74,43.05 59.10,42.91 59.47,42.80 59.85,42.71 60.23,42.65 60.61,42.61 61.00,42.60 61.39,42.61 61.77,42.65 62.15,42.71 62.53,42.80 62.90,42.91 63.26,43.05 63.61,43.21 63.95,43.39 64.28,43.59 64.59,43.82 64.89,44.06 65.17,44.33 73.02,52.18 73.27,51.43 73.56,50.36 73.77,49.27 73.85,48.72 73.92,48.17 73.99,47.06 74.00,46.50ZM71.72,38.00 71.13,37.06 70.49,36.15 69.78,35.29 69.02,34.48 68.21,33.72 67.35,33.01 66.44,32.37 65.50,31.78 64.52,31.25 63.51,30.79 62.46,30.40 61.40,30.08 60.32,29.83 59.22,29.65 58.11,29.54 57.00,29.50 55.89,29.54 54.78,29.65 53.68,29.83 52.60,30.08 51.54,30.40 50.49,30.79 49.48,31.25 48.50,31.78 47.56,32.37 46.65,33.01 45.79,33.72 44.98,34.48 44.22,35.29 43.51,36.15 42.87,37.06 42.56,37.52 42.06,38.40 71.94,38.40Z" />
+                <path android:name="route" android:pathData="M24,68.5 30,68.5 43,55.5 48.5,61 61,48.5 76,63.5"
+                    android:strokeColor="#FFFFFF" android:strokeWidth="7"
+                    android:strokeLineCap="round" android:strokeLineJoin="round"
+                    android:trimPathEnd="0" />
+                <group android:name="stop" android:pivotX="78" android:pivotY="65.5"
+                    android:scaleX="0" android:scaleY="0">
+                    <path android:fillColor="#FFFFFF" android:pathData="M69,65.5a9,9 0 1 0 18,0a9,9 0 1 0 -18,0Z" />
+                    <path android:fillColor="#B5141B" android:pathData="M72.8,65.5a5.2,5.2 0 1 0 10.4,0a5.2,5.2 0 1 0 -10.4,0Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="route">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd"
+                android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
+                android:duration="620"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="stop">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX"
+                    android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
+                    android:startOffset="480" android:duration="320"
+                    android:interpolator="@android:interpolator/overshoot" />
+                <objectAnimator android:propertyName="scaleY"
+                    android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
+                    android:startOffset="480" android:duration="320"
+                    android:interpolator="@android:interpolator/overshoot" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

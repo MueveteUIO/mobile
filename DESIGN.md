@@ -218,6 +218,18 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 - **Doce como mínimo.** Nada bajo 12 sp, y horas, precios y avisos nunca en `bodySmall`.
 - **Plano.** Si una superficie separa, no hace falta sombra. Solo flotan la hoja, el buscador y Reportar.
 
+## Identidad
+
+La marca es un viaje: una ruta sube el Pichincha, pasa ante el sol que el ecuador corta en dos y llega a una parada ([docs/brand](docs/brand/README.md)). La app la usa cuando significa eso, no como adorno.
+
+- **Abrir**: la ruta se traza y se abre su parada. Dura menos de un segundo y no hace esperar a nadie.
+- **Bienvenida**: Quito colgado del ecuador, donde está de verdad, dibujado por sus líneas. La web empieza igual.
+- **Buscar**: la marca de un color está en «¿A dónde vas?», donde empieza cada viaje.
+- **Sin nada que mostrar**: la misma ruta termina en una parada con el ícono de esa pantalla (`RouteToStop`).
+- **Llegar**: la marca a color se traza sola. Es la única celebración.
+
+El azul de la marca (`AppBrandColors`) es igual de día y de noche, y sobre él se toca lo amarillo.
+
 ## Pantallas
 
 - **Tres pestañas**: Mapa, Líneas y Mis viajes.
@@ -225,7 +237,7 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 - **Resultados**: la mejor ruta primero. Las líneas que quizá no pasan van al final, con el motivo.
 - **En viaje**: una instrucción a la vez. Si la espera se alarga, ofrece otra ruta. Lo que va por horario se dice con «unas», «~» o «puede ser», y no se pinta de alerta.
 - **Reportar**: ocho opciones en dos filas y una pregunta. Se envía al tocar y se puede deshacer 5 segundos.
-- **Bienvenida**: la red real de Quito trazándose y una sola pregunta, la que cambia el precio.
+- **Bienvenida**: una frase y una sola pregunta, la que cambia el precio.
 
 ## Mapa
 
