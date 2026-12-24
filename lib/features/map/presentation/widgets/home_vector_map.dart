@@ -865,6 +865,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
     return ColoredBox(
       color: theme.colorScheme.surfaceContainer,
       child: ml.MapLibreMap(
+        androidView: androidMapView,
         styleString: style,
         initialCameraPosition: ml.CameraPosition(
           target: toMl(widget.initialCenter),

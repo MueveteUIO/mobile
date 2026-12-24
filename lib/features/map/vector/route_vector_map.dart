@@ -296,6 +296,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final pts = _all;
     final on = widget.interactive;
     return ml.MapLibreMap(
+      androidView: androidMapView,
       styleString: VectorStyle.of(dark: dark),
       initialCameraPosition: ml.CameraPosition(
         target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),

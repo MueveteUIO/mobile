@@ -62,6 +62,36 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('two points called by the same corner are one', (tester) async {
+    Place near(double metres) => Place.near(
+      LatLng(ccElRecreo.latitude + metres / 111195, ccElRecreo.longitude),
+      'Av. Maldonado y Ayapamba',
+    );
+    final c = await pumpApp(
+      tester,
+      prefs: {
+        'search.recents': jsonEncode([
+          near(0).toJson(),
+          near(300).toJson(),
+          near(2000).toJson(),
+        ]),
+      },
+    );
+    List<double> recents() => [
+      for (final p in c.read(recentPlacesProvider)) p.position.latitude,
+    ];
+    expect(recents(), [
+      near(0).position.latitude,
+      near(2000).position.latitude,
+    ]);
+    c.read(recentPlacesProvider.notifier).add(near(-200));
+    expect(recents(), [
+      near(-200).position.latitude,
+      near(2000).position.latitude,
+    ]);
+    await tearDownApp(tester);
+  });
+
   test('a name without a proper noun goes in lower case', () {
     expect(Place.point(epn).spoken, 'un punto en el mapa');
     expect(Place.current(epn).spoken, 'tu ubicación');

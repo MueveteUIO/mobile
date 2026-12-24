@@ -141,7 +141,11 @@ class RecentPlacesController extends Notifier<List<Place>> {
     try {
       final list = jsonDecode(raw);
       if (list is! List) return const [];
-      final places = [for (final e in list) ?Place.tryFromJson(e)];
+      final places = <Place>[];
+      for (final e in list) {
+        final p = Place.tryFromJson(e);
+        if (p != null && !places.any((q) => _same(p, q))) places.add(p);
+      }
       if (places.any((p) => p.unnamed)) unawaited(_name());
       return places;
     } on FormatException {
@@ -178,16 +182,20 @@ class RecentPlacesController extends Notifier<List<Place>> {
     }
   }
 
+  /// Two taps on the same corner are the same place, and so are two points
+  /// called by the same corner: the list could not tell them apart.
+  static bool _same(Place a, Place b) {
+    final byName = a.kind == PlaceKind.mapPoint && !a.unnamed;
+    return a.name == b.name &&
+        GeoUtils.haversine(a.position, b.position) < (byName ? 500 : 150);
+  }
+
   void add(Place place) {
     if (place.kind == PlaceKind.currentLocation) return;
-    // Two taps on the same corner are the same place.
-    bool same(Place p) =>
-        p.name == place.name &&
-        GeoUtils.haversine(p.position, place.position) < 150;
     state = [
       place,
       for (final p in state)
-        if (!same(p)) p,
+        if (!_same(p, place)) p,
     ].take(max).toList();
     ref
         .read(sharedPreferencesProvider)

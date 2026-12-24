@@ -416,6 +416,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     return Stack(
       children: [
         ml.MapLibreMap(
+          androidView: androidMapView,
           styleString: VectorStyle.of(dark: dark),
           initialCameraPosition: ml.CameraPosition(
             target: toMl(start),

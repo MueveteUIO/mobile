@@ -296,6 +296,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
   @override
   Widget build(BuildContext context) {
     return ml.MapLibreMap(
+      androidView: androidMapView,
       styleString: VectorStyle.of(
         dark: Theme.of(context).brightness == Brightness.dark,
       ),

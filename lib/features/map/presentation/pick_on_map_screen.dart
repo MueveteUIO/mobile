@@ -54,6 +54,7 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
           Positioned.fill(
             child: ref.watch(vectorMapsProvider)
                 ? ml.MapLibreMap(
+                    androidView: androidMapView,
                     styleString: VectorStyle.of(
                       dark: Theme.of(context).brightness == Brightness.dark,
                     ),
