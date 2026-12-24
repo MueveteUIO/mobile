@@ -533,13 +533,15 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
               ),
             ],
           );
+    final darkMap =
+        layers.base == MapBaseType.satelite ||
+        Theme.of(context).brightness == Brightness.dark;
     return StatusBarIcons(
-      light:
-          layers.base == MapBaseType.satelite ||
-          Theme.of(context).brightness == Brightness.dark,
+      light: darkMap,
       child: Scaffold(
         body: MapSheetLayout(
           map: map,
+          darkMap: darkMap,
           controller: _sheet,
           overlays: [
             if (layers.traffic)

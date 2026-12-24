@@ -10,6 +10,7 @@ class MapSheetLayout extends StatefulWidget {
     required this.map,
     required this.sheetChildren,
     this.overlays = const [],
+    this.darkMap,
     this.initialSize = AppSizes.sheetPeek,
     this.minSize = AppSizes.sheetPeek,
     this.maxSize = AppSizes.sheetFull,
@@ -27,6 +28,10 @@ class MapSheetLayout extends StatefulWidget {
   /// Widgets positioned above the map (search pill, FABs). They receive the
   /// current sheet height through [MapSheetOverlay].
   final List<Widget> overlays;
+
+  /// Whether the map is dark under the phone's clock and battery, as aerial
+  /// photos are in either theme. The theme's own brightness if left out.
+  final bool? darkMap;
 
   final double initialSize;
   final double minSize;
@@ -92,6 +97,14 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
         return Stack(
           children: [
             Positioned.fill(child: RepaintBoundary(child: widget.map)),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _StatusBarVeil(
+                dark: widget.darkMap ?? cs.brightness == Brightness.dark,
+              ),
+            ),
             Positioned.fill(
               child: ValueListenableBuilder<double>(
                 valueListenable: _size,
@@ -163,6 +176,40 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Fades the map out behind the phone's clock and battery: street names ran
+/// through them.
+class _StatusBarVeil extends StatelessWidget {
+  const _StatusBarVeil({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    if (top == 0) return const SizedBox.shrink();
+    final color = dark ? AppColorsDark.surface : AppColorsLight.surface;
+    return IgnorePointer(
+      child: SizedBox(
+        height: top + AppSpacing.lg,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                color.withValues(alpha: .88),
+                color.withValues(alpha: .8),
+                color.withValues(alpha: 0),
+              ],
+              stops: [0, top / (top + AppSpacing.lg), 1],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

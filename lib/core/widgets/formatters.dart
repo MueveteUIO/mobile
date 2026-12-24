@@ -1,13 +1,26 @@
 /// Spanish (Ecuador) formatting helpers (DESIGN.md › Contenido y tono).
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' show TimeOfDay;
+
+import '../clock.dart';
 
 abstract final class Fmt {
   static String _two(int v) => v.toString().padLeft(2, '0');
 
-  /// 24 h clock: "07:54".
+  /// 24 h clock: "07:54". Seconds are dropped, as on the phone's own clock: an
+  /// hour to leave is never late.
   static String time(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+
+  /// [t] to the nearest minute, as [duration] rounds: leaving at 08:30, a trip
+  /// of "44 min" gets there at 09:14, not at 09:13.
+  static DateTime nearestMinute(DateTime t) =>
+      t.add(const Duration(seconds: 30));
+
+  /// 24 h clock of an arrival.
+  static String eta(DateTime t) => time(nearestMinute(t));
 
   /// 24 h clock for a [TimeOfDay].
   static String timeOfDay(TimeOfDay t) => '${_two(t.hour)}:${_two(t.minute)}';
@@ -63,15 +76,23 @@ abstract final class Fmt {
   }
 
   /// "Llegas 08:25, en 12 min", without the wait when there is none left.
-  /// [about]: the hour is a guess.
+  /// The wait is counted from the minute the phone shows, so that both add up,
+  /// but never says a minute more than what is left. [about]: the hour is a
+  /// guess.
   static String arrival(
     DateTime at, {
     required DateTime now,
     bool about = false,
   }) {
     final left = at.difference(now);
-    return 'Llegas ${about ? '~' : ''}${time(at)}'
-        '${left.inSeconds < 30 ? '' : ', en ${duration(left)}'}';
+    final wait = Duration(
+      minutes: math.min(
+        nearestMinute(at).difference(wholeMinute(now)).inMinutes,
+        (left.inSeconds / 60).ceil(),
+      ),
+    );
+    return 'Llegas ${about ? '~' : ''}${eta(at)}'
+        '${left.inSeconds < 30 ? '' : ', en ${duration(wait)}'}';
   }
 
   /// Rounded minutes (at least 1).

@@ -172,7 +172,7 @@ class LegTimeline extends ConsumerWidget {
             _rich(
               context,
               'Bájate',
-              ' en ${leg.to.name} a las ${Fmt.time(leg.endTime.add(delay))}',
+              ' en ${leg.to.name} a las ${Fmt.eta(leg.endTime.add(delay))}',
             ),
           ],
         );
@@ -193,7 +193,7 @@ class LegTimeline extends ConsumerWidget {
     rows.add(
       _Row(
         icon: Icon(Icons.location_on, color: cs.secondary, size: 28),
-        time: Fmt.time(it.arriveAt.add(delay)),
+        time: Fmt.eta(it.arriveAt.add(delay)),
         title: _rich(context, 'Llegas', ' a $destinationName'),
       ),
     );

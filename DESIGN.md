@@ -231,6 +231,7 @@ Los valores de arriba viven en `lib/core/theme/app_tokens.dart` y `app_theme.dar
 
 - Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas.
 - La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Caminar es punteado. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle.
+- El mapa llega hasta arriba, pero se desvanece detrás de la hora y la batería del teléfono (`MapSheetLayout`): ningún nombre de calle las cruza.
 - Los recorridos estimados se dicen con texto en su página.
 - Lo urbano denso (85 líneas de barrio) no se pinta entero: aparece al elegir una línea.
 

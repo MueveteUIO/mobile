@@ -476,7 +476,7 @@ class _TripState extends ConsumerState<_Trip> {
     final live = _live;
     final it = _trip.itinerary;
     final at = live?.arrival ?? it.departAt.add(it.duration);
-    if (live == null) return 'Llegas ~${Fmt.time(at)}';
+    if (live == null) return 'Llegas ~${Fmt.eta(at)}';
     return Fmt.arrival(
       at,
       now: ref.read(clockProvider)(),

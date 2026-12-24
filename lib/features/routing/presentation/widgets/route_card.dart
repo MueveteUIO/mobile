@@ -93,7 +93,7 @@ class RouteCard extends StatelessWidget {
           ? 'sin transbordos'
           : Fmt.plural(it.transfers, 'transbordo', 'transbordos'),
       if (lines.isNotEmpty) lines else 'sólo a pie',
-      'sale a las ${Fmt.time(it.departAt)}, llega a las ${Fmt.time(it.arriveAt)}',
+      'sale a las ${Fmt.time(it.departAt)}, llega a las ${Fmt.eta(it.arriveAt)}',
       ?warning,
       ...labels,
       if (reportCount > 0) '$reportCount reportes en la ruta',
@@ -151,7 +151,7 @@ class RouteCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 NumText(
                   [
-                    'Llegas ${Fmt.time(it.arriveAt)}',
+                    'Llegas ${Fmt.eta(it.arriveAt)}',
                     '$walkMin min a pie',
                     if (it.usesUnverifiedData) 'dato aprox.',
                   ].join(', '),
