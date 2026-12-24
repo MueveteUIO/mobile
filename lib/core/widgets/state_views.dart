@@ -159,7 +159,10 @@ class EmptyState extends StatelessWidget {
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            OutlinedButton(onPressed: onAction, child: NumText(actionLabel!)),
+            OutlinedButton(
+              onPressed: onAction,
+              child: NumText(actionLabel!, textAlign: TextAlign.center),
+            ),
           ],
         ],
       ),
