@@ -45,7 +45,7 @@ class DataSourcesScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      Text(
+                      NumText(
                         meta?.disclaimer ??
                             'Los recorridos, horarios, frecuencias y tarifas son '
                                 'aproximados y pueden cambiar. Confirma en las fuentes '
@@ -135,9 +135,11 @@ class DataSourcesScreen extends ConsumerWidget {
             else if (meta != null) ...[
               ListTile(
                 title: NumText(
-                  meta.generatedAt == null
-                      ? 'Versión ${meta.version}'
-                      : 'Actualizado el ${_day(meta.generatedAt!)}',
+                  [
+                    'Versión ${meta.version}',
+                    if (meta.generatedAt != null)
+                      'del ${_day(meta.generatedAt!)}',
+                  ].join(', '),
                 ),
                 subtitle: meta.coverage == null ? null : Text(meta.coverage!),
               ),
@@ -172,7 +174,7 @@ class DataSourcesScreen extends ConsumerWidget {
   }
 }
 
-/// "2026-11-17" as "17-nov-2026".
+/// "2026-11-17" as "17 nov 2026".
 String _day(String iso) {
   final d = DateTime.tryParse(iso);
   return d == null ? iso : Fmt.shortDate(d);
