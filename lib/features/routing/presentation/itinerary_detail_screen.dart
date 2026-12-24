@@ -159,11 +159,23 @@ class _DetailState extends ConsumerState<_Detail> {
     }
     final going = ref.watch(liveTripProvider)?.isAlong(q, it) ?? false;
     final height = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top;
+    // A button and the air around it.
+    const button = kMinInteractiveDimension + AppSpacing.sm * 2;
     // Pulled all the way up, the sheet stops under the way back.
-    final bar =
-        MediaQuery.paddingOf(context).top +
-        kMinInteractiveDimension +
-        AppSpacing.sm * 2;
+    final bar = top + button;
+    // The pin stands on the point it marks, so it needs its own height too: a
+    // trip that ends up north would hide it behind the buttons. On its side,
+    // the phone has no room for both and the route comes first.
+    final sheet = height * AppSizes.sheetHalf;
+    final frame = EdgeInsets.fromLTRB(
+      48,
+      math.min(bar + 48, height - sheet - 120),
+      48,
+      sheet + 24,
+    );
+    // Between the two buttons, where no route is drawn.
+    final credits = EdgeInsets.fromLTRB(button, top + AppSpacing.lg, button, 0);
     final overMap = IconButton.styleFrom(
       backgroundColor: cs.brightness == Brightness.dark
           ? cs.surfaceContainerHigh
@@ -198,24 +210,14 @@ class _DetailState extends ConsumerState<_Detail> {
                 ],
                 destination: it.legs.lastOrNull?.to.position,
                 highlighted: _highlight,
-                padding: EdgeInsets.fromLTRB(
-                  48,
-                  MediaQuery.paddingOf(context).top + 64,
-                  48,
-                  height * AppSizes.sheetHalf + 32,
-                ),
-                creditsTop: bar,
+                padding: frame,
+                creditsMargin: credits,
               )
             : ItineraryMap(
                 itinerary: it,
                 highlighted: _highlight,
-                bottomPadding: height * AppSizes.sheetHalf,
-                creditsMargin: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  bar,
-                  AppSpacing.md,
-                  0,
-                ),
+                padding: frame,
+                creditsMargin: credits,
               ),
         overlays: [
           Positioned(

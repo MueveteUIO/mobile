@@ -276,8 +276,12 @@ class _TripState extends ConsumerState<_Trip> {
                     itinerary: _trip.itinerary,
                     animate: false,
                     controller: _map,
-                    bottomPadding:
-                        MediaQuery.sizeOf(context).height * _sheetSize,
+                    padding: EdgeInsets.fromLTRB(
+                      32,
+                      48,
+                      32,
+                      MediaQuery.sizeOf(context).height * _sheetSize + 32,
+                    ),
                     creditsCorner: Alignment.bottomLeft,
                     creditsMargin: EdgeInsets.fromLTRB(
                       AppSpacing.gutter,

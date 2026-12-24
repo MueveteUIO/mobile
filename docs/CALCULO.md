@@ -21,6 +21,18 @@ viaje depende de dónde te bajas y no se sabe al subir. Si dos opciones van en e
 subió antes solo descarta a la otra cuando no sale más cara en ninguna de las paradas que quedan.
 Por eso aparece la opción de caminar hasta la parada donde empieza el tramo barato.
 
+## Qué horario toca
+
+Antes de buscar hay que saber qué clase de día es. Los feriados nacionales y los de
+Quito se calculan para cualquier año, con sus traslados y con la Pascua, sin una lista
+que caduque.
+
+En feriado casi todas las líneas van con el horario del domingo. El Trolebús, la Ecovía
+y sus alimentadores no: si cae martes o viernes, van con el del sábado. Es lo que tienen
+en común los avisos de los ocho feriados de 2026 que se encontraron; la Empresa de
+Pasajeros no publica la regla. Son supuestos que un feriado en sábado siga igual y que
+cada 1 de enero empiecen a las 08:00, como en 2026.
+
 ## Hasta dónde llegas
 
 `soonest_rides.dart`, `reach.dart` y `contours.dart`.

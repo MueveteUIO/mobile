@@ -24,7 +24,7 @@ class ItineraryMap extends ConsumerStatefulWidget {
     super.key,
     required this.itinerary,
     this.highlighted,
-    this.bottomPadding = 0,
+    this.padding = const EdgeInsets.fromLTRB(32, 48, 32, 32),
     this.animate = true,
     this.extraLayers = const [],
     this.controller,
@@ -34,7 +34,9 @@ class ItineraryMap extends ConsumerStatefulWidget {
 
   final Itinerary itinerary;
   final ValueListenable<int?>? highlighted;
-  final double bottomPadding;
+
+  /// What the route leaves free around it: buttons above, the sheet below.
+  final EdgeInsets padding;
   final bool animate;
   final List<Widget> extraLayers;
   final MapController? controller;
@@ -70,11 +72,7 @@ class _ItineraryMapState extends ConsumerState<ItineraryMap> {
         ? widget.itinerary.fullPath
         : widget.itinerary.legs[i].path;
     if (!_ready || pts.isEmpty) return;
-    final f = fitPoints(
-      pts,
-      _size,
-      padding: EdgeInsets.fromLTRB(32, 48, 32, widget.bottomPadding + 32),
-    );
+    final f = fitPoints(pts, _size, padding: widget.padding);
     try {
       _map.move(f.center, f.zoom);
     } catch (_) {}
@@ -119,11 +117,7 @@ class _ItineraryMapState extends ConsumerState<ItineraryMap> {
     return LayoutBuilder(
       builder: (context, c) {
         _size = c.biggest;
-        final fit = fitPoints(
-          it.fullPath,
-          c.biggest,
-          padding: EdgeInsets.fromLTRB(32, 48, 32, widget.bottomPadding + 32),
-        );
+        final fit = fitPoints(it.fullPath, c.biggest, padding: widget.padding);
         return AppMap(
           controller: _map,
           initialCenter: fit.center,
