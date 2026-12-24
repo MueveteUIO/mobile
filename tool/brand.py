@@ -26,7 +26,9 @@ BASE = 68.5
 ROUTE = [(24, BASE), (30, BASE), (43, 55.5), (48.5, 61), (61, 48.5), (76, 63.5)]
 STOP = (78, 65.5)
 WIDTH, GAP = 7, 2.4
-SUN_AT, SUN_R, EQUATOR = (57, 46.5), 17, 39.5
+SUN_AT, SUN_R, EQUATOR, EQUATOR_GAP = (57, 46.5), 17, 39.5, 1.1
+RING, CENTER = 9, 5.2
+DRAW, SPLASH = 620, 800  # ms
 
 
 def shapes():
@@ -37,9 +39,9 @@ def shapes():
     stop = Point(STOP)
     sun = Point(SUN_AT).buffer(SUN_R, 48)
     sun -= ground.union(route.buffer(WIDTH / 2 + GAP, 24))
-    sun -= box(0, EQUATOR - 1.1, 108, EQUATOR + 1.1)
-    center = stop.buffer(5.2, 32)
-    line = route.buffer(WIDTH / 2, 24).union(stop.buffer(9, 32)) - center
+    sun -= box(0, EQUATOR - EQUATOR_GAP, 108, EQUATOR + EQUATOR_GAP)
+    center = stop.buffer(CENTER, 32)
+    line = route.buffer(WIDTH / 2, 24).union(stop.buffer(RING, 32)) - center
     return [("sun", sun, SUN), ("route", line, WHITE), ("stop", center, RED)]
 
 
@@ -100,6 +102,85 @@ def status_icon():
     )
 
 
+def splash():
+    """The start of the app from Android 12: the route draws itself and ends at
+    its stop. Its last frame is the mark."""
+    route = "M" + " ".join(f"{x:g},{y:g}" for x, y in ROUTE)
+    disc = lambda r: f"M{STOP[0] - r:g},{STOP[1]:g}a{r:g},{r:g} 0 1 0 {2 * r:g},0a{r:g},{r:g} 0 1 0 {-2 * r:g},0Z"  # noqa: E731
+    sun = next(g for name, g, _ in shapes() if name == "sun")
+    grow = "".join(
+        f"""
+                <objectAnimator android:propertyName="scale{axis}"
+                    android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
+                    android:startOffset="{DRAW - 140}" android:duration="{SPLASH - DRAW + 140}"
+                    android:interpolator="@android:interpolator/overshoot" />"""
+        for axis in "XY"
+    )
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/brand.py. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp"
+            android:viewportWidth="108" android:viewportHeight="108">
+            <group android:pivotX="54" android:pivotY="54"
+                android:scaleX="0.88" android:scaleY="0.88">
+                <path android:fillColor="{SUN}"
+                    android:pathData="{path(sun)}" />
+                <path android:name="route" android:pathData="{route}"
+                    android:strokeColor="{WHITE}" android:strokeWidth="{WIDTH}"
+                    android:strokeLineCap="round" android:strokeLineJoin="round"
+                    android:trimPathEnd="0" />
+                <group android:name="stop" android:pivotX="{STOP[0]}" android:pivotY="{STOP[1]}"
+                    android:scaleX="0" android:scaleY="0">
+                    <path android:fillColor="{WHITE}" android:pathData="{disc(RING)}" />
+                    <path android:fillColor="{RED}" android:pathData="{disc(CENTER)}" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="route">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd"
+                android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
+                android:duration="{DRAW}"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="stop">
+        <aapt:attr name="android:animation">
+            <set>{grow}
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
+"""
+
+
+def dart():
+    """The measures the app needs to draw the mark by itself."""
+    at = lambda p: f"Offset({p[0]:g}, {p[1]:g})"  # noqa: E731
+    points = "".join(f"    {at(p)},\n" for p in ROUTE)
+    return f"""// Written by tool/brand.py.
+import 'dart:ui';
+
+/// The mark on its canvas of 108.
+abstract final class MarkShape {{
+  static const route = [
+{points}  ];
+  static const stop = {at(STOP)};
+  static const sun = {at(SUN_AT)};
+  static const double width = {WIDTH:g};
+  static const double gap = {GAP:g};
+  static const double ring = {RING:g};
+  static const double center = {CENTER:g};
+  static const double sunRadius = {SUN_R:g};
+  static const double equator = {EQUATOR:g};
+  static const double equatorGap = {EQUATOR_GAP:g};
+}}
+"""
+
+
 def raster(size, zoom=1.0, radius=0.0):
     """The icon on blue. [zoom] fills more of a square that nobody will mask."""
     ss = 8 if size < 200 else 4
@@ -140,7 +221,9 @@ def main():
     write(f"{res}/drawable/ic_launcher_foreground.xml", vector())
     write(f"{res}/drawable/ic_launcher_monochrome.xml", vector(ink="#FFFFFF"))
     write(f"{res}/drawable/splash_mark.xml", vector(size=240))
+    write(f"{res}/drawable/splash_trip.xml", splash())
     write(f"{res}/drawable/ic_stat_trip.xml", status_icon())
+    write("lib/core/brand/mark_shape.dart", dart())
     # Launchers before Android 8 do not know adaptive icons.
     for name, f in [("m", 1), ("h", 1.5), ("xh", 2), ("xxh", 3), ("xxxh", 4)]:
         write(f"{res}/mipmap-{name}dpi/ic_launcher.png", raster(int(48 * f), 1.35))

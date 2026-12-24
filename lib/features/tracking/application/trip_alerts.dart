@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/notifications.dart';
 import '../../../core/platform/say_aloud.dart';
+import '../../../core/theme/app_tokens.dart';
 import 'live_trip.dart';
 import 'trip_follower.dart';
 
@@ -95,6 +96,11 @@ class LocalTripAlerts implements TripAlerts {
             importance: Importance.max,
             priority: Priority.max,
             category: AndroidNotificationCategory.navigation,
+            // Red is for getting off now, as on the trip screen.
+            color: switch (alert.cue) {
+              TripCue.getOff || TripCue.here => AppBrandColors.stop,
+              _ => AppBrandColors.blue,
+            },
             visibility: NotificationVisibility.public,
             enableVibration: vibrate,
             vibrationPattern: vibrate ? Int64List.fromList(pattern) : null,

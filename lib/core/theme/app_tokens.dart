@@ -133,6 +133,22 @@ abstract final class AppColorsDark {
 /// app surface, and its `on*` label color has >= 4.5:1. Never rely on the
 /// color alone: always pair it with `TransitModeStyle.icon`, the short code
 /// and the polyline pattern.
+/// The mark and what is drawn around it: the same by day and by night
+/// (docs/brand/README.md).
+abstract final class AppBrandColors {
+  static const Color blue = AppColorsLight.primary;
+  static const Color route = Color(0xFFFFFFFF);
+  static const Color stop = AppColorsLight.secondary;
+  static const Color sun = AppColorsLight.tertiaryContainer;
+  static const Color onSun = AppColorsLight.onTertiaryContainer;
+
+  /// Second voice over [blue]: 7.2:1.
+  static const Color soft = AppColorsLight.primaryContainer;
+
+  /// Quieter than [blue], for what is off.
+  static const Color deep = Color(0xFF12306F);
+}
+
 abstract final class AppModeColors {
   // Light
   static const Color metro = Color(0xFFC8102E);

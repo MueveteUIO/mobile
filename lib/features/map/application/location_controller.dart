@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/geo/geo.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../profile/application/settings_controller.dart';
 import 'location_filter.dart';
 
@@ -163,6 +164,7 @@ class GeolocatorLocationService implements LocationService {
                   name: 'ic_stat_trip',
                   defType: 'drawable',
                 ),
+                color: AppBrandColors.blue,
                 enableWakeLock: true,
                 setOngoing: true,
               )

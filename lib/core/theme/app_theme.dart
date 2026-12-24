@@ -10,6 +10,22 @@ abstract final class AppTheme {
 
   static ThemeData dark() => _build(_darkScheme, AppSemanticColors.dark);
 
+  /// Over the blue of the mark: the welcome. The sun is what one touches.
+  static ThemeData brand() => _build(_brandScheme, AppSemanticColors.dark);
+
+  static final ColorScheme _brandScheme = _darkScheme.copyWith(
+    primary: AppBrandColors.sun,
+    onPrimary: AppBrandColors.onSun,
+    primaryContainer: AppBrandColors.sun,
+    onPrimaryContainer: AppBrandColors.onSun,
+    surface: AppBrandColors.blue,
+    onSurface: AppBrandColors.route,
+    onSurfaceVariant: AppBrandColors.soft,
+    surfaceContainerHighest: AppBrandColors.deep,
+    outline: AppBrandColors.soft,
+    surfaceTint: AppBrandColors.blue,
+  );
+
   static const ColorScheme _lightScheme = ColorScheme(
     brightness: Brightness.light,
     primary: AppColorsLight.primary,

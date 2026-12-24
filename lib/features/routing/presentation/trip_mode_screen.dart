@@ -25,6 +25,7 @@ import '../application/in_words.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/trip_progress.dart';
+import 'widgets/arrival_card.dart';
 import 'widgets/itinerary_map.dart';
 import 'widgets/leg_timeline.dart';
 import 'widgets/trip_vector_map.dart';
@@ -325,13 +326,15 @@ class _TripState extends ConsumerState<_Trip> {
                     },
                     child: SizeChangedLayoutNotifier(
                       key: _card,
-                      child: _InstructionCard(
-                        instruction: ins,
-                        spoken: _spoken,
-                        prepare: prepare,
-                        note: note,
-                        style: style,
-                      ),
+                      child: _trip.done
+                          ? ArrivalCard(title: ins.title, spoken: _spoken)
+                          : _InstructionCard(
+                              instruction: ins,
+                              spoken: _spoken,
+                              prepare: prepare,
+                              note: note,
+                              style: style,
+                            ),
                     ),
                   ),
                 ),
@@ -396,19 +399,17 @@ class _TripState extends ConsumerState<_Trip> {
                   if (_trip.totals case final totals?)
                     NumText(totals, style: tt.bodyLarge),
                   if (_trip.manual) Text(_trip.whyManual, style: tt.bodyMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    label: 'Progreso del viaje',
-                    value:
-                        'Paso ${(_trip.step + 1).clamp(1, _trip.plan.length)} '
-                        'de ${_trip.plan.length}',
-                    excludeSemantics: true,
-                    child: LinearProgressIndicator(
-                      value: _trip.plan.length == 0
-                          ? 1
-                          : _trip.step / _trip.plan.length,
+                  if (!_trip.done) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      label: 'Progreso del viaje',
+                      value: 'Paso ${_trip.step + 1} de ${_trip.plan.length}',
+                      excludeSemantics: true,
+                      child: LinearProgressIndicator(
+                        value: _trip.step / _trip.plan.length,
+                      ),
                     ),
-                  ),
+                  ],
                   if (next != null) ...[
                     const SizedBox(height: AppSpacing.sm),
                     NumText('Siguiente: $next', style: tt.bodyLarge),
@@ -546,7 +547,7 @@ class _InstructionCard extends StatelessWidget {
   /// What is odd about this bus: it left its route, or is not theirs.
   final String? note;
 
-  /// Of the current leg; null once arrived.
+  /// Of the current leg.
   final TransitModeStyle? style;
 
   @override
@@ -572,9 +573,7 @@ class _InstructionCard extends StatelessWidget {
               if (getOff)
                 Icon(Icons.notifications_active, color: fg, size: 32)
               else if (style case final style?)
-                ModeIconCircle(style: style)
-              else
-                Icon(Icons.flag, color: fg),
+                ModeIconCircle(style: style),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(

@@ -1,116 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
+import '../brand/brand_mark.dart';
 import '../theme/app_tokens.dart';
 import 'num_text.dart';
 
-/// Decorative "azulejo" 4-petal tile pattern (DESIGN.md › Shapes), drawn with a
-/// [CustomPainter] at 8 % of `primary`. Never carries information.
-class AzulejoPainter extends CustomPainter {
-  AzulejoPainter({required this.color, this.cell = 24});
-
-  final Color color;
-  final double cell;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // The grid loops one cell past the box; never let it spill onto text.
-    canvas.clipRect(Offset.zero & size);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final r = cell * 0.22;
-    for (double y = 0; y < size.height + cell; y += cell) {
-      for (double x = 0; x < size.width + cell; x += cell) {
-        final c = Offset(x + cell / 2, y + cell / 2);
-        for (var i = 0; i < 4; i++) {
-          final a = i * math.pi / 2;
-          canvas.drawCircle(
-            c + Offset(math.cos(a) * r, math.sin(a) * r),
-            r,
-            paint,
-          );
-        }
-        canvas.drawRect(Rect.fromLTWH(x, y, cell, cell), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(AzulejoPainter old) =>
-      old.color != color || old.cell != cell;
-}
-
-/// How the azulejo pattern dissolves so it never sits at full strength
-/// under text.
-enum AzulejoFade {
-  /// Uniform (only for boxes without text, like icon tiles).
-  none,
-
-  /// Strongest in the middle, gone at the edges (illustrations).
-  radial,
-
-  /// Gone at the start edge, where text begins (headers).
-  towardsEnd,
-}
-
-/// Box filled with the azulejo pattern (DESIGN.md › Shapes: a whisper, never above 0.10).
-class AzulejoBackground extends StatelessWidget {
-  const AzulejoBackground({
-    super.key,
-    this.child,
-    this.opacity = 0.08,
-    this.fade = AzulejoFade.none,
-  });
-
-  final Widget? child;
-  final double opacity;
-  final AzulejoFade fade;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    Widget pattern = CustomPaint(
-      painter: AzulejoPainter(color: cs.primary.withValues(alpha: opacity)),
-      size: Size.infinite,
-    );
-    final Gradient? mask = switch (fade) {
-      AzulejoFade.none => null,
-      AzulejoFade.radial => const RadialGradient(
-        radius: 0.75,
-        colors: [Colors.white, Colors.white, Colors.transparent],
-        stops: [0, 0.45, 1],
-      ),
-      AzulejoFade.towardsEnd => LinearGradient(
-        begin: AlignmentDirectional.centerStart.resolve(
-          Directionality.of(context),
-        ),
-        end: AlignmentDirectional.centerEnd.resolve(Directionality.of(context)),
-        colors: const [Colors.transparent, Colors.transparent, Colors.white],
-        stops: const [0, 0.45, 1],
-      ),
-    };
-    if (mask != null) {
-      pattern = ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: mask.createShader,
-        child: pattern,
-      );
-    }
-    return RepaintBoundary(
-      child: Stack(
-        children: [
-          Positioned.fill(child: pattern),
-          ?child,
-        ],
-      ),
-    );
-  }
-}
-
-/// Empty state: azulejo motif + message + optional action.
+/// Nothing to show yet: the route of the mark, a message and a way on.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -136,17 +30,7 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ClipRRect(
-            borderRadius: AppRadii.card,
-            child: SizedBox(
-              width: 96,
-              height: 96,
-              child: AzulejoBackground(
-                opacity: 0.10,
-                child: Center(child: Icon(icon, size: 40, color: cs.primary)),
-              ),
-            ),
-          ),
+          RouteToStop(icon: icon),
           const SizedBox(height: AppSpacing.lg),
           if (title != null) ...[
             Text(title!, style: tt.titleMedium, textAlign: TextAlign.center),

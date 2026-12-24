@@ -108,6 +108,20 @@ void main() {
       expectNoLayoutErrors(tester);
       await tearDownApp(tester);
     });
+
+    testWidgets('on its side the button is in sight too', (tester) async {
+      await loadBodyFont(tester);
+      final c = await pumpApp(
+        tester,
+        onboarded: false,
+        size: const Size(800, 360),
+      );
+      await tester.tap(find.text('Empezar'));
+      await settle(tester);
+      expect(currentLocation(c), '/');
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
   });
 
   group('Home map (S1)', () {

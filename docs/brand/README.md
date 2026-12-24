@@ -29,13 +29,17 @@ Las capturas y el gráfico de Google Play salen de `uv run tool/store.py`
 (ver [LANZAMIENTO.md](../LANZAMIENTO.md)).
 
 También salen de ahí el ícono adaptativo y temático de Android, la pantalla de
-arranque y los 15 tamaños de iOS.
+arranque animada, los 15 tamaños de iOS y las medidas con que la app dibuja la
+marca (`lib/core/brand/mark_shape.dart`).
 
 ## Uso
 
 - El nombre es **MuéveteUIO**, con tilde y sin espacio.
 - La marca a color va sobre el azul. Sobre otros fondos, la versión de un color.
 - Deja libre a cada lado al menos el ancho de la parada.
+- Si se mueve, solo hace una cosa: la ruta se traza y al final se abre la parada.
+- En las pantallas sin datos, la ruta termina en una parada más ancha con un ícono
+  dentro. Es un recurso de la app, no otra versión de la marca.
 - No se inclina, no lleva sombra y la parada no cambia de color.
 
 ## Letra

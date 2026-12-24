@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/notifications.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../profile/application/settings_controller.dart';
 import 'departures.dart';
@@ -187,6 +188,7 @@ class LocalDepartureNotices implements DepartureNotices {
               'Hora de salir',
               importance: Importance.high,
               priority: Priority.high,
+              color: AppBrandColors.blue,
               category: AndroidNotificationCategory.reminder,
               timeoutAfter: n.stale.inMilliseconds,
               styleInformation: BigTextStyleInformation(n.body),
