@@ -43,6 +43,25 @@ List<String> _chips(WidgetTester tester) => [
 
 void main() {
   group('Home', () {
+    testWidgets('a point on the map goes by its street', (tester) async {
+      final corner = Place.near(epn, 'Av. Colón y Reina Victoria');
+      await pumpApp(
+        tester,
+        prefs: {
+          'search.recents': jsonEncode([corner.toJson()]),
+        },
+      );
+      final chip = find.byTooltip('Ir a Cerca de Av. Colón y Reina Victoria');
+      expect(
+        find.descendant(
+          of: chip,
+          matching: find.text('Av. Colón y Reina Victoria', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      await tearDownApp(tester);
+    });
+
     testWidgets('the place of this hour jumps ahead, and only then', (
       tester,
     ) async {
