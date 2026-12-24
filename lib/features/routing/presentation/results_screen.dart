@@ -11,7 +11,6 @@ import '../../map/presentation/widgets/from_here.dart';
 import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
-import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/route_card.dart';
 

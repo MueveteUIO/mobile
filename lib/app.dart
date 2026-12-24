@@ -263,6 +263,7 @@ class _MuevemeAppState extends ConsumerState<MuevemeApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         ref
+          ..invalidate(screenTimeProvider)
           ..invalidate(noticeAccessProvider)
           ..invalidate(departuresProvider)
           ..invalidate(canPinWidgetProvider);

@@ -16,7 +16,6 @@ import '../application/places.dart';
 import '../application/point_names.dart';
 import '../application/reach_map.dart';
 import '../application/route_query.dart';
-import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/depart_time_button.dart';
 import 'widgets/place_picker.dart';

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -294,32 +293,11 @@ class TrafficSnapshot {
   }
 }
 
-DateTime _round5(DateTime t) =>
-    DateTime(t.year, t.month, t.day, t.hour, t.minute - t.minute % 5);
-
-/// Current time rounded down to 5 minutes, re-checked every minute while
-/// something on screen shows traffic.
-class TrafficClock extends Notifier<DateTime> {
-  @override
-  DateTime build() {
-    final now = ref.watch(clockProvider);
-    final timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      final r = _round5(now());
-      if (r != state) state = r;
-    });
-    ref.onDispose(timer.cancel);
-    return _round5(now());
-  }
-}
-
-final trafficTimeProvider =
-    NotifierProvider.autoDispose<TrafficClock, DateTime>(TrafficClock.new);
-
 /// Traffic for the current 5-minute window, including live reports around
 /// the map focus. Null while the road network loads.
 final trafficSnapshotProvider = Provider.autoDispose<TrafficSnapshot?>((ref) {
   final network = ref.watch(roadNetworkProvider).value;
-  final time = ref.watch(trafficTimeProvider);
+  final time = ref.watch(screenTimeProvider);
   if (network == null) return null;
   final reports = ref.watch(focusReportsProvider).value ?? const <UserReport>[];
   return TrafficSnapshot.compute(network, time, reports);

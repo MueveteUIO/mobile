@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/clock.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../application/map_state.dart';
@@ -69,7 +70,7 @@ class TrafficLegendPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final DateTime? time = ref.watch(trafficTimeProvider);
+    final DateTime? time = ref.watch(screenTimeProvider);
     final peak = time == null ? null : TrafficEstimator.peakLabel(time);
     final source = liveTrafficAvailable
         ? 'Tráfico en vivo'
