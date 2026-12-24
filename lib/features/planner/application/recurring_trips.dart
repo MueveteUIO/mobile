@@ -172,6 +172,10 @@ class RecurringTripsController extends Notifier<List<RecurringTrip>> {
   }
 
   void remove(String id) {
+    // Not to be offered as something new right after.
+    if (byId(id) case final trip?) {
+      ref.read(refusedTripsProvider.notifier).refuse(trip);
+    }
     state = [
       for (final t in state)
         if (t.id != id) t,
@@ -186,6 +190,38 @@ class RecurringTripsController extends Notifier<List<RecurringTrip>> {
     return null;
   }
 }
+
+/// Trips the rider does not want here: those they deleted, and those the app
+/// offered and got a no for.
+class RefusedTripsController extends Notifier<List<RecurringTrip>> {
+  static const _key = 'trips.refused';
+  static const _max = 20;
+
+  @override
+  List<RecurringTrip> build() {
+    final raw = ref.watch(sharedPreferencesProvider).getStringList(_key);
+    try {
+      return [
+        for (final e in raw ?? const <String>[])
+          ?RecurringTrip.tryFromJson(jsonDecode(e)),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  void refuse(RecurringTrip trip) {
+    state = [trip, ...state].take(_max).toList();
+    ref.read(sharedPreferencesProvider).setStringList(_key, [
+      for (final t in state) jsonEncode(t.toJson()),
+    ]);
+  }
+}
+
+final refusedTripsProvider =
+    NotifierProvider<RefusedTripsController, List<RecurringTrip>>(
+      RefusedTripsController.new,
+    );
 
 final recurringTripsProvider =
     NotifierProvider<RecurringTripsController, List<RecurringTrip>>(
@@ -278,7 +314,8 @@ Future<DepartureSuggestion?> suggestDeparture(
 /// Departure for the next time the trip is made.
 final departureSuggestionProvider = FutureProvider.autoDispose
     .family<DepartureSuggestion?, RecurringTrip>((ref, trip) async {
-      final arrive = trip.nextArrival(ref.watch(clockProvider)());
+      // Again only when that time is over.
+      final arrive = ref.watch(screenTimeProvider.select(trip.nextArrival));
       if (arrive == null) return null;
       final reduced = ref.watch(settingsProvider.select((s) => s.reducedFare));
       return suggestDeparture(

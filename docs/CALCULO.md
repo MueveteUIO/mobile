@@ -196,6 +196,14 @@ en las estaciones del Metro.
 - **Gustos** (`rider_choice.dart`): un logit multinomial (McFadden, 1974). Cada
   vez que empiezas un viaje ajusta cuánto te pesan el tiempo, el precio, caminar
   y hacer transbordo. Una elección rara no voltea el orden.
+- **Costumbres** (`habits.dart`): a dónde vas y a qué hora. Cada salida pesa
+  $2^{-edad/30\ días} \cdot e^{-\frac12(\Delta t/75\ min)^2}$, y la cuarta parte
+  si fue otra clase de día (entre semana, sábado, domingo o feriado). Si un lugar
+  junta 1,5 y al menos la mitad del total, su ficha pasa al frente en el inicio.
+  Solo esa: reordenar todo un menú hace más lento al que ya se lo sabe (Findlater
+  y McGrenere, 2004), y adelantar lo previsto con el resto quieto ayuda (Gajos y
+  otros, 2006). Un viaje hecho tres días o más de las últimas cuatro semanas, a
+  la misma hora, se ofrece para guardarlo; si dices que no, no insiste.
 
 ## ¿Está pasando?
 
@@ -214,4 +222,7 @@ ruta sin esa línea.
 - Lorensen, Cline. *Marching Cubes*. SIGGRAPH 1987 (en dos dimensiones, *marching squares*).
 - Tobler. *Three Presentations on Geographical Analysis and Modeling*. NCGIA 93-1, 1993.
 - McFadden. *Conditional Logit Analysis of Qualitative Choice Behavior*. 1974.
+- Findlater, McGrenere. *A Comparison of Static, Adaptive, and Adaptable Menus*. CHI 2004.
+- Gajos, Czerwinski, Tan, Weld. *Exploring the Design Space for Adaptive Graphical User Interfaces*. AVI 2006.
+- [Mozilla. *Frecency*](https://firefox-source-docs.mozilla.org/browser/urlbar/ranking.html), de donde sale que lo visto pese la mitad cada 30 días.
 - [OpenTripPlanner 2](https://docs.opentripplanner.org/)

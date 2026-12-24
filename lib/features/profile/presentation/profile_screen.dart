@@ -7,6 +7,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../planner/application/departure_notices.dart';
+import '../../planner/application/habits.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../routing/application/learning.dart';
@@ -25,8 +26,8 @@ class ProfileScreen extends ConsumerWidget {
       builder: (context) => AlertDialog.adaptive(
         title: const Text('¿Borrar tus datos locales?'),
         content: const Text(
-          'Se borrarán tus lugares guardados, viajes frecuentes, búsquedas '
-          'recientes, líneas favoritas y preferencias de este teléfono.',
+          'Se borrarán de este teléfono tus lugares, viajes, búsquedas, líneas '
+          'favoritas, preferencias y lo que la app aprendió de ti.',
         ),
         actions: [
           AdaptiveDialogAction(
@@ -50,6 +51,8 @@ class ProfileScreen extends ConsumerWidget {
       ..invalidate(learningProvider)
       ..invalidate(savedPlacesProvider)
       ..invalidate(recentPlacesProvider)
+      ..invalidate(habitsProvider)
+      ..invalidate(refusedTripsProvider)
       ..invalidate(favoriteLinesProvider)
       ..invalidate(recurringTripsProvider);
     messenger

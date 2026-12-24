@@ -17,6 +17,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../live/application/live.dart';
 import '../../live/presentation/line_status_view.dart';
+import '../../planner/application/habits.dart';
 import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../reports/application/reports_controller.dart';
@@ -689,6 +690,7 @@ class _SearchPill extends StatelessWidget {
 String prepareGoToPlace(WidgetRef ref, Place destination) {
   final loc = ref.read(locationControllerProvider);
   ref.read(recentPlacesProvider.notifier).add(destination);
+  ref.read(habitsProvider.notifier).goesTo(destination);
   if (loc.granted) {
     return RouteQuery(
       origin: Place.current(loc.position ?? QuitoGeo.center),
@@ -699,8 +701,22 @@ String prepareGoToPlace(WidgetRef ref, Place destination) {
   return '/search';
 }
 
+/// Where the phone is, to the block: what depends on it is the same a few steps
+/// away.
+final _blockProvider = locationControllerProvider.select((s) {
+  final p = s.position;
+  return p == null
+      ? null
+      : LatLng(
+          (p.latitude * 500).round() / 500,
+          (p.longitude * 500).round() / 500,
+        );
+});
+
 /// One tap to where this rider goes: saved places first, then the last
-/// searches. Nothing at all until there is something to show.
+/// searches. Only the place they usually go to at this hour jumps ahead; the
+/// rest stay where the thumb knows them. Nothing at all until there is
+/// something to show.
 class _QuickPlaces extends ConsumerWidget {
   const _QuickPlaces();
 
@@ -714,7 +730,17 @@ class _QuickPlaces extends ConsumerWidget {
       for (final p in recent)
         if (!saved.any((s) => s.place.name == p.name))
           (Icons.history, p.name, p),
-    ].take(5);
+    ];
+    final next = ref
+        .watch(habitsProvider)
+        .next(ref.watch(screenTimeProvider), here: ref.watch(_blockProvider));
+    if (next != null) {
+      final i = shown.indexWhere((s) => Habits.near(s.$3, next));
+      shown.insert(
+        0,
+        i < 0 ? (Icons.history, next.name, next) : shown.removeAt(i),
+      );
+    }
     if (shown.isEmpty) return const SizedBox.shrink();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -726,14 +752,14 @@ class _QuickPlaces extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          for (final (icon, label, place) in shown)
+          for (final (icon, label, place) in shown.take(5))
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: ActionChip(
                 avatar: Icon(icon, color: cs.primary),
                 label: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
+                  child: NumText(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1094,7 +1120,7 @@ class _TripGreeting extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trips = ref.watch(recurringTripsProvider);
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(screenTimeProvider);
     RecurringTrip? soon;
     for (final t in trips) {
       final a = t.nextArrival(now);
@@ -1107,13 +1133,14 @@ class _TripGreeting extends ConsumerWidget {
     final trip = soon;
     final s = ref.watch(departureSuggestionProvider(trip)).value;
     if (s == null) return const SizedBox.shrink();
+    final late = !s.leaveAt.isAfter(now);
     return _LeaveCard(
       'Para llegar a ${trip.to.name} a las ${Fmt.timeOfDay(trip.arriveBy)}, '
-      'sal a las ${Fmt.time(s.leaveAt)}',
+      'sal ${late ? 'ya' : 'a las ${Fmt.time(s.leaveAt)}'}',
       RouteQuery(
         origin: trip.from,
         destination: trip.to,
-        departAt: s.leaveAt,
+        departAt: late ? null : s.leaveAt,
         sort: trip.criterion,
       ),
     );
@@ -1126,23 +1153,12 @@ class _LastWayHome extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(screenTimeProvider);
     final home = ref
         .watch(savedPlacesProvider)
         .where((p) => p.kind == SavedPlaceKind.home)
         .firstOrNull;
-    // To the block: the answer is the same a few steps away.
-    final here = ref.watch(
-      locationControllerProvider.select((s) {
-        final p = s.position;
-        return p == null
-            ? null
-            : LatLng(
-                (p.latitude * 500).round() / 500,
-                (p.longitude * 500).round() / 500,
-              );
-      }),
-    );
+    final here = ref.watch(_blockProvider);
     if (home == null ||
         here == null ||
         (now.hour >= 4 && now.hour < 16) ||

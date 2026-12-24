@@ -9,6 +9,7 @@ import '../../../core/clock.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../../data/providers.dart';
 import '../../map/application/location_controller.dart';
+import '../../planner/application/habits.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../qa/application/qa_recorder.dart';
 import '../../qa/domain/trip_recording.dart';
@@ -76,6 +77,13 @@ class LiveTrip extends ChangeNotifier {
     _ref
         .read(routeOptionsProvider(query.base))
         .whenData((shown) => _learning.tripChosen(_chosen, shown));
+    _ref
+        .read(habitsProvider.notifier)
+        .goesTo(
+          query.destination,
+          from: query.origin.position,
+          arriveAt: _chosen.arriveAt,
+        );
     if (_ref.read(locationControllerProvider).granted) _track();
     // Through the container: what a provider listens to rests while nobody
     // shows that provider, and a trip goes on behind any screen.

@@ -11,6 +11,7 @@ import '../../lines/presentation/lines_screen.dart';
 import '../../map/application/location_controller.dart';
 import '../../map/presentation/widgets/location_prompt.dart';
 import '../../map/traffic/road_network.dart';
+import '../../planner/application/habits.dart';
 import '../../planner/application/saved_places.dart';
 import '../application/places.dart';
 import '../application/point_names.dart';
@@ -161,6 +162,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final recents = ref.read(recentPlacesProvider.notifier);
     recents.add(draft.origin!);
     recents.add(draft.destination!);
+    // Looking tomorrow up says nothing of where one goes at this hour.
+    if (draft.departAt == null) {
+      ref.read(habitsProvider.notifier).goesTo(draft.destination!);
+    }
     context.push(
       RouteQuery(
         origin: draft.origin!,
