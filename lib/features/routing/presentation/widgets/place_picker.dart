@@ -9,6 +9,7 @@ import '../../../../data/providers.dart';
 import '../../../map/presentation/widgets/location_prompt.dart';
 import '../../../map/traffic/road_network.dart' show roadNetworkProvider;
 import '../../application/places.dart';
+import '../../application/point_names.dart';
 
 /// Full-screen dialog to choose a place (search, GPS, or pick on map).
 Future<Place?> showPlacePicker(
@@ -53,12 +54,14 @@ class _PlacePickerState extends ConsumerState<_PlacePicker> {
   Future<void> _pickOnMap() async {
     final nav = Navigator.of(context);
     final p = await context.push<LatLng>('/pick');
-    if (p != null && mounted) nav.pop(Place.point(p));
+    if (p != null && mounted) nav.pop(ref.read(pointNamesProvider)(p));
   }
 
   @override
   Widget build(BuildContext context) {
     final network = ref.watch(transitNetworkProvider).value;
+    // Ready for a point picked on the map.
+    ref.watch(pointNamesProvider);
     final q = _controller.text;
     final results = searchPlaces(
       q,

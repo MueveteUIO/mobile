@@ -13,6 +13,7 @@ import '../../map/presentation/widgets/location_prompt.dart';
 import '../../map/traffic/road_network.dart';
 import '../../planner/application/saved_places.dart';
 import '../application/places.dart';
+import '../application/point_names.dart';
 import '../application/route_query.dart';
 import 'widgets/depart_time_button.dart';
 
@@ -143,7 +144,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final p = await context.push<LatLng>('/pick');
     if (p == null || !mounted) return;
     _active = field;
-    _select(Place.point(p));
+    _select(ref.read(pointNamesProvider)(p));
   }
 
   void _swap() {
@@ -172,6 +173,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final draft = ref.watch(tripDraftProvider);
+    // Ready for a point picked on the map.
+    ref.watch(pointNamesProvider);
     final noGps = !ref.watch(
       locationControllerProvider.select((s) => s.granted),
     );

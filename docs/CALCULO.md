@@ -152,17 +152,34 @@ mueve nada.
 
 ## Si vas por otro lado
 
-`trip_follower.dart`. La ruta sigue a la persona, no al revés:
+`trip_follower.dart`. La ruta sigue a la persona, no al revés. Lo primero es saber
+si va a pie o en bus, y la velocidad de un instante no lo dice: un tercio del tiempo
+en un bus de Quito se pasa parado.
+
+`motion.dart` acumula la evidencia (prueba secuencial de Wald, 1945). Cada segundo
+suma a favor del bus si se avanza a más de 2,5 m/s, y a favor de ir a pie si se lleva
+15 segundos seguidos a paso de caminata. Quedarse quieto no suma nada:
+
+$$L_t = \operatorname{clip}\Big(L_{t-1} + \log\frac{P(v_t \mid \text{bus})}{P(v_t \mid \text{a pie})}\,\Delta t\Big)$$
+
+Con $L_t > 0$ vas en bus. El límite deja cambiar de idea en medio minuto. Los pesos
+salen de viajes reales grabados en la ciudad.
 
 - **A pie por otra calle**: el camino se vuelve a trazar desde donde estás. Si ya
   es 150 m más largo que al empezar, o ninguna calle lleva allá, ese plan no
   sirve y se busca otro.
-- **En el bus**: alejarse más de 150 m del recorrido durante 45 segundos es un
-  desvío. Se busca otro plan, pero el anterior se sigue mirando 15 minutos: si el
-  bus vuelve a su recorrido, vuelve también el plan.
+- **En un bus que se desvía o se queda trancado**: es el mismo bus. El viaje sigue
+  al lado de la ruta y los avisos también. Solo se busca otro plan si pasa 45 segundos
+  a más de 400 m del recorrido, y el anterior se sigue mirando 15 minutos por si
+  vuelve.
+- **Si te pasas de la parada**: con 250 m de más y todavía en el bus, la app avisa
+  que te bajes en la próxima.
 - **Al llegar**: a menos de 60 m del destino. En un centro comercial o un campus,
   donde el punto puede quedar lejos de la puerta, basta quedarse quieto 3 minutos
-  a menos de 250 m.
+  a menos de 250 m. Pasar en bus por la puerta no es llegar.
+
+El viaje no depende de su pantalla: sigue mientras miras el mapa o las líneas, y
+acaba cuando lo terminas, media hora después de llegar o tras dos horas sin moverte.
 
 Con GPS todo eso pasa solo. El botón para avanzar a mano aparece cuando no hay, y
 en las estaciones del Metro.
@@ -191,6 +208,7 @@ ruta sin esa línea.
 
 - Delling, Pajor, Werneck. *Round-Based Public Transit Routing*. ALENEX 2012.
 - Newson, Krumm. *Hidden Markov Map Matching Through Noise and Sparseness*. ACM GIS 2009.
+- Wald. *Sequential Tests of Statistical Hypotheses*. Annals of Mathematical Statistics, 1945.
 - Osuna, Newell. *Control Strategies for an Idealized Public Transportation System*. Transportation Science, 1972.
 - Chriqui, Robillard. *Common Bus Lines*. Transportation Science, 1975.
 - Lorensen, Cline. *Marching Cubes*. SIGGRAPH 1987 (en dos dimensiones, *marching squares*).

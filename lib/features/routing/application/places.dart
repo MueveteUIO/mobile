@@ -55,13 +55,19 @@ class Place {
   /// Point picked on the map.
   factory Place.point(LatLng p, {String? name}) => Place(
     name: name ?? _onMap,
-    subtitle:
-        '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}',
+    subtitle: name == null
+        ? '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}'
+        : _onMap,
     position: p,
     kind: PlaceKind.mapPoint,
   );
 
+  /// Point picked on the map next to [what], which has a name.
+  factory Place.near(LatLng p, String what) =>
+      Place.point(p, name: '$_near$what');
+
   static const _onMap = 'Punto en el mapa';
+  static const _near = 'Cerca de ';
   static const _here = 'Tu ubicación';
 
   /// "Tu ubicación".
@@ -73,16 +79,21 @@ class Place {
   factory Place.left(LatLng p) =>
       Place(name: _here, position: p, kind: PlaceKind.mapPoint);
 
+  /// A point nobody has named yet.
+  bool get unnamed => name == _onMap;
+
   /// [name] inside a sentence: "Desde tu ubicación", "Desde El Recreo".
   String get spoken => switch (name) {
     _here => 'tu ubicación',
     _onMap => 'un punto en el mapa',
+    _ when kind == PlaceKind.mapPoint && name.startsWith(_near) =>
+      'un punto ${name[0].toLowerCase()}${name.substring(1)}',
     _ => name,
   };
 
   /// [name], if it says something to someone else: "tu ubicación" would be
   /// theirs.
-  String? get nameForOthers => name == _here || name == _onMap ? null : name;
+  String? get nameForOthers => name == _here || unnamed ? null : spoken;
 
   /// A transit stop.
   factory Place.stop(Stop s) => Place(

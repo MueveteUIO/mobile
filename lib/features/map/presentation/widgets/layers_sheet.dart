@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -51,6 +53,8 @@ class _LayersSheet extends ConsumerWidget {
           LayoutBuilder(
             builder: (context, c) {
               final w = (c.maxWidth - AppSpacing.sm * 3) / 4;
+              // In fours while the names fit, in twos with larger text.
+              final fours = _MapTypeTile.widest(context) <= w;
               return Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.md,
@@ -58,7 +62,7 @@ class _LayersSheet extends ConsumerWidget {
                   for (final b in MapBaseType.values)
                     _MapTypeTile(
                       type: b,
-                      width: w < 72 ? (c.maxWidth - AppSpacing.sm) / 2 : w,
+                      width: fours ? w : (c.maxWidth - AppSpacing.sm) / 2,
                       selected: layers.base == b,
                       onTap: () {
                         haptics.selection();
@@ -152,10 +156,32 @@ class _MapTypeTile extends ConsumerWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  static const _inset = 2.0;
+
+  /// The width the longest name needs, selected.
+  static double widest(BuildContext context) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var width = 0.0;
+    for (final type in MapBaseType.values) {
+      painter
+        ..text = TextSpan(text: type.label, style: _labelStyle(context, true))
+        ..layout();
+      width = math.max(width, painter.width);
+    }
+    painter.dispose();
+    return width + _inset * 2;
+  }
+
+  static TextStyle _labelStyle(BuildContext context, bool selected) =>
+      Theme.of(context).textTheme.labelMedium!
+          .copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w500);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final online = ref.watch(mapTilesEnabledProvider);
     final style = type.tileStyle(Theme.of(context).brightness);
     final placeholder = ColoredBox(
@@ -174,7 +200,7 @@ class _MapTypeTile extends ConsumerWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
           child: Padding(
-            padding: const EdgeInsets.all(2),
+            padding: const EdgeInsets.all(_inset),
             child: Column(
               children: [
                 AnimatedContainer(
@@ -212,10 +238,10 @@ class _MapTypeTile extends ConsumerWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.labelMedium!.copyWith(
-                    color: selected ? cs.primary : cs.onSurface,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
+                  style: _labelStyle(
+                    context,
+                    selected,
+                  ).copyWith(color: selected ? cs.primary : cs.onSurface),
                 ),
               ],
             ),

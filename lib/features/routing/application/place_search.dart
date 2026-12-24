@@ -466,8 +466,17 @@ String _pretty(String raw) {
   ].join(' ');
 }
 
+/// How a rider names a corner: "Amazonas y Colón", not "Avenida Amazonas y
+/// Avenida Colón".
+String cornerName(String a, String b) => '${_street(a)} y ${_street(b)}';
+
+String _street(String name) {
+  final short = name.replaceFirst(RegExp('^(?:Avenida|Calle) '), '');
+  return short[0].toUpperCase() + short.substring(1);
+}
+
 /// Closest approach between two polylines: (meters, point).
-(double, LatLng)? _closest(List<LatLng> a, List<LatLng> b) {
+(double, LatLng)? closestApproach(List<LatLng> a, List<LatLng> b) {
   double? best;
   LatLng? at;
   final lat0 = a.first.latitude;
@@ -556,7 +565,7 @@ Place? findIntersection(String query, {RoadNetwork? roads, PlaceIndex? pois}) {
             3000) {
           continue;
         }
-        final c = _closest(x.points, y.points);
+        final c = closestApproach(x.points, y.points);
         if (c != null && (best == null || c.$1 < best.$1)) {
           best = (c.$1, c.$2, x.name!, y.name!);
           if (c.$1 == 0) break;
@@ -565,7 +574,7 @@ Place? findIntersection(String query, {RoadNetwork? roads, PlaceIndex? pois}) {
     }
     if (best != null && best.$1 < 60) {
       return Place(
-        name: '${best.$3} y ${best.$4}',
+        name: cornerName(best.$3, best.$4),
         subtitle: 'Intersección',
         position: best.$2,
         kind: PlaceKind.intersection,

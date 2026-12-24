@@ -9,7 +9,7 @@ enum MapBaseType {
   predeterminado('Normal', Icons.map_outlined),
   satelite('Satélite', Icons.satellite_alt_outlined),
   relieve('Relieve', Icons.terrain_outlined),
-  transporte('Transporte', Icons.directions_bus_outlined);
+  transporte('Buses', Icons.directions_bus_outlined);
 
   const MapBaseType(this.label, this.icon);
 

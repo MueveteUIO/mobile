@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../profile/application/settings_controller.dart';
+import '../../../core/geo/geo_utils.dart';
+import '../../../data/providers.dart';
+import '../../map/traffic/road_network.dart';
 import '../../routing/application/places.dart';
+import '../../routing/application/point_names.dart';
 
 /// Kind of saved place (Casa / U / Trabajo / otro).
 enum SavedPlaceKind {
@@ -137,18 +141,53 @@ class RecentPlacesController extends Notifier<List<Place>> {
     try {
       final list = jsonDecode(raw);
       if (list is! List) return const [];
-      return [for (final e in list) ?Place.tryFromJson(e)];
+      final places = [for (final e in list) ?Place.tryFromJson(e)];
+      if (places.any((p) => p.unnamed)) unawaited(_name());
+      return places;
     } on FormatException {
       return const [];
     }
   }
 
+  /// Points searched before the app named them, called by what is next to
+  /// them from now on.
+  Future<void> _name() async {
+    final links = [
+      ref.listen(pointNamesProvider, (_, _) {}),
+      ref.listen(roadNetworkProvider, (_, _) {}),
+    ];
+    try {
+      await (
+        ref.read(roadNetworkProvider.future),
+        ref.read(placeIndexProvider.future),
+        ref.read(transitNetworkProvider.future),
+      ).wait;
+      if (!ref.mounted) return;
+      final named = ref.read(pointNamesProvider);
+      final old = state;
+      state = const [];
+      for (final p in old.reversed) {
+        add(p.unnamed ? named(p.position) : p);
+      }
+    } on Object {
+      // Without the data they keep the name they had.
+    } finally {
+      for (final l in links) {
+        l.close();
+      }
+    }
+  }
+
   void add(Place place) {
     if (place.kind == PlaceKind.currentLocation) return;
+    // Two taps on the same corner are the same place.
+    bool same(Place p) =>
+        p.name == place.name &&
+        GeoUtils.haversine(p.position, place.position) < 150;
     state = [
       place,
       for (final p in state)
-        if (p.name != place.name || p.position != place.position) p,
+        if (!same(p)) p,
     ].take(max).toList();
     ref
         .read(sharedPreferencesProvider)

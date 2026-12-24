@@ -22,6 +22,7 @@ import '../../planner/application/saved_places.dart';
 import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
 import '../../routing/application/places.dart';
+import '../../routing/application/point_names.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/application/way_back.dart';
 import '../application/compass.dart';
@@ -1346,7 +1347,7 @@ class _PointSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final place = Place.point(point);
+    final place = ref.watch(pointNamesProvider)(point);
     final inside = QuitoGeo.contains(point);
     final me = ref.watch(locationControllerProvider.select((s) => s.position));
     final nearest = ref.watch(stopsOnFootProvider(point))?.firstOrNull;
@@ -1380,7 +1381,7 @@ class _PointSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Punto en el mapa', style: tt.headlineSmall),
+            NumText(place.name, style: tt.headlineSmall),
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () {
