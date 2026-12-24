@@ -33,6 +33,10 @@ abstract final class Fmt {
   /// "1 de enero".
   static String dayMonth(DateTime d) => '${d.day} de ${_months[d.month - 1]}';
 
+  /// "1-ene-2027".
+  static String shortDate(DateTime d) =>
+      '${d.day}-${_months[d.month - 1].substring(0, 3)}-${d.year}';
+
   static const _weekdays = [
     'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', //
     'domingo',

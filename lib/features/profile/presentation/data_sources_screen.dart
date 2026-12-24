@@ -57,49 +57,6 @@ class DataSourcesScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            if (net.isLoading)
-              const SkeletonList(
-                count: 3,
-                height: 56,
-                label: 'Cargando fuentes',
-              )
-            else if (net.hasError)
-              ErrorState(
-                message: 'No pudimos leer los datos de líneas.',
-                onRetry: () => ref.invalidate(transitNetworkProvider),
-              )
-            else if (meta != null) ...[
-              const SectionHeader('Dataset'),
-              ListTile(
-                title: const Text('Versión del dataset'),
-                trailing: NumText(meta.version),
-              ),
-              if (meta.generatedAt != null)
-                ListTile(
-                  title: const Text('Generado'),
-                  trailing: NumText(meta.generatedAt!),
-                ),
-              if (meta.coverage != null)
-                ListTile(
-                  title: const Text('Cobertura'),
-                  subtitle: Text(meta.coverage!),
-                ),
-              const SectionHeader('Fuentes'),
-              for (final s in meta.sources)
-                ListTile(
-                  leading: const Icon(Icons.link),
-                  title: NumText(s.name),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (s.url != null) Text(s.url!),
-                      if (s.accessed != null)
-                        NumText('Consultado: ${s.accessed}'),
-                    ],
-                  ),
-                  onTap: s.url == null ? null : () => openLink(context, s.url!),
-                ),
-            ],
             const SectionHeader('Mapa'),
             ListTile(
               leading: const Icon(Icons.map_outlined),
@@ -160,10 +117,43 @@ class DataSourcesScreen extends ConsumerWidget {
               leading: Icon(Icons.fact_check_outlined),
               title: NumText('Aperturas 2026 verificadas a mano'),
               subtitle: Text(
-                'Prensa y fuentes municipales de Quito; solo nombre, dirección '
-                'y fecha, con enlace a la fuente en el dataset',
+                'Nombre, dirección y fecha, según prensa y fuentes municipales',
               ),
             ),
+            const SectionHeader('Líneas, horarios y tarifas'),
+            if (net.isLoading)
+              const SkeletonList(
+                count: 3,
+                height: 56,
+                label: 'Cargando fuentes',
+              )
+            else if (net.hasError)
+              ErrorState(
+                message: 'No pudimos leer los datos de líneas.',
+                onRetry: () => ref.invalidate(transitNetworkProvider),
+              )
+            else if (meta != null) ...[
+              ListTile(
+                title: NumText(
+                  meta.generatedAt == null
+                      ? 'Versión ${meta.version}'
+                      : 'Actualizado el ${_day(meta.generatedAt!)}',
+                ),
+                subtitle: meta.coverage == null ? null : Text(meta.coverage!),
+              ),
+              for (final s in meta.sources)
+                ListTile(
+                  title: NumText(s.name),
+                  subtitle: NumText(
+                    [
+                      if (s.url != null) _site(s.url!),
+                      if (s.accessed != null)
+                        'consultado el ${_day(s.accessed!)}',
+                    ].join(', '),
+                  ),
+                  onTap: s.url == null ? null : () => openLink(context, s.url!),
+                ),
+            ],
             const SectionHeader('Software'),
             ListTile(
               leading: const Icon(Icons.description_outlined),
@@ -181,3 +171,13 @@ class DataSourcesScreen extends ConsumerWidget {
     );
   }
 }
+
+/// "2026-11-17" as "17-nov-2026".
+String _day(String iso) {
+  final d = DateTime.tryParse(iso);
+  return d == null ? iso : Fmt.shortDate(d);
+}
+
+/// The site of [url]; the whole address says nothing more to a reader.
+String _site(String url) =>
+    (Uri.tryParse(url)?.host ?? url).replaceFirst(RegExp('^www\\.'), '');

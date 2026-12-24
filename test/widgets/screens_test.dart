@@ -652,11 +652,13 @@ void main() {
           )
           .first;
       for (final t in [
-        'Fixture manual',
+        // Whose map it is, before the long list of the press.
         'OpenFreeMap y © OpenMapTiles',
         MapSource.esri.label,
         MapSource.openTopoMap.label,
         MapSource.memomaps.label,
+        'Fixture manual',
+        'example.org, consultado el 16-nov-2026',
       ]) {
         await tester.scrollUntilVisible(find.text(t), 120, scrollable: page);
         expect(find.text(t), findsOneWidget);
