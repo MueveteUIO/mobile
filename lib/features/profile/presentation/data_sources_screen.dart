@@ -1,22 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/open_link.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import 'profile_screen.dart';
-
-Future<void> _open(BuildContext context, String url) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final ok = await launchUrl(
-    Uri.parse(url),
-    mode: LaunchMode.externalApplication,
-  ).catchError((_) => false);
-  if (!ok) {
-    messenger.showSnackBar(SnackBar(content: Text('No pudimos abrir $url')));
-  }
-}
 
 /// `/profile/sources`: data sources, disclaimer and map attribution.
 class DataSourcesScreen extends ConsumerWidget {
@@ -106,7 +95,7 @@ class DataSourcesScreen extends ConsumerWidget {
                         NumText('Consultado: ${s.accessed}'),
                     ],
                   ),
-                  onTap: s.url == null ? null : () => _open(context, s.url!),
+                  onTap: s.url == null ? null : () => openLink(context, s.url!),
                 ),
             ],
             const SectionHeader('Mapa'),
@@ -118,13 +107,13 @@ class DataSourcesScreen extends ConsumerWidget {
                 'Licencia ODbL',
               ),
               onTap: () =>
-                  _open(context, 'https://www.openstreetmap.org/copyright'),
+                  openLink(context, 'https://www.openstreetmap.org/copyright'),
             ),
             ListTile(
               leading: const Icon(Icons.layers_outlined),
               title: const Text('OpenFreeMap y © OpenMapTiles'),
               subtitle: const Text('Mapa vectorial'),
-              onTap: () => _open(context, 'https://openfreemap.org'),
+              onTap: () => openLink(context, 'https://openfreemap.org'),
             ),
             ListTile(
               leading: const Icon(Icons.terrain_outlined),
@@ -133,7 +122,7 @@ class DataSourcesScreen extends ConsumerWidget {
                 'Relieve y cuestas. SRTM data courtesy of the '
                 'U.S. Geological Survey',
               ),
-              onTap: () => _open(
+              onTap: () => openLink(
                 context,
                 'https://registry.opendata.aws/terrain-tiles/',
               ),
@@ -147,8 +136,10 @@ class DataSourcesScreen extends ConsumerWidget {
                 'CDLA Permissive 2.0 / Apache 2.0; incluye datos de Meta, '
                 'Microsoft y Foursquare',
               ),
-              onTap: () =>
-                  _open(context, 'https://docs.overturemaps.org/attribution/'),
+              onTap: () => openLink(
+                context,
+                'https://docs.overturemaps.org/attribution/',
+              ),
             ),
             const ListTile(
               leading: Icon(Icons.fact_check_outlined),

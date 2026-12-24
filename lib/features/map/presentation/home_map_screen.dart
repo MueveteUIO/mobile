@@ -494,12 +494,23 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     final layers = ref.watch(mapLayersProvider);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final live = layers.traffic && liveTrafficAvailable;
+    // The bottom belongs to the thumb, so the credits go on top: under the
+    // traffic legend when it is there.
+    final creditsMargin = EdgeInsets.fromLTRB(
+      AppSpacing.gutter,
+      MediaQuery.paddingOf(context).top +
+          AppSpacing.sm +
+          (layers.traffic ? 34 + 48 * textGrowth(context, 12) : 0),
+      AppSpacing.gutter,
+      0,
+    );
     final map = _vector
         ? HomeVectorMap(
             controller: _vec,
             initialCenter: ref.read(mapFocusProvider),
             pin: _pin,
             bottomInset: MediaQuery.sizeOf(context).height * AppSizes.sheetPeek,
+            creditsMargin: creditsMargin,
             onReady: _onMapReady,
             onGesture: _onVectorGesture,
             onIdle: _onVectorIdle,
@@ -521,7 +532,8 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
             onPositionChanged: _onCamera,
             onMapReady: _onMapReady,
             overlayLayers: [if (live) liveTrafficTiles(dark: dark)],
-            extraAttributions: [if (live) 'TomTom Traffic'],
+            extraCredits: [if (live) MapSource.tomTom],
+            creditsMargin: creditsMargin,
             children: [
               if (layers.traffic && !live) const EstimatedTrafficLayer(),
               if (layers.lines) _LinesLayer(trafficOn: layers.traffic),
@@ -550,10 +562,14 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
               const Positioned(
                 top: 0,
                 left: AppSpacing.gutter,
+                right: AppSpacing.gutter,
                 child: SafeArea(
                   child: Padding(
                     padding: EdgeInsets.only(top: AppSpacing.sm),
-                    child: TrafficLegendPill(),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: TrafficLegendPill(),
+                    ),
                   ),
                 ),
               ),

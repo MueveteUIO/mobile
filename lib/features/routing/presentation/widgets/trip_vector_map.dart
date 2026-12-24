@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' show Point;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,11 +7,13 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../../core/geo/geo.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/mode_ui.dart';
 import '../../../map/application/puck_gate.dart';
 import '../../../map/vector/map_style.dart';
 import '../../../map/vector/own_moves.dart';
 import '../../../map/vector/vector_map.dart';
+import '../../../map/widgets/map_credits.dart';
 import '../../domain/routing.dart';
 
 /// The color of the mode, the same as its badge: the dataset's own colors
@@ -412,43 +413,55 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     final cs = Theme.of(context).colorScheme;
     final start = widget.position();
     final following = _view == _View.follow;
-    final covered = widget.covered.value;
     return Stack(
       children: [
-        ml.MapLibreMap(
-          androidView: androidMapView,
-          styleString: VectorStyle.of(dark: dark),
-          initialCameraPosition: ml.CameraPosition(
-            target: toMl(start),
-            zoom: 16,
+        ValueListenableBuilder(
+          valueListenable: widget.covered,
+          builder: (context, covered, map) => CreditedMap(
+            credits: MapSource.streets,
+            // Clear of the sheet, across from the view button.
+            corner: Alignment.bottomLeft,
+            margin: EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              0,
+              72,
+              covered.bottom + AppSpacing.gutter,
+            ),
+            map: map!,
           ),
-          onMapCreated: (c) {
-            _map = c;
-            restWhenCovered(c);
-          },
-          onStyleLoadedCallback: _onStyle,
-          // A pan ends GPS tracking; a pinch zoom keeps following.
-          onCameraTrackingDismissed: () {
-            if (_view != _View.follow || _own.underWay || !mounted) return;
-            setState(() => _view = _View.free);
-            _waitToReturn();
-          },
-          // Not while the finger is still on it.
-          onCameraMoveStarted: (_) => _return?.cancel(),
-          onCameraIdle: _waitToReturn,
-          locationSource: const ml.ManualLocationSource(),
-          myLocationEnabled: true,
-          myLocationRenderMode: ml.MyLocationRenderMode.gps,
-          // No fill tint: on Android it floods the whole navigation icon
-          // and the arrow disappears into a solid disc.
-          myLocationStyle: const ml.MyLocationStyle(
-            accuracyCircleEnabled: false,
+          child: ml.MapLibreMap(
+            androidView: androidMapView,
+            styleString: VectorStyle.of(dark: dark),
+            initialCameraPosition: ml.CameraPosition(
+              target: toMl(start),
+              zoom: 16,
+            ),
+            onMapCreated: (c) {
+              _map = c;
+              restWhenCovered(c);
+            },
+            onStyleLoadedCallback: _onStyle,
+            // A pan ends GPS tracking; a pinch zoom keeps following.
+            onCameraTrackingDismissed: () {
+              if (_view != _View.follow || _own.underWay || !mounted) return;
+              setState(() => _view = _View.free);
+              _waitToReturn();
+            },
+            // Not while the finger is still on it.
+            onCameraMoveStarted: (_) => _return?.cancel(),
+            onCameraIdle: _waitToReturn,
+            locationSource: const ml.ManualLocationSource(),
+            myLocationEnabled: true,
+            myLocationRenderMode: ml.MyLocationRenderMode.gps,
+            // No fill tint: on Android it floods the whole navigation icon
+            // and the arrow disappears into a solid disc.
+            myLocationStyle: const ml.MyLocationStyle(
+              accuracyCircleEnabled: false,
+            ),
+            compassEnabled: false,
+            attributionButtonMargins: noCreditsButton,
+            minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
           ),
-          compassEnabled: false,
-          // OpenStreetMap credit stays visible above the sheet.
-          attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-          attributionButtonMargins: Point(12, covered.bottom + 12),
-          minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
         ),
         ValueListenableBuilder(
           valueListenable: widget.covered,

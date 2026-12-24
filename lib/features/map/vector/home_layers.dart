@@ -11,6 +11,7 @@ import '../application/map_layers.dart';
 import '../presentation/widgets/map_layers.dart' show smoothShape;
 import '../traffic/road_network.dart';
 import '../traffic/traffic_model.dart';
+import '../widgets/map_credits.dart';
 import '../widgets/uio_map.dart';
 import 'map_style.dart';
 import 'vector_map.dart';
@@ -30,13 +31,25 @@ String homeStyle(MapBaseType base, {required bool dark}) {
   if (base == MapBaseType.predeterminado) return VectorStyle.of(dark: dark);
   final t = base.tileStyle(dark ? Brightness.dark : Brightness.light);
   return base == MapBaseType.satelite
-      ? satelliteStyle(
-          tiles: t.urlTemplate,
-          maxzoom: t.maxNativeZoom,
-          attribution: t.attribution,
-        )
+      ? satelliteStyle(tiles: t.urlTemplate, maxzoom: t.maxNativeZoom)
       : rasterStyle(t);
 }
+
+/// Who to credit for what [homeStyle] draws.
+List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
+  ...switch (base) {
+    MapBaseType.predeterminado => MapSource.streets,
+    MapBaseType.satelite => const [
+      MapSource.esri,
+      MapSource.poweredByEsri,
+      MapSource.osm,
+      MapSource.openMapTiles,
+      MapSource.openFreeMap,
+    ],
+    _ => base.tileStyle(Brightness.light).credits,
+  },
+  if (liveTraffic) MapSource.tomTom,
+];
 
 /// MapLibre style JSON with [t]'s tiles.
 String rasterStyle(UioTileStyle t) {
@@ -49,7 +62,6 @@ String rasterStyle(UioTileStyle t) {
         'tiles': [t.urlTemplate],
         'tileSize': 256,
         'maxzoom': t.maxNativeZoom,
-        'attribution': t.attribution,
       },
     },
     'layers': [

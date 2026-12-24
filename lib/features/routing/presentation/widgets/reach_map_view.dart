@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/num_text.dart';
 import '../../../map/presentation/widgets/map_layers.dart';
 import '../../../map/vector/reach_vector_map.dart';
@@ -127,6 +128,12 @@ class _RasterReachState extends State<_RasterReach> {
           controller: _map,
           initialCenter: widget.from,
           initialZoom: 12,
+          creditsMargin: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            widget.padding.top + AppSpacing.sm,
+            AppSpacing.md,
+            0,
+          ),
           onTap: (_, p) => widget.onTap(p),
           onMapReady: () {
             _ready = true;

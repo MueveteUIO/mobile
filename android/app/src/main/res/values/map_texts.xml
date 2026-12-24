@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The map engine's own text, said our way. The app speaks Spanish on any
+     phone, so values/ and values-es/ hold the same file. -->
+<resources>
+    <string name="maplibre_mapActionDescription">Mapa. Arrastra con dos dedos para moverlo y pellizca para acercarlo.</string>
+</resources>

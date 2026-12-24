@@ -270,22 +270,33 @@ class _TripState extends ConsumerState<_Trip> {
                   listenable: _moved,
                   covered: _covered,
                 )
-              : ItineraryMap(
-                  itinerary: _trip.itinerary,
-                  animate: false,
-                  controller: _map,
-                  bottomPadding: MediaQuery.sizeOf(context).height * _sheetSize,
-                  extraLayers: [
-                    ListenableBuilder(
-                      listenable: _moved,
-                      builder: (context, _) => UserLocationLayer(
-                        simulated: _trip.gps.value == null
-                            ? _trip.position
-                            : null,
-                        snapped: _trip.snapped.value,
-                      ),
+              : ValueListenableBuilder(
+                  valueListenable: _covered,
+                  builder: (context, covered, _) => ItineraryMap(
+                    itinerary: _trip.itinerary,
+                    animate: false,
+                    controller: _map,
+                    bottomPadding:
+                        MediaQuery.sizeOf(context).height * _sheetSize,
+                    creditsCorner: Alignment.bottomLeft,
+                    creditsMargin: EdgeInsets.fromLTRB(
+                      AppSpacing.gutter,
+                      0,
+                      AppSpacing.gutter,
+                      covered.bottom + AppSpacing.gutter,
                     ),
-                  ],
+                    extraLayers: [
+                      ListenableBuilder(
+                        listenable: _moved,
+                        builder: (context, _) => UserLocationLayer(
+                          simulated: _trip.gps.value == null
+                              ? _trip.position
+                              : null,
+                          snapped: _trip.snapped.value,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
           overlays: [
             Positioned(

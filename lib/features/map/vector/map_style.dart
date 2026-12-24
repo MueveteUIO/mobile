@@ -106,11 +106,7 @@ String mapStyle({required bool dark}) => _style(dark: dark);
 /// Aerial photo with the app's own names over it. One layer of images: the
 /// provider's own names would be two more, three times the download and the
 /// drawing, and blurred on a phone screen.
-String satelliteStyle({
-  required String tiles,
-  required int maxzoom,
-  required String attribution,
-}) => _style(
+String satelliteStyle({required String tiles, required int maxzoom}) => _style(
   // Light names with a dark edge, which read over any photo.
   dark: true,
   photo: {
@@ -118,7 +114,6 @@ String satelliteStyle({
     'tiles': [tiles],
     'tileSize': 256,
     'maxzoom': maxzoom,
-    'attribution': attribution,
   },
 );
 
@@ -403,7 +398,6 @@ String _style({required bool dark, Map<String, Object>? photo}) {
       'openmaptiles': {
         'type': 'vector',
         'url': 'https://tiles.openfreemap.org/planet',
-        'attribution': '© OpenStreetMap, OpenFreeMap',
       },
       if (photo != null)
         'photo': photo
@@ -417,7 +411,6 @@ String _style({required bool dark, Map<String, Object>? photo}) {
           'tileSize': 256,
           // Coarse on purpose: relief is a backdrop, and a rider pays for data.
           'maxzoom': 11,
-          'attribution': 'Relieve: Mapzen, SRTM',
         },
     },
     'layers': photo == null

@@ -210,6 +210,12 @@ class _DetailState extends ConsumerState<_Detail> {
                 itinerary: it,
                 highlighted: _highlight,
                 bottomPadding: height * AppSizes.sheetHalf,
+                creditsMargin: EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  bar,
+                  AppSpacing.md,
+                  0,
+                ),
               ),
         overlays: [
           Positioned(

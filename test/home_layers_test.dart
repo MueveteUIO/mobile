@@ -26,6 +26,44 @@ TransitLine _line(String id, TransitMode mode) => TransitLine(
 );
 
 void main() {
+  group('credits', () {
+    String onMap(MapBaseType base, {bool traffic = false}) =>
+        [for (final c in homeCredits(base, liveTraffic: traffic)) ?c.onMap]
+            .join(', ');
+
+    test('each map names who made it, and OpenStreetMap always', () {
+      expect(onMap(MapBaseType.predeterminado), 'OpenStreetMap');
+      expect(
+        onMap(MapBaseType.satelite),
+        'Esri, Vantor, Earthstar Geographics, OpenStreetMap',
+      );
+      expect(onMap(MapBaseType.relieve), 'OpenTopoMap, OpenStreetMap');
+      expect(onMap(MapBaseType.transporte), 'memomaps.de, OpenStreetMap');
+      expect(
+        onMap(MapBaseType.predeterminado, traffic: true),
+        'OpenStreetMap, TomTom',
+      );
+    });
+
+    test('the list has what the owners ask for, with their pages', () {
+      List<String> labels(MapBaseType base) => [
+        for (final c in homeCredits(base)) c.label,
+      ];
+      expect(labels(MapBaseType.satelite), contains('Powered by Esri'));
+      expect(
+        labels(MapBaseType.predeterminado),
+        containsAll(['© OpenMapTiles', 'OpenFreeMap']),
+      );
+      // The photo has no relief under it.
+      expect(labels(MapBaseType.satelite).join(), isNot(contains('Relieve')));
+      for (final base in MapBaseType.values) {
+        for (final c in homeCredits(base, liveTraffic: true)) {
+          expect(Uri.parse(c.url).isScheme('https'), isTrue, reason: c.label);
+        }
+      }
+    });
+  });
+
   group('styles', () {
     test('the normal map is the OpenFreeMap vector style', () {
       expect(
