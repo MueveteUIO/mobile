@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/platform/home_widget.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
-import '../../map/presentation/home_map_screen.dart';
+import '../../map/presentation/widgets/home_sheet.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/presentation/widgets/route_card.dart';
 import '../application/departure_notices.dart';
