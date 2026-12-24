@@ -105,7 +105,7 @@ class LegTimeline extends ConsumerWidget {
             context,
             'Toma',
             // After a walk the stop has just been named.
-            ' ${line.shortName}${dir == null ? '' : ' hacia $dir'}'
+            ' ${line.withArticle}${dir == null ? '' : ' hacia $dir'}'
                 '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
           ),
           children: [

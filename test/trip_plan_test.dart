@@ -69,9 +69,9 @@ void main() {
   test('the bus to take comes with its direction and its stop', () {
     final p = TripPlan(_trip(lastWalk: 400));
     final board = p.steps.indexWhere((s) => s.kind == TripStepKind.board);
-    expect(p.nextLegHeadline(board - 1), 'Toma Alborada hacia La Marín');
+    expect(p.nextLegHeadline(board - 1), 'Toma el bus Alborada hacia La Marín');
     final card = p.instruction(board);
-    expect(card.title, 'Toma Alborada hacia La Marín');
+    expect(card.title, 'Toma el bus Alborada hacia La Marín');
     expect(card.boardAt, 'Parada B');
   });
 }

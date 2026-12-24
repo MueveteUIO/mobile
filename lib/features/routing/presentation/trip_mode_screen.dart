@@ -382,6 +382,8 @@ class _TripState extends ConsumerState<_Trip> {
                       ),
                     ],
                   ),
+                  if (_trip.totals case final totals?)
+                    NumText(totals, style: tt.bodyLarge),
                   if (_trip.manual) Text(_trip.whyManual, style: tt.bodyMedium),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(

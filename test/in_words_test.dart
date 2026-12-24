@@ -27,7 +27,7 @@ void main() {
     expect(lines[3], startsWith('1. Camina '));
     expect(
       lines[4],
-      '2. Toma Metro L1 hacia Universidad Central y bájate en El Ejido',
+      '2. Toma el Metro hacia Universidad Central y bájate en El Ejido',
     );
     expect(lines[5], startsWith('3. Camina '));
     expect(lines[5], endsWith(' hasta EPN'));

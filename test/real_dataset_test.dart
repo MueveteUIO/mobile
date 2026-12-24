@@ -67,6 +67,22 @@ void main() {
     ], isEmpty);
   });
 
+  test('a sentence says what to take, as people say it', () {
+    String of(String id) => network.lineById[id]!.withArticle;
+    expect(of('metro_l1'), 'el Metro');
+    expect(of('trole_c1'), 'el Trole C1');
+    expect(of('eco_e1'), 'la Ecovía E1');
+    for (final l in network.lines) {
+      final name = l.withArticle;
+      expect(name, matches(r'^(el|la) [^ ]'), reason: l.id);
+      expect(
+        RegExp(r'\bbus\b').allMatches(name).length,
+        lessThan(2),
+        reason: l.id,
+      );
+    }
+  });
+
   test('a line goes where its sign says, not to a corner nobody knows', () {
     final byId = {for (final l in network.lines) l.id: l};
     final quinche = byId['inter_pichincha_quinche']!;

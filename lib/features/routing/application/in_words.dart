@@ -16,7 +16,7 @@ String routeInWords(
   final steps = <String>[
     for (final (i, l) in it.legs.indexed)
       if (l.type == LegType.ride)
-        'Toma ${l.line!.shortName}'
+        'Toma ${l.line!.withArticle}'
             '${l.towards == null ? '' : ' hacia ${l.towards}'}'
             // After a walk the stop has just been named.
             '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${l.from.name}'}'

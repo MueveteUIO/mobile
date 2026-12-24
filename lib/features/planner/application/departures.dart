@@ -54,7 +54,7 @@ class Departure {
   final DateTime leave;
   final DateTime arrive;
 
-  /// "Toma 098 o 112 en La Marín", or "Camina".
+  /// "Toma el bus Alborada o Latina en La Marín", or "Camina".
   final String how;
 
   /// "para llegar a las 08:00 a EPN": when it does not fit, the place gives
@@ -102,11 +102,17 @@ Iterable<List<DateTime>> _arrivals(RecurringTrip trip, DateTime now) {
   return groups.values;
 }
 
-/// "098, 112 o 245": whichever comes first will do.
+/// "el bus Alborada, Latina o Nacional": whichever comes first will do.
 String _anyOf(Leg ride) {
+  const bus = 'el bus ';
   final names = {
-    for (final l in [ride.line!, ...ride.alternatives]) l.shortName,
+    for (final l in [ride.line!, ...ride.alternatives]) l.withArticle,
   }.take(3).toList();
+  if (names.every((n) => n.startsWith(bus))) {
+    for (var i = 1; i < names.length; i++) {
+      names[i] = names[i].substring(bus.length);
+    }
+  }
   return names.length == 1
       ? names.single
       : '${names.take(names.length - 1).join(', ')} o ${names.last}';
