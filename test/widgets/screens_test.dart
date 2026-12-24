@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -652,14 +653,46 @@ void main() {
           )
           .first;
       for (final t in [
-        'Fixture manual',
+        // Whose map it is, before the long list of the press.
         'OpenFreeMap y © OpenMapTiles',
         MapSource.esri.label,
         MapSource.openTopoMap.label,
         MapSource.memomaps.label,
+        'Fixture manual',
+        'example.org, consultado el 16\u00A0nov\u00A02026',
       ]) {
         await tester.scrollUntilVisible(find.text(t), 120, scrollable: page);
         expect(find.text(t), findsOneWidget);
+      }
+      await tearDownApp(tester);
+    });
+
+    testWidgets('the real sources name the site, not its address', (
+      tester,
+    ) async {
+      final net = TransitNetwork.fromJson(
+        jsonDecode(File('assets/data/transit_uio.json').readAsStringSync())
+            as Map<String, Object?>,
+      );
+      final c = await pumpApp(tester, repository: StaticTransitRepository(net));
+      await goTo(tester, c, '/profile/sources');
+      final page = find.byType(Scrollable).last;
+      for (final s in net.meta.sources) {
+        final row = find.widgetWithText(ListTile, s.name);
+        await tester.scrollUntilVisible(row, 200, scrollable: page);
+        // Its numbers are read well, too.
+        await settle(tester, 1);
+        expect(find.textContaining('://'), findsNothing);
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.textContaining(
+              RegExp(r'^[a-z.-]+\.[a-z]+, consultado el \d'),
+            ),
+          ),
+          findsOneWidget,
+          reason: s.name,
+        );
       }
       await tearDownApp(tester);
     });
