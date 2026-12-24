@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,12 +9,11 @@ import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../live/application/live.dart';
 import '../../live/presentation/line_status_view.dart';
-import '../../map/vector/route_vector_map.dart';
-import '../../map/vector/vector_map.dart';
-import '../../map/presentation/widgets/map_layers.dart';
 import '../../map/presentation/widgets/stop_sheet.dart';
 import '../../planner/application/saved_places.dart';
+import 'line_map_screen.dart';
 import 'lines_screen.dart';
+import 'widgets/line_shape_map.dart';
 
 /// S8: Line detail: map of the shape + Paradas / Horarios / Tarifas.
 class LineDetailScreen extends ConsumerWidget {
@@ -80,6 +78,8 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
   /// Which way the map and the stops show.
   bool _back = false;
 
+  void _openMap() => context.push(LineMapScreen.location(widget.line, _back));
+
   @override
   Widget build(BuildContext context) {
     final line = widget.line;
@@ -99,23 +99,7 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
-          title: Row(
-            children: [
-              // A bus's badge is its name: once is enough.
-              if (line.badge == null)
-                ModeBadge.line(line)
-              else
-                ModeIconCircle(style: style, size: 32),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  line.shortName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
+          title: LineTitle(line),
           actions: [
             IconButton(
               tooltip: fav ? 'Quitar de favoritas' : 'Guardar como favorita',
@@ -132,7 +116,28 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
             SliverToBoxAdapter(
               child: SizedBox(
                 height: mapHeight,
-                child: _ShapeMap(line: line, network: network, back: _back),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: LineShapeMap(
+                        line: line,
+                        network: network,
+                        back: _back,
+                        onTap: _openMap,
+                      ),
+                    ),
+                    Positioned(
+                      right: AppSpacing.sm,
+                      bottom: AppSpacing.sm,
+                      child: IconButton.filled(
+                        tooltip: 'Ampliar el mapa',
+                        style: overMapButton(context),
+                        onPressed: _openMap,
+                        icon: const Icon(Icons.open_in_full, size: 20),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             SliverToBoxAdapter(
@@ -211,83 +216,6 @@ class _LineDetailState extends ConsumerState<_LineDetail> {
   }
 }
 
-class _ShapeMap extends ConsumerWidget {
-  const _ShapeMap({
-    required this.line,
-    required this.network,
-    required this.back,
-  });
-
-  final TransitLine line;
-  final TransitNetwork network;
-  final bool back;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stops = network.stopsOf(line, back: back);
-    final style = line.mode.style(context);
-    final cs = Theme.of(context).colorScheme;
-    final shape = line.shapeOf(back: back);
-    final pts = shape.isNotEmpty ? shape : [for (final s in stops) s.position];
-    final label = 'Mapa del recorrido de ${line.displayName}';
-    if (ref.watch(vectorMapsProvider)) {
-      return Semantics(
-        label: label,
-        child: RouteVectorMap(
-          // Joined stops are not a surveyed route: dotted, never solid.
-          parts: [RoutePart(pts, style.color, walk: !line.hasExplicitShape)],
-          stops: [for (final s in stops) (s.position, style.color)],
-          padding: const EdgeInsets.all(24),
-          interactive: false,
-        ),
-      );
-    }
-    return Semantics(
-      label: label,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final fit = fitPoints(
-            pts,
-            c.biggest,
-            padding: const EdgeInsets.all(24),
-          );
-          return RepaintBoundary(
-            child: AppMap(
-              initialCenter: fit.center,
-              initialZoom: fit.zoom,
-              interactive: false,
-              children: [
-                ModeLinesLayer(
-                  lines: [line],
-                  highlightedLineId: line.id,
-                  back: back,
-                ),
-                MarkerLayer(
-                  markers: [
-                    for (final s in stops)
-                      Marker(
-                        point: s.position,
-                        width: 14,
-                        height: 14,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: cs.surface,
-                            border: Border.all(color: style.color, width: 3),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _StopsTab extends StatelessWidget {
   const _StopsTab({
     required this.line,
@@ -317,30 +245,14 @@ class _StopsTab extends StatelessWidget {
         if (!line.oneWay && stops.length > 1)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.gutter),
-            child: SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(
-                  value: false,
-                  label: Text(
-                    'Hacia ${network.headingOf(line)}',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                ButtonSegment(
-                  value: true,
-                  label: Text(
-                    'Hacia ${network.headingOf(line, back: true)}',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ],
-              selected: {back},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => onTurn(s.first),
+            child: LineWaySwitch(
+              line: line,
+              network: network,
+              back: back,
+              onTurn: onTurn,
             ),
           ),
-        // The Metro comes back on its own track; a bus may not.
-        if (back && !line.hasOwnReturn && line.mode != TransitMode.metro)
+        if (back && guessedReturn(line))
           const Padding(
             padding: EdgeInsets.fromLTRB(
               AppSpacing.gutter,

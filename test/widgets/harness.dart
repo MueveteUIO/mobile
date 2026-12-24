@@ -19,6 +19,7 @@ import 'package:muevete_uio/features/planner/application/recurring_trips.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart'
     show mapTilesEnabledProvider;
 import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/map/vector/vector_map.dart';
 import 'package:muevete_uio/features/routing/domain/routing_providers.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/tracking/application/live_trip.dart';
@@ -297,6 +298,7 @@ Future<ProviderContainer> pumpApp(
   TripAlerts? alerts,
   DepartureNotices? notices,
   AppNotifications? notifications,
+  bool vectorMaps = false,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -325,6 +327,8 @@ Future<ProviderContainer> pumpApp(
           clock ?? () => monday(10).add(running.elapsed),
         ),
         mapTilesEnabledProvider.overrideWithValue(false),
+        // The maps of a phone, drawn on a [FakeMapEngine].
+        vectorMapsProvider.overrideWithValue(vectorMaps),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
         streetsSourceProvider.overrideWithValue(() async => null),
         // Widget tests search landmarks and the mini network only.

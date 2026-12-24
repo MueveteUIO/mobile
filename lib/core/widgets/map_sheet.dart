@@ -268,3 +268,15 @@ class _SheetHandle extends StatelessWidget {
     );
   }
 }
+
+/// Look of a round button that floats over a map.
+ButtonStyle overMapButton(BuildContext context) {
+  final cs = Theme.of(context).colorScheme;
+  return IconButton.styleFrom(
+    backgroundColor: cs.brightness == Brightness.dark
+        ? cs.surfaceContainerHigh
+        : cs.surfaceContainerLowest,
+    foregroundColor: cs.onSurface,
+    elevation: AppElevation.level2,
+  );
+}

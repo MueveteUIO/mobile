@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +16,20 @@ class FakeMapEngine extends MapLibrePlatform {
     MapLibrePlatform.createInstance = () => engine;
     addTearDown(() => MapLibrePlatform.createInstance = before);
     return engine;
+  }
+
+  /// Like [install], with one for each map there is: the last one is that of
+  /// the page on top.
+  static List<FakeMapEngine> installEach() {
+    final engines = <FakeMapEngine>[];
+    final before = MapLibrePlatform.createInstance;
+    MapLibrePlatform.createInstance = () {
+      final engine = FakeMapEngine();
+      engines.add(engine);
+      return engine;
+    };
+    addTearDown(() => MapLibrePlatform.createInstance = before);
+    return engines;
   }
 
   /// What each source holds now.
@@ -38,6 +54,20 @@ class FakeMapEngine extends MapLibrePlatform {
     }
     return out;
   }
+
+  /// The features of [source], as they were given.
+  List<Map<String, dynamic>> featuresOf(String source) => [
+    for (final f in sources[source]?['features'] as List? ?? const [])
+      (f as Map).cast<String, dynamic>(),
+  ];
+
+  /// Touches the feature [id] on [layer].
+  void touch(String layer, String id) => onFeatureTappedPlatform({
+    'id': id,
+    'layerId': layer,
+    'point': const Point<double>(0, 0),
+    'latLng': const LatLng(0, 0),
+  });
 
   @override
   Widget buildView(

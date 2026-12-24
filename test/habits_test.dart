@@ -128,6 +128,26 @@ void main() {
     );
   });
 
+  group('Places gone to often', () {
+    final weeks = _habits([
+      for (var d = 1; d <= 4; d++) _went(_epn, _day(0, d, 7)),
+      for (var d = 1; d <= 3; d++) _went(_mall, _day(0, d, 18)),
+      // Three times, but all of them the same day.
+      for (var h = 9; h <= 11; h++) _went(_park, _day(0, 6, h)),
+    ]);
+
+    test('three days make one, the most visited first', () {
+      final often = weeks.frequent(_day(1, 1, 7));
+      expect([for (final p in often) p.name], ['EPN', 'CC El Recreo']);
+    });
+
+    test('not the ones that are saved, nor the ones left behind', () {
+      final others = weeks.frequent(_day(1, 1, 7), known: [_epn.position]);
+      expect([for (final p in others) p.name], ['CC El Recreo']);
+      expect(weeks.frequent(_day(5, 1, 7)), isEmpty);
+    });
+  });
+
   group('A trip to save', () {
     final classes = _habits([
       for (final (d, m) in [(1, 2), (2, 9), (4, 0)])

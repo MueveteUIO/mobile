@@ -11,6 +11,7 @@ import 'core/platform/home_widget.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/adaptive.dart';
 import 'features/lines/presentation/line_detail_screen.dart';
+import 'features/lines/presentation/line_map_screen.dart';
 import 'features/lines/presentation/lines_screen.dart';
 import 'features/map/presentation/home_map_screen.dart';
 import 'features/map/presentation/pick_on_map_screen.dart';
@@ -75,6 +76,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':id',
                     builder: (_, s) =>
                         LineDetailScreen(lineId: s.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'map',
+                        parentNavigatorKey: _rootKey,
+                        builder: (_, s) => LineMapScreen(
+                          lineId: s.pathParameters['id']!,
+                          back: s.uri.queryParameters['back'] == '1',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

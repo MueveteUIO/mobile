@@ -22,6 +22,7 @@ import '../application/route_query.dart';
 import '../application/way_back.dart';
 import '../domain/routing.dart';
 import 'widgets/itinerary_map.dart';
+import 'widgets/itinerary_stops.dart';
 import 'widgets/leg_timeline.dart';
 import 'widgets/route_card.dart';
 
@@ -176,13 +177,7 @@ class _DetailState extends ConsumerState<_Detail> {
     );
     // Between the two buttons, where no route is drawn.
     final credits = EdgeInsets.fromLTRB(button, top + AppSpacing.lg, button, 0);
-    final overMap = IconButton.styleFrom(
-      backgroundColor: cs.brightness == Brightness.dark
-          ? cs.surfaceContainerHigh
-          : cs.surfaceContainerLowest,
-      foregroundColor: cs.onSurface,
-      elevation: AppElevation.level2,
-    );
+    final overMap = overMapButton(context);
     return Scaffold(
       body: MapSheetLayout(
         initialSize: AppSizes.sheetHalf,
@@ -198,15 +193,13 @@ class _DetailState extends ConsumerState<_Detail> {
                       l.path,
                       legStyle(context, l).color,
                       walk: l.type == LegType.walk,
+                      line: l.line,
                     ),
                 ],
                 stops: [
                   if (it.legs.isNotEmpty)
-                    (it.legs.first.from.position, cs.primary),
-                  for (final l in it.rides) ...[
-                    (l.from.position, legStyle(context, l).color),
-                    (l.to.position, legStyle(context, l).color),
-                  ],
+                    RouteStop(it.legs.first.from.position, cs.primary),
+                  ...itineraryStops(it, (l) => legStyle(context, l).color),
                 ],
                 destination: it.legs.lastOrNull?.to.position,
                 highlighted: _highlight,

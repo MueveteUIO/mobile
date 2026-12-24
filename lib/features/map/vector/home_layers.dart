@@ -144,12 +144,6 @@ Map<String, Object> nearLines(
           }),
 ]);
 
-/// Distinct dash groups in [lines] (one line layer each).
-Set<String> dashGroups(List<TransitLine> lines, Brightness brightness) => {
-  for (final l in lines)
-    dashGroup(TransitModeStyle.of(l.mode.styleKey, brightness: brightness)),
-};
-
 /// Road class rank: 0 expressway, 1 primary avenue, 2 other main road.
 int roadRank(RoadClass c) => switch (c) {
   RoadClass.trunk => 0,
@@ -176,30 +170,6 @@ Map<String, Object> trafficLines(TrafficSnapshot snap, Brightness b) {
   }
   return Geo.collection(out);
 }
-
-/// Stops with their mode color; `station` ones (any mode but street
-/// buses) show from zoom 14, the rest at street level.
-Map<String, Object> homeStops(
-  List<Stop> stops, {
-  required Brightness brightness,
-  required Color fallback,
-}) => Geo.collection([
-  for (final s in stops)
-    Geo.point(s.position, {
-      'color': cssHex(
-        (s.modes.isEmpty
-                ? fallback
-                : TransitModeStyle.of(
-                    s.modes.first.styleKey,
-                    brightness: brightness,
-                  ).color)
-            .toARGB32(),
-      ),
-      'station': s.modes.any(
-        (m) => m != TransitMode.busUrbano && m != TransitMode.interparroquial,
-      ),
-    }, s.id),
-]);
 
 /// Community reports: one marker image per type, weight for the heat.
 Map<String, Object> homeReports(List<UserReport> reports) => Geo.collection([

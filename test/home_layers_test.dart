@@ -135,30 +135,6 @@ void main() {
     expect(near['w'] as num, greaterThan(bus['w'] as num));
   });
 
-  test('stops carry their id (taps) and whether they are stations', () {
-    final fc = homeStops(
-      const [
-        Stop(
-          id: 's1',
-          name: 'Estación',
-          position: _a,
-          modes: [TransitMode.metro],
-        ),
-        Stop(
-          id: 's2',
-          name: 'Parada',
-          position: _b,
-          modes: [TransitMode.busUrbano],
-        ),
-      ],
-      brightness: Brightness.light,
-      fallback: Colors.blue,
-    );
-    final f = _features(fc);
-    expect(f.map((e) => e['id']), ['s1', 's2']);
-    expect(f.map((e) => e['properties']['station']), [true, false]);
-  });
-
   test('reports get their marker image', () {
     final fc = homeReports([
       UserReport(

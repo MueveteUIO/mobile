@@ -12,6 +12,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
+import '../../routing/application/places.dart';
 import '../application/compass.dart';
 import '../application/location_controller.dart';
 import '../application/map_layers.dart';
@@ -466,16 +467,19 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   void _dropPin(LatLng p) {
     ref.read(hapticsProvider).press();
     _pin.value = p;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => PointSheet(point: p),
-    ).whenComplete(() {
+    _showPoint(p).whenComplete(() {
       if (mounted) _pin.value = null;
     });
   }
+
+  Future<void> _showPoint(LatLng p, {Place? place}) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (sheetContext) => PointSheet(point: p, place: place),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -508,6 +512,14 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
             onStopTap: (s) {
               ref.read(hapticsProvider).selection();
               showStopSheet(context, s);
+            },
+            onLineTap: (l) {
+              ref.read(hapticsProvider).selection();
+              context.go('/lines/${Uri.encodeComponent(l.id)}');
+            },
+            onPlaceTap: (p) {
+              ref.read(hapticsProvider).selection();
+              _showPoint(p.place.position, place: p.place);
             },
             onReportTap: (r) => showReport(context, r),
           )

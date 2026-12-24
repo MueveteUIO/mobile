@@ -149,6 +149,27 @@ class Habits {
         (dayKind(serviceDay(at)) == dayKind(serviceDay(now)) ? 1 : 0.25);
   }
 
+  /// The places gone to on three days or more of the last four weeks, the most
+  /// visited first, that are not one of [known].
+  List<Place> frequent(DateTime now, {List<LatLng> known = const []}) {
+    final groups = <(Place, Set<DateTime>)>[];
+    for (final o in outings.reversed) {
+      if (o.at.isAfter(now) || now.difference(o.at).inDays >= 28) continue;
+      if (known.any((k) => _near(k, o.to.position))) continue;
+      final day = serviceDay(o.at);
+      final group = groups.where((g) => near(g.$1, o.to)).firstOrNull;
+      if (group == null) {
+        groups.add((o.to, {day}));
+      } else {
+        group.$2.add(day);
+      }
+    }
+    groups
+      ..removeWhere((g) => g.$2.length < 3)
+      ..sort((a, b) => b.$2.length.compareTo(a.$2.length));
+    return [for (final g in groups.take(3)) g.$1];
+  }
+
   /// The trip made on three days or more of the last four weeks, to the same
   /// place and at the same hour, that none of [saved] covers.
   RepeatedTrip? repeated(DateTime now, {List<RecurringTrip> saved = const []}) {

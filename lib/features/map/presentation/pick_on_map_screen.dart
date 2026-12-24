@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +8,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/num_text.dart';
 import '../../../data/providers.dart';
+import '../../routing/application/point_names.dart';
 import '../application/location_controller.dart';
 import '../application/map_state.dart';
+import '../vector/network_map.dart';
+import '../vector/place_layers.dart';
 import '../vector/vector_map.dart';
 import '../widgets/map_credits.dart';
 import 'widgets/map_layers.dart';
@@ -32,6 +38,10 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
       ref.read(mapFocusProvider);
 
   ml.MapLibreMapController? _vector;
+  Timer? _settle;
+
+  /// Where the map came to rest: the panel names this point.
+  late LatLng _rest = _center;
 
   /// The point under the pin.
   LatLng get _chosen {
@@ -41,13 +51,37 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
 
   @override
   void dispose() {
+    _settle?.cancel();
     _map.dispose();
     super.dispose();
+  }
+
+  void _moved(LatLng center) {
+    _center = center;
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _rest = _center);
+    });
+  }
+
+  Future<void> _onStyle() async {
+    final map = _vector;
+    if (map == null) return;
+    final network = await ref.read(transitNetworkProvider.future);
+    if (!mounted) return;
+    await drawNetwork(
+      map,
+      context,
+      network: network,
+      places: ref.read(mapPlacesProvider),
+      rider: ref.read(locationControllerProvider).position,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final place = ref.watch(pointNamesProvider)(_rest);
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: Stack(
@@ -69,6 +103,8 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                         _vector = c;
                         restWhenCovered(c);
                       },
+                      onStyleLoadedCallback: _onStyle,
+                      onCameraIdle: () => _moved(_chosen),
                       compassEnabled: false,
                       tiltGesturesEnabled: false,
                       attributionButtonMargins: noCreditsButton,
@@ -83,7 +119,7 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                     controller: _map,
                     initialCenter: _center,
                     initialZoom: 15,
-                    onPositionChanged: (camera, _) => _center = camera.center,
+                    onPositionChanged: (camera, _) => _moved(camera.center),
                     children: const [_PickLines()],
                   ),
           ),
@@ -103,13 +139,37 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
           Positioned(
             left: AppSpacing.gutter,
             right: AppSpacing.gutter,
-            bottom: AppSpacing.xxxl,
+            bottom: AppSpacing.lg,
             child: SafeArea(
               top: false,
-              child: FilledButton.icon(
-                onPressed: () => context.pop(_chosen),
-                icon: const Icon(Icons.check),
-                label: const Text('Elegir este punto'),
+              child: Material(
+                color: cs.surfaceContainerLowest,
+                elevation: AppElevation.level2,
+                borderRadius: AppRadii.card,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: NumText(
+                          place.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      FilledButton.icon(
+                        onPressed: () => context.pop(_chosen),
+                        icon: const Icon(Icons.check),
+                        label: const Text('Elegir este punto'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
