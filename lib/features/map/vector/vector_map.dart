@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' show Point;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,7 @@ import '../../../core/geo/geo.dart';
 import '../../../core/widgets/num_text.dart';
 import '../../profile/application/settings_controller.dart';
 import '../../routing/domain/contours.dart';
+import '../widgets/map_credits.dart';
 import 'map_style.dart';
 
 /// Shared pieces of the GPU vector map (MapLibre Native).
@@ -49,6 +51,10 @@ abstract final class VectorStyle {
 const androidMapView = ml.AndroidMapView(
   surface: ml.AndroidMapSurface.textureView,
 );
+
+/// Moves the engine's own credits button off the map. It cannot be turned off,
+/// and [CreditedMap] has the credits.
+const noCreditsButton = Point<num>(-100, -100);
 
 /// Rests the map of a widget while another screen covers it: its last frame
 /// stays, and the phone does no work for a map nobody sees.

@@ -28,6 +28,8 @@ class ItineraryMap extends ConsumerStatefulWidget {
     this.animate = true,
     this.extraLayers = const [],
     this.controller,
+    this.creditsCorner = Alignment.topRight,
+    this.creditsMargin = const EdgeInsets.all(AppSpacing.md),
   });
 
   final Itinerary itinerary;
@@ -36,6 +38,8 @@ class ItineraryMap extends ConsumerStatefulWidget {
   final bool animate;
   final List<Widget> extraLayers;
   final MapController? controller;
+  final Alignment creditsCorner;
+  final EdgeInsets creditsMargin;
 
   @override
   ConsumerState<ItineraryMap> createState() => _ItineraryMapState();
@@ -124,6 +128,8 @@ class _ItineraryMapState extends ConsumerState<ItineraryMap> {
           controller: _map,
           initialCenter: fit.center,
           initialZoom: fit.zoom,
+          creditsCorner: widget.creditsCorner,
+          creditsMargin: widget.creditsMargin,
           onPositionChanged: (_, _) => _ready = true,
           children: [
             ...layers,

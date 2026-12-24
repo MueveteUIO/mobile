@@ -10,6 +10,7 @@ import '../../../data/providers.dart';
 import '../application/location_controller.dart';
 import '../application/map_state.dart';
 import '../vector/vector_map.dart';
+import '../widgets/map_credits.dart';
 import 'widgets/map_layers.dart';
 
 /// "Elegir en mapa": fixed center pin; pops with the chosen [LatLng].
@@ -53,23 +54,31 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
         children: [
           Positioned.fill(
             child: ref.watch(vectorMapsProvider)
-                ? ml.MapLibreMap(
-                    androidView: androidMapView,
-                    styleString: VectorStyle.of(
-                      dark: Theme.of(context).brightness == Brightness.dark,
+                ? CreditedMap(
+                    credits: MapSource.streets,
+                    margin: const EdgeInsets.all(AppSpacing.md),
+                    map: ml.MapLibreMap(
+                      androidView: androidMapView,
+                      styleString: VectorStyle.of(
+                        dark: Theme.of(context).brightness == Brightness.dark,
+                      ),
+                      initialCameraPosition: ml.CameraPosition(
+                        target: toMl(_center),
+                        zoom: 15.5,
+                      ),
+                      trackCameraPosition: true,
+                      onMapCreated: (c) {
+                        _vector = c;
+                        restWhenCovered(c);
+                      },
+                      compassEnabled: false,
+                      tiltGesturesEnabled: false,
+                      attributionButtonMargins: noCreditsButton,
+                      minMaxZoomPreference: const ml.MinMaxZoomPreference(
+                        10,
+                        19,
+                      ),
                     ),
-                    initialCameraPosition: ml.CameraPosition(
-                      target: toMl(_center),
-                      zoom: 15.5,
-                    ),
-                    trackCameraPosition: true,
-                    onMapCreated: (c) {
-                      _vector = c;
-                      restWhenCovered(c);
-                    },
-                    compassEnabled: false,
-                    tiltGesturesEnabled: false,
-                    minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
                   )
                 : AppMap(
                     controller: _map,

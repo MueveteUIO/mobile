@@ -1,119 +1,257 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/open_link.dart';
 
-/// Someone whose data is on the map, with a link to their terms if any.
-typedef MapCredit = ({String label, Uri? url});
+/// Someone whose data is on the map.
+@immutable
+class MapCredit {
+  /// Creates the credit.
+  const MapCredit(this.label, this.url, {this.onMap});
 
-/// The credits the map data asks for, behind an "i" in the bottom left
-/// corner. They close as soon as the map moves.
-///
-/// flutter_map has its own, with a 28 dp button and texts in English.
-class MapCredits extends StatefulWidget {
-  /// Shows [credits], in order.
-  const MapCredits({required this.credits, this.background, super.key});
+  /// How the list of credits names them.
+  final String label;
 
-  /// Who to credit.
-  final List<MapCredit> credits;
+  /// Their page or terms.
+  final String url;
 
-  /// Colour of the open panel.
-  final Color? background;
-
-  @override
-  State<MapCredits> createState() => _MapCreditsState();
+  /// Their name on the map itself, if they ask for more than the list.
+  final String? onMap;
 }
 
-class _MapCreditsState extends State<MapCredits> {
-  StreamSubscription<MapEvent>? _moves;
-  bool _open = false;
+/// Who is behind each piece of the maps.
+abstract final class MapSource {
+  static const osm = MapCredit(
+    '© OpenStreetMap, licencia ODbL',
+    'https://www.openstreetmap.org/copyright',
+    onMap: 'OpenStreetMap',
+  );
+  static const openMapTiles = MapCredit(
+    '© OpenMapTiles',
+    'https://www.openmaptiles.org/',
+  );
+  static const openFreeMap = MapCredit(
+    'OpenFreeMap',
+    'https://openfreemap.org',
+  );
+  static const relief = MapCredit(
+    'Relieve: Mapzen, SRTM',
+    'https://registry.opendata.aws/terrain-tiles/',
+  );
 
-  void _toggle() {
-    unawaited(_moves?.cancel());
-    _moves = _open
-        ? null
-        : MapController.of(context).mapEventStream.listen((_) => _toggle());
-    setState(() => _open = !_open);
+  /// The names the photo server gives in its `copyrightText`.
+  static const esri = MapCredit(
+    '© Esri, Vantor, Earthstar Geographics y la comunidad de usuarios de SIG',
+    'https://www.esri.com/en-us/legal/terms/full-master-agreement',
+    onMap: 'Esri, Vantor, Earthstar Geographics',
+  );
+
+  /// Asked for in these words, apart from the owners of the photo.
+  static const poweredByEsri = MapCredit(
+    'Powered by Esri',
+    'https://www.esri.com',
+  );
+  static const openTopoMap = MapCredit(
+    '© OpenTopoMap (CC-BY-SA)',
+    'https://opentopomap.org/about',
+    onMap: 'OpenTopoMap',
+  );
+  static const memomaps = MapCredit(
+    '© ÖPNVKarte, de memomaps.de (CC-BY-SA)',
+    'https://memomaps.de/en/',
+    onMap: 'memomaps.de',
+  );
+  static const tomTom = MapCredit(
+    'Tráfico: © TomTom',
+    'https://www.tomtom.com/legal/en_gb/product-attributions/',
+    onMap: 'TomTom',
+  );
+
+  /// The app's own map.
+  static const streets = [osm, openMapTiles, openFreeMap, relief];
+}
+
+/// A map with the credits its data asks for in a corner.
+///
+/// They are in sight when it opens, without touching anything, and fold into
+/// an "i" after five seconds or at the first touch of the map: what the
+/// guidelines of OpenStreetMap ask for and allow. The "i" opens the whole
+/// list. The one MapLibre brings starts folded, leaves credits out and takes
+/// the theme and the language of the phone, not the app's.
+class CreditedMap extends StatefulWidget {
+  /// Lays the credits over [map].
+  const CreditedMap({
+    required this.map,
+    required this.credits,
+    this.corner = Alignment.topRight,
+    this.margin = const EdgeInsets.all(AppSpacing.sm),
+    super.key,
+  });
+
+  final Widget map;
+
+  /// Who to credit, in order.
+  final List<MapCredit> credits;
+
+  final Alignment corner;
+
+  /// From the edges of the map to what is seen of the credits.
+  final EdgeInsets margin;
+
+  @override
+  State<CreditedMap> createState() => _CreditedMapState();
+}
+
+class _CreditedMapState extends State<CreditedMap> {
+  /// What the finger can touch around what is seen, up to 48 dp.
+  static const _around = 8.0;
+
+  Timer? _folding;
+  bool _named = true;
+
+  String _names(CreditedMap map) =>
+      '© ${[for (final c in map.credits) ?c.onMap].join(', ')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _folding = Timer(const Duration(seconds: 5), _fold);
+  }
+
+  @override
+  void didUpdateWidget(covariant CreditedMap old) {
+    super.didUpdateWidget(old);
+    // Another map, with other owners.
+    if (_names(old) == _names(widget)) return;
+    _folding?.cancel();
+    _folding = Timer(const Duration(seconds: 5), _fold);
+    _named = true;
   }
 
   @override
   void dispose() {
-    unawaited(_moves?.cancel());
+    _folding?.cancel();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final background = widget.background ?? cs.surfaceContainerLowest;
-    return SafeArea(
-      minimum: const EdgeInsets.all(AppSpacing.xs),
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        child: Material(
-          color: _open ? background : Colors.transparent,
-          borderRadius: AppRadii.field,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+  void _fold() {
+    _folding?.cancel();
+    if (_named) setState(() => _named = false);
+  }
+
+  void _list() {
+    _fold();
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) {
+          final theme = Theme.of(context);
+          return SimpleDialog(
+            title: const Text('Datos del mapa'),
             children: [
-              IconButton(
-                onPressed: _toggle,
-                tooltip: _open ? 'Ocultar créditos' : 'Créditos del mapa',
-                // Small to the eye, 48 dp to the finger, and with a colour
-                // of its own: in dark mode the map below may be a light one.
-                style: IconButton.styleFrom(
-                  backgroundColor: background,
-                  foregroundColor: cs.onSurfaceVariant,
-                  fixedSize: const Size.square(32),
-                  minimumSize: Size.zero,
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                icon: Icon(_open ? Icons.close : Icons.info_outline, size: 20),
-              ),
-              if (_open)
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      0,
-                      AppSpacing.sm,
-                      AppSpacing.md,
-                      AppSpacing.sm,
+              for (final c in widget.credits)
+                Semantics(
+                  link: true,
+                  child: SimpleDialogOption(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.md,
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [for (final c in widget.credits) _credit(c)],
+                    onPressed: () => openLink(context, c.url),
+                    child: Text(
+                      c.label,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                 ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _credit(MapCredit credit) {
-    final url = credit.url;
-    final text = Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Text(
-        '© ${credit.label}',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          decoration: url == null ? null : TextDecoration.underline,
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Listener(onPointerDown: (_) => _fold(), child: widget.map),
+        Align(
+          alignment: widget.corner,
+          child: Padding(
+            padding: (widget.margin - const EdgeInsets.all(_around)).clamp(
+              EdgeInsets.zero,
+              EdgeInsetsGeometry.infinity,
+            ),
+            child: _credits(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _credits(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final right = widget.corner.x > 0;
+    final names = _names(widget);
+    final text = Flexible(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(right ? 12 : 0, 4, right ? 0 : 12, 4),
+        child: Text(
+          names,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: cs.onSurfaceVariant),
         ),
       ),
     );
-    if (url == null) return text;
     return Semantics(
-      link: true,
-      child: InkWell(
-        onTap: () => launchUrl(url, mode: LaunchMode.externalApplication),
-        child: text,
+      container: true,
+      button: true,
+      label: 'Datos del mapa',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: _list,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(_around),
+            // With a colour of its own: below there may be a photo.
+            child: Ink(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: AnimatedSize(
+                duration: AppMotion.of(context, AppDurations.medium),
+                curve: AppCurves.standard,
+                alignment: right ? Alignment.topRight : Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_named && right) text,
+                      Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 20,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      if (_named && !right) text,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

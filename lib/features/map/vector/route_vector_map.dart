@@ -1,5 +1,3 @@
-import 'dart:math' show Point;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,6 +5,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../widgets/map_credits.dart';
 import 'map_style.dart';
 import 'vector_map.dart';
 
@@ -62,7 +61,7 @@ class RouteVectorMap extends StatefulWidget {
     this.highlighted,
     this.padding = const EdgeInsets.all(32),
     this.interactive = true,
-    this.creditsTop = 8,
+    this.creditsTop = AppSpacing.md,
   });
 
   final List<RoutePart> parts;
@@ -295,29 +294,36 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final pts = _all;
     final on = widget.interactive;
-    return ml.MapLibreMap(
-      androidView: androidMapView,
-      styleString: VectorStyle.of(dark: dark),
-      initialCameraPosition: ml.CameraPosition(
-        target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),
-        zoom: 12,
+    return CreditedMap(
+      credits: MapSource.streets,
+      margin: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        widget.creditsTop,
+        AppSpacing.md,
+        AppSpacing.md,
       ),
-      onMapCreated: (c) {
-        _map = c;
-        restWhenCovered(c);
-        _frame(pts);
-      },
-      onStyleLoadedCallback: _onStyle,
-      compassEnabled: false,
-      scrollGesturesEnabled: on,
-      zoomGesturesEnabled: on,
-      rotateGesturesEnabled: on,
-      doubleClickZoomEnabled: on,
-      tiltGesturesEnabled: false,
-      attributionButtonPosition: ml.AttributionButtonPosition.topRight,
-      attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
-      attributionButtonMargins: Point(12, widget.creditsTop),
-      minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
+      map: ml.MapLibreMap(
+        androidView: androidMapView,
+        styleString: VectorStyle.of(dark: dark),
+        initialCameraPosition: ml.CameraPosition(
+          target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),
+          zoom: 12,
+        ),
+        onMapCreated: (c) {
+          _map = c;
+          restWhenCovered(c);
+          _frame(pts);
+        },
+        onStyleLoadedCallback: _onStyle,
+        compassEnabled: false,
+        scrollGesturesEnabled: on,
+        zoomGesturesEnabled: on,
+        rotateGesturesEnabled: on,
+        doubleClickZoomEnabled: on,
+        tiltGesturesEnabled: false,
+        attributionButtonMargins: noCreditsButton,
+        minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
+      ),
     );
   }
 }

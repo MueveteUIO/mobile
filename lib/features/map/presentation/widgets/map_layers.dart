@@ -643,7 +643,9 @@ class AppMap extends ConsumerWidget {
     this.interactive = true,
     this.allowRotation = false,
     this.overlayLayers = const [],
-    this.extraAttributions = const [],
+    this.extraCredits = const [],
+    this.creditsCorner = Alignment.topRight,
+    this.creditsMargin = const EdgeInsets.all(AppSpacing.md),
   });
 
   final MapController? controller;
@@ -657,7 +659,9 @@ class AppMap extends ConsumerWidget {
   final bool interactive;
   final bool allowRotation;
   final List<Widget> overlayLayers;
-  final List<String> extraAttributions;
+  final List<MapCredit> extraCredits;
+  final Alignment creditsCorner;
+  final EdgeInsets creditsMargin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -673,14 +677,15 @@ class AppMap extends ConsumerWidget {
         tileStyle: tileStyleFor(context, base),
         allowRotation: allowRotation,
         overlayLayers: overlayLayers,
-        extraAttributions: extraAttributions,
+        extraCredits: extraCredits,
+        creditsCorner: creditsCorner,
+        creditsMargin: creditsMargin,
         showTiles: tiles,
         onLongPress: onLongPress,
         onTap: onTap,
         onPositionChanged: onPositionChanged,
         onMapReady: onMapReady,
         interactive: interactive,
-        attributionBackground: cs.surfaceContainerLowest,
         children: children,
       ),
     );

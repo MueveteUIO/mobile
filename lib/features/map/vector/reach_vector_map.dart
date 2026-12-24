@@ -7,6 +7,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../routing/domain/contours.dart';
+import '../widgets/map_credits.dart';
 import 'map_style.dart';
 import 'vector_map.dart';
 
@@ -295,27 +296,34 @@ class _ReachVectorMapState extends State<ReachVectorMap>
 
   @override
   Widget build(BuildContext context) {
-    return ml.MapLibreMap(
-      androidView: androidMapView,
-      styleString: VectorStyle.of(
-        dark: Theme.of(context).brightness == Brightness.dark,
+    return CreditedMap(
+      credits: MapSource.streets,
+      margin: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        widget.padding.top + AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.md,
       ),
-      initialCameraPosition: ml.CameraPosition(
-        target: toMl(widget.from),
-        zoom: 12,
+      map: ml.MapLibreMap(
+        androidView: androidMapView,
+        styleString: VectorStyle.of(
+          dark: Theme.of(context).brightness == Brightness.dark,
+        ),
+        initialCameraPosition: ml.CameraPosition(
+          target: toMl(widget.from),
+          zoom: 12,
+        ),
+        onMapCreated: (c) {
+          _map = c;
+          restWhenCovered(c);
+        },
+        onStyleLoadedCallback: _onStyle,
+        onMapClick: (_, p) => widget.onTap(LatLng(p.latitude, p.longitude)),
+        compassEnabled: false,
+        tiltGesturesEnabled: false,
+        attributionButtonMargins: noCreditsButton,
+        minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
       ),
-      onMapCreated: (c) {
-        _map = c;
-        restWhenCovered(c);
-      },
-      onStyleLoadedCallback: _onStyle,
-      onMapClick: (_, p) => widget.onTap(LatLng(p.latitude, p.longitude)),
-      compassEnabled: false,
-      tiltGesturesEnabled: false,
-      attributionButtonPosition: ml.AttributionButtonPosition.topRight,
-      attributionButtonColor: Theme.of(context).colorScheme.onSurfaceVariant,
-      attributionButtonMargins: math.Point(12, widget.padding.top + 8),
-      minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
     );
   }
 }

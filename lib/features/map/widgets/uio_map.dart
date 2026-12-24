@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/quito_bounds.dart';
+import '../../../core/theme/app_tokens.dart';
 import 'map_credits.dart';
 
 /// Strava-style quiet basemap: OSM tiles desaturated to 30 % and lifted
@@ -107,31 +108,21 @@ enum UioTileStyle {
     _ => null,
   };
 
-  /// Attribution label required by the provider.
-  String get attribution => switch (this) {
-    osm || osmDark => 'OpenStreetMap contributors',
-    satellite => 'Esri, Maxar, Earthstar Geographics',
-    terrain => 'OpenTopoMap (CC-BY-SA), OpenStreetMap',
-    transport => 'ÖPNVKarte (memomaps.de), OpenStreetMap',
-  };
-
-  /// Attribution link.
-  Uri get attributionUrl => switch (this) {
-    satellite => Uri.parse(
-      'https://www.esri.com/en-us/legal/terms/full-master-agreement',
-    ),
-    terrain => Uri.parse('https://opentopomap.org/about'),
-    transport => Uri.parse('https://memomaps.de/en/'),
-    _ => UioMap.osmCopyright,
+  /// Who to credit. The lines drawn over any of them are OpenStreetMap's.
+  List<MapCredit> get credits => switch (this) {
+    osm || osmDark => const [MapSource.osm],
+    satellite => const [MapSource.esri, MapSource.poweredByEsri, MapSource.osm],
+    terrain => const [MapSource.openTopoMap, MapSource.osm],
+    transport => const [MapSource.memomaps, MapSource.osm],
   };
 }
 
 /// Base map of Quito built on `flutter_map`, with OSM tiles, a proper
-/// user-agent and a visible "© OpenStreetMap contributors" attribution.
+/// user-agent and its [credits][CreditedMap].
 ///
 /// Put overlay layers (e.g. [PolylineLayer], `TransitLineLayer`,
 /// `StopMarkersLayer`, `AnimatedRoutePolyline`) in [children]; they are drawn
-/// above the tiles and below the attribution.
+/// above the tiles and below the credits.
 class UioMap extends StatelessWidget {
   /// Creates the map.
   const UioMap({
@@ -149,20 +140,16 @@ class UioMap extends StatelessWidget {
     this.onMapReady,
     this.constrainToQuito = true,
     this.interactive = true,
-    this.attributionBackground,
     this.showTiles = true,
     this.allowRotation = false,
     this.overlayLayers = const [],
-    this.extraAttributions = const [],
+    this.extraCredits = const [],
+    this.creditsCorner = Alignment.topRight,
+    this.creditsMargin = const EdgeInsets.all(AppSpacing.md),
   });
 
   /// Package name sent in the tile request User-Agent (OSM tile policy).
   static const String userAgentPackageName = 'ec.mueveteuio.app';
-
-  /// OSM copyright page.
-  static final Uri osmCopyright = Uri.parse(
-    'https://www.openstreetmap.org/copyright',
-  );
 
   /// Optional controller to move the camera.
   final MapController? mapController;
@@ -204,9 +191,6 @@ class UioMap extends StatelessWidget {
   /// Allow gestures.
   final bool interactive;
 
-  /// Background of the attribution popup.
-  final Color? attributionBackground;
-
   /// Draw the tile layer (disable in widget tests to avoid network).
   final bool showTiles;
 
@@ -217,66 +201,64 @@ class UioMap extends StatelessWidget {
   /// traffic tiles).
   final List<Widget> overlayLayers;
 
-  /// Extra attribution labels (e.g. the traffic provider).
-  final List<String> extraAttributions;
+  /// Who else to credit (e.g. the traffic provider).
+  final List<MapCredit> extraCredits;
+
+  /// Where the credits go.
+  final Alignment creditsCorner;
+
+  /// How far they stay from the edges.
+  final EdgeInsets creditsMargin;
 
   @override
   Widget build(BuildContext context) {
-    return FlutterMap(
-      mapController: mapController,
-      options: MapOptions(
-        initialCenter: initialCenter,
-        initialZoom: initialZoom,
-        minZoom: minZoom,
-        maxZoom: maxZoom,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        onPositionChanged: onPositionChanged,
-        onMapReady: onMapReady,
-        cameraConstraint: constrainToQuito
-            ? CameraConstraint.containCenter(
-                bounds: LatLngBounds(QuitoGeo.southWest, QuitoGeo.northEast),
-              )
-            : const CameraConstraint.unconstrained(),
-        interactionOptions: InteractionOptions(
-          flags: interactive
-              ? (allowRotation
-                    ? InteractiveFlag.all
-                    : InteractiveFlag.all & ~InteractiveFlag.rotate)
-              : InteractiveFlag.none,
-        ),
-      ),
-      children: [
-        if (showTiles) ...[
-          TileLayer(
-            urlTemplate: tileStyle.urlTemplate,
-            userAgentPackageName: userAgentPackageName,
-            maxNativeZoom: tileStyle.maxNativeZoom,
-            tileBuilder: tileStyle.tileBuilder,
+    return CreditedMap(
+      corner: creditsCorner,
+      margin: creditsMargin,
+      credits: [...tileStyle.credits, ...extraCredits],
+      map: FlutterMap(
+        mapController: mapController,
+        options: MapOptions(
+          initialCenter: initialCenter,
+          initialZoom: initialZoom,
+          minZoom: minZoom,
+          maxZoom: maxZoom,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onPositionChanged: onPositionChanged,
+          onMapReady: onMapReady,
+          cameraConstraint: constrainToQuito
+              ? CameraConstraint.containCenter(
+                  bounds: LatLngBounds(QuitoGeo.southWest, QuitoGeo.northEast),
+                )
+              : const CameraConstraint.unconstrained(),
+          interactionOptions: InteractionOptions(
+            flags: interactive
+                ? (allowRotation
+                      ? InteractiveFlag.all
+                      : InteractiveFlag.all & ~InteractiveFlag.rotate)
+                : InteractiveFlag.none,
           ),
-          for (final o in tileStyle.overlayTemplates)
-            TileLayer(
-              urlTemplate: o,
-              userAgentPackageName: userAgentPackageName,
-              maxNativeZoom: 19,
-            ),
-        ],
-        ...overlayLayers,
-        ...children,
-        MapCredits(
-          background: attributionBackground,
-          credits: [
-            (label: tileStyle.attribution, url: tileStyle.attributionUrl),
-            if (tileStyle != UioTileStyle.osm &&
-                tileStyle != UioTileStyle.osmDark)
-              (
-                label: 'Datos de vías y líneas: OpenStreetMap',
-                url: osmCopyright,
-              ),
-            for (final a in extraAttributions) (label: a, url: null),
-          ],
         ),
-      ],
+        children: [
+          if (showTiles) ...[
+            TileLayer(
+              urlTemplate: tileStyle.urlTemplate,
+              userAgentPackageName: userAgentPackageName,
+              maxNativeZoom: tileStyle.maxNativeZoom,
+              tileBuilder: tileStyle.tileBuilder,
+            ),
+            for (final o in tileStyle.overlayTemplates)
+              TileLayer(
+                urlTemplate: o,
+                userAgentPackageName: userAgentPackageName,
+                maxNativeZoom: 19,
+              ),
+          ],
+          ...overlayLayers,
+          ...children,
+        ],
+      ),
     );
   }
 }

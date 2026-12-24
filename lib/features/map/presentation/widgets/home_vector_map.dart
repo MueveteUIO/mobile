@@ -23,6 +23,7 @@ import '../../vector/home_layers.dart';
 import '../../vector/map_style.dart';
 import '../../vector/own_moves.dart';
 import '../../vector/vector_map.dart';
+import '../../widgets/map_credits.dart';
 
 /// On Android the app says which way the rider faces. MapLibre's own
 /// compass animates the mark twice a second, for good: a phone lying still
@@ -149,6 +150,7 @@ class HomeVectorMap extends ConsumerStatefulWidget {
     required this.initialCenter,
     required this.pin,
     required this.bottomInset,
+    required this.creditsMargin,
     this.initialZoom = 14,
     this.onReady,
     this.onGesture,
@@ -169,6 +171,9 @@ class HomeVectorMap extends ConsumerStatefulWidget {
 
   /// Height covered by the collapsed sheet: the camera centers above it.
   final double bottomInset;
+
+  /// How far the credits stay from the edges.
+  final EdgeInsets creditsMargin;
 
   final VoidCallback? onReady;
 
@@ -331,7 +336,6 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
             tiles: [tomTomFlowTemplate(dark: dark)],
             tileSize: 256,
             maxzoom: 18,
-            attribution: 'TomTom Traffic',
           ),
         );
         await map.addRasterLayer(
@@ -864,59 +868,58 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
 
     return ColoredBox(
       color: theme.colorScheme.surfaceContainer,
-      child: ml.MapLibreMap(
-        androidView: androidMapView,
-        styleString: style,
-        initialCameraPosition: ml.CameraPosition(
-          target: toMl(widget.initialCenter),
-          zoom: widget.initialZoom,
+      child: CreditedMap(
+        credits: homeCredits(
+          layers.base,
+          liveTraffic: layers.traffic && liveTrafficAvailable,
         ),
-        onMapCreated: _onMapCreated,
-        onStyleLoadedCallback: _onStyle,
-        trackCameraPosition: true,
-        onCameraMoveStarted: (reason) {
-          if (reason == ml.CameraMoveReason.gesture) widget.onGesture?.call();
-        },
-        onCameraMove: (cam) => widget.onRotation?.call(-cam.bearing),
-        onCameraIdle: () {
-          final c = widget.controller.center;
-          if (c != null) widget.onIdle?.call(c);
-        },
-        onCameraTrackingDismissed: _onTrackingDismissed,
-        onMapLongClick: (_, p) =>
-            widget.onLongPress?.call(LatLng(p.latitude, p.longitude)),
-        locationSource: const ml.ManualLocationSource(),
-        myLocationEnabled: true,
-        myLocationRenderMode: !_appTurnsPuck
-            ? ml.MyLocationRenderMode.compass
-            : _heading == null
-            ? ml.MyLocationRenderMode.normal
-            : ml.MyLocationRenderMode.gps,
-        // A pulse redraws the whole map all the time, even standing still.
-        myLocationStyle: _appTurnsPuck
-            // Its colours are in android/app/src/main/res/drawable
-            // (maplibre_user_*): a tint here would flood the arrow.
-            ? const ml.MyLocationStyle(
-                accuracyCircleEnabled: false,
-                pulseEnabled: false,
-              )
-            : const ml.MyLocationStyle(
-                fillColor: Color(0xFF1A3E96),
-                bearingColor: Color(0xFF1A3E96),
-                accuracyColor: Color(0xFF1A3E96),
-                pulseEnabled: false,
-              ),
-        compassEnabled: false,
-        // The bottom belongs to the thumb; credits stay visible on top.
-        attributionButtonPosition: ml.AttributionButtonPosition.topRight,
-        attributionButtonColor: layers.base == MapBaseType.satelite
-            ? Colors.white
-            : theme.colorScheme.onSurfaceVariant,
-        attributionButtonMargins: Point(
-          12,
-          MediaQuery.paddingOf(context).top + 8,
+        margin: widget.creditsMargin,
+        map: ml.MapLibreMap(
+          androidView: androidMapView,
+          styleString: style,
+          initialCameraPosition: ml.CameraPosition(
+            target: toMl(widget.initialCenter),
+            zoom: widget.initialZoom,
+          ),
+          onMapCreated: _onMapCreated,
+          onStyleLoadedCallback: _onStyle,
+          trackCameraPosition: true,
+          onCameraMoveStarted: (reason) {
+            if (reason == ml.CameraMoveReason.gesture) widget.onGesture?.call();
+          },
+          onCameraMove: (cam) => widget.onRotation?.call(-cam.bearing),
+          onCameraIdle: () {
+            final c = widget.controller.center;
+            if (c != null) widget.onIdle?.call(c);
+          },
+          onCameraTrackingDismissed: _onTrackingDismissed,
+          onMapLongClick: (_, p) =>
+              widget.onLongPress?.call(LatLng(p.latitude, p.longitude)),
+          locationSource: const ml.ManualLocationSource(),
+          myLocationEnabled: true,
+          myLocationRenderMode: !_appTurnsPuck
+              ? ml.MyLocationRenderMode.compass
+              : _heading == null
+              ? ml.MyLocationRenderMode.normal
+              : ml.MyLocationRenderMode.gps,
+          // A pulse redraws the whole map all the time, even standing still.
+          myLocationStyle: _appTurnsPuck
+              // Its colours are in android/app/src/main/res/drawable
+              // (maplibre_user_*): a tint here would flood the arrow.
+              ? const ml.MyLocationStyle(
+                  accuracyCircleEnabled: false,
+                  pulseEnabled: false,
+                )
+              : const ml.MyLocationStyle(
+                  fillColor: Color(0xFF1A3E96),
+                  bearingColor: Color(0xFF1A3E96),
+                  accuracyColor: Color(0xFF1A3E96),
+                  pulseEnabled: false,
+                ),
+          compassEnabled: false,
+          attributionButtonMargins: noCreditsButton,
+          minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
         ),
-        minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
       ),
     );
   }
