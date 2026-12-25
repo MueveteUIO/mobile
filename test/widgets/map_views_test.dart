@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/lines/presentation/line_map_screen.dart';
+import 'package:muevete_uio/features/map/vector/map_style.dart';
 import 'package:muevete_uio/features/planner/application/saved_places.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 
@@ -117,6 +118,30 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('no line covers the names of the map', (tester) async {
+    final maps = FakeMapEngine.installEach();
+    final c = await pumpApp(tester, vectorMaps: true);
+    void under(FakeMapEngine map) {
+      for (final line in map.lines.keys) {
+        var below = map.lines[line];
+        while (map.lines.containsKey(below)) {
+          below = map.lines[below];
+        }
+        expect(below, firstLabelLayer, reason: line);
+      }
+    }
+
+    await _draw(tester, () => maps.last.lines.containsKey('lines-bus'));
+    under(maps.last);
+    await pushTo(tester, c, '/lines/metro_l1/map');
+    await _draw(tester, () => maps.last.lines.containsKey('route-line'));
+    under(maps.last);
+    await startTrip(tester, c);
+    await _draw(tester, () => maps.last.lines.containsKey('trip-ahead'));
+    under(maps.last);
+    await tearDownApp(tester);
+  });
+
   group('The map of a line', () {
     testWidgets('small, names only the ends; whole, every station', (
       tester,
@@ -152,11 +177,12 @@ void main() {
         sources: ['route-stops'],
       )).last;
       // Its place is taken before those of the city's names, not before its
-      // own signs; the stretches on foot come before everything.
+      // own signs; the stretches on foot come before everything. Up close, not
+      // before the names of its streets, which are the city's last ones.
       final layers = engine.symbols.where((l) => l.startsWith('route-'));
-      expect(layers.first, 'route-clear');
+      expect(layers.take(2), ['route-clear-near-route', 'route-clear-route']);
       expect(layers, contains('route-signs'));
-      expect(layers.last, 'route-clear-walks');
+      expect(layers.last, 'route-clear-walks-route');
       await tearDownApp(tester);
     });
 

@@ -211,6 +211,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     _drawn = null;
     await map.addGeoJsonSource('trip-done', Geo.collection(const []));
     await map.addGeoJsonSource('trip-ahead', Geo.collection(const []));
+    // The trip runs under the names, over the buildings.
     await map.addLineLayer(
       'trip-done',
       'trip-done',
@@ -220,6 +221,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         lineCap: 'round',
         lineJoin: 'round',
       ),
+      belowLayerId: firstLabelLayer,
     );
     // White casing under the colored line, so it reads over any street.
     await map.addLineLayer(
@@ -235,6 +237,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         '!',
         ['get', 'walk'],
       ],
+      belowLayerId: firstLabelLayer,
     );
     await map.addLineLayer(
       'trip-ahead',
@@ -249,6 +252,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         '!',
         ['get', 'walk'],
       ],
+      belowLayerId: firstLabelLayer,
     );
     await addWalkDots(
       map,
@@ -256,6 +260,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       'trip-ahead-walk',
       color: TransitModeStyle.of('walk', brightness: brightness).color,
       casing: casing,
+      belowLayerId: firstLabelLayer,
     );
     await addRouteMarks(
       map,
@@ -263,7 +268,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       ink: ink,
       casing: casing,
       pin: pin,
-      along: 'trip-ahead',
+      along: const ['trip-ahead', 'trip-done'],
     );
     if (!mounted) return;
     _ready = true;
@@ -453,7 +458,8 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           ),
           child: ml.MapLibreMap(
             androidView: androidMapView,
-            styleString: VectorStyle.of(context),
+            annotationOrder: noAnnotations,
+            styleString: VectorStyle.of(context, streetsFirst: true),
             initialCameraPosition: ml.CameraPosition(
               target: toMl(start),
               zoom: 16,

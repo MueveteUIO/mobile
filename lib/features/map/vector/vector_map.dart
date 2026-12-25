@@ -36,21 +36,28 @@ final vectorMapsProvider = Provider<bool>((ref) {
 
 /// The app's own basemap (see [mapStyle]), quiet so the transit layers lead.
 abstract final class VectorStyle {
-  static final _made = <(bool, String?, double), String>{};
+  static final _made = <(bool, String?, double, bool), String>{};
 
-  /// The style for the theme and the text size of [context].
-  static String of(BuildContext context) => make(
+  /// The style for the theme and the text size of [context]. [streetsFirst]
+  /// is for the maps of a route (see [mapStyle]).
+  static String of(BuildContext context, {bool streetsFirst = false}) => make(
     dark: Theme.of(context).brightness == Brightness.dark,
     letters: lettersOf(context),
+    streetsFirst: streetsFirst,
   );
 
   /// The same text for the same map: the engine loads it again if it changes.
-  static String make({required bool dark, double letters = 1}) {
+  static String make({
+    required bool dark,
+    double letters = 1,
+    bool streetsFirst = false,
+  }) {
     final files = MapFiles.folder;
-    return _made[(dark, files, letters)] ??= mapStyle(
+    return _made[(dark, files, letters, streetsFirst)] ??= mapStyle(
       dark: dark,
       files: files,
       letters: letters,
+      streetsFirst: streetsFirst,
     );
   }
 
@@ -69,6 +76,10 @@ abstract final class VectorStyle {
 const androidMapView = ml.AndroidMapView(
   surface: ml.AndroidMapSurface.textureView,
 );
+
+/// The app draws on layers of its own. The plugin adds four for annotations to
+/// every map unless told not to, which on Android costs opening time and frames.
+const noAnnotations = <ml.AnnotationType>[];
 
 /// Moves the engine's own credits button off the map. It cannot be turned off,
 /// and [CreditedMap] has the credits.

@@ -227,7 +227,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       ink: ink,
       casing: casing,
       pin: cs.secondary,
-      along: 'route',
+      along: const ['route'],
       tappable: widget.onStopTap != null,
     );
     await addRider(map, at: widget.rider);
@@ -355,7 +355,8 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       margin: widget.creditsMargin,
       map: ml.MapLibreMap(
         androidView: androidMapView,
-        styleString: VectorStyle.of(context),
+        annotationOrder: noAnnotations,
+        styleString: VectorStyle.of(context, streetsFirst: true),
         initialCameraPosition: ml.CameraPosition(
           target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),
           zoom: 12,

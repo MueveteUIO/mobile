@@ -39,6 +39,9 @@ class FakeMapEngine extends MapLibrePlatform {
   /// the same place, the last one has it.
   final symbols = <String>[];
 
+  /// The layer that each line was put under; null, over everything.
+  final lines = <String, String?>{};
+
   /// Where the map was when it opened: latitude, longitude and zoom.
   late (double, double, double) opened;
 
@@ -109,6 +112,19 @@ class FakeMapEngine extends MapLibrePlatform {
   ) async => sources[sourceId] = geojson;
 
   @override
+  Future<void> addLineLayer(
+    String sourceId,
+    String layerId,
+    Map<String, dynamic> properties, {
+    String? belowLayerId,
+    String? sourceLayer,
+    double? minzoom,
+    double? maxzoom,
+    dynamic filter,
+    required bool enableInteraction,
+  }) async => lines[layerId] = belowLayerId;
+
+  @override
   Future<void> addSymbolLayer(
     String sourceId,
     String layerId,
@@ -119,7 +135,13 @@ class FakeMapEngine extends MapLibrePlatform {
     double? maxzoom,
     dynamic filter,
     required bool enableInteraction,
-  }) async => symbols.add(layerId);
+  }) async {
+    // Under one of the style, it goes below all the ones added.
+    final at = belowLayerId == null
+        ? symbols.length
+        : max(0, symbols.indexOf(belowLayerId));
+    symbols.insert(at, layerId);
+  }
 
   @override
   Future<bool?> moveCamera(CameraUpdate cameraUpdate) async {

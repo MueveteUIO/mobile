@@ -255,6 +255,7 @@ class _TripState extends ConsumerState<_Trip> {
       child: Scaffold(
         body: MapSheetLayout(
           initialSize: _sheetSize,
+          minSize: _sheetSize,
           maxSize: _maxSheet,
           onSizeChanged: (size) {
             _sheet = size;

@@ -23,7 +23,11 @@ double _contrast(Color a, Color b) {
   return (l[1] + .05) / (l[0] + .05);
 }
 
-Future<void> _pump(WidgetTester tester, {bool? darkMap}) => tester.pumpWidget(
+Future<void> _pump(
+  WidgetTester tester, {
+  bool? darkMap,
+  List<Widget> children = const [Text('Hoja')],
+}) => tester.pumpWidget(
   MaterialApp(
     theme: AppTheme.light(),
     home: MediaQuery(
@@ -32,7 +36,7 @@ Future<void> _pump(WidgetTester tester, {bool? darkMap}) => tester.pumpWidget(
         body: MapSheetLayout(
           map: const ColoredBox(color: Colors.white),
           darkMap: darkMap,
-          sheetChildren: const [Text('Hoja')],
+          sheetChildren: children,
         ),
       ),
     ),
@@ -54,5 +58,21 @@ void main() {
       _contrast(_behindTheClock(tester, Colors.white), Colors.white),
       greaterThan(4.5),
     );
+  });
+
+  testWidgets('folding brings the handle back', (tester) async {
+    await _pump(tester, children: const [SizedBox(height: 2000)]);
+    final handle = find.byType(InkWell);
+    final folded = tester.getRect(handle);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -28));
+    await tester.pumpAndSettle();
+    // What is left of it to tap.
+    final list = tester.getRect(find.byType(ListView));
+    expect(tester.getRect(handle).top, lessThan(list.top));
+    await tester.tapAt(Offset(list.center.dx, list.top + 2));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(handle), folded);
   });
 }
