@@ -6,11 +6,21 @@ import 'native_channel.dart';
 
 /// Offers [text] to the other apps of the phone, for the rider to choose who
 /// gets it. Where there is no share sheet to open, it is left copied.
-Future<void> shareText(BuildContext context, String text) async {
+///
+/// [picture] goes with the text, not instead of it: a chat with little data
+/// shows the words first, and a screen reader only reads those.
+Future<void> shareText(
+  BuildContext context,
+  String text, {
+  Future<Uint8List> Function()? picture,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     try {
-      await nativeChannel.invokeMethod<void>('share', {'text': text});
+      await nativeChannel.invokeMethod<void>('share', {
+        'text': text,
+        'picture': await _drawn(picture),
+      });
       return;
     } on MissingPluginException {
       // Widget tests run without the Android host.
@@ -22,4 +32,25 @@ Future<void> shareText(BuildContext context, String text) async {
   messenger.showSnackBar(
     const SnackBar(content: Text('Copiado. Pégalo donde quieras.')),
   );
+}
+
+/// Without its picture a route is still worth sending.
+Future<Uint8List?> _drawn(Future<Uint8List> Function()? picture) async {
+  try {
+    return await picture?.call();
+  } on Object catch (e, stack) {
+    FlutterError.reportError(FlutterErrorDetails(exception: e, stack: stack));
+    return null;
+  }
+}
+
+/// Deletes the last picture that was shared.
+Future<void> forgetShared() async {
+  try {
+    await nativeChannel.invokeMethod<void>('forgetShared');
+  } on MissingPluginException {
+    // Only Android keeps one.
+  } on PlatformException catch (e) {
+    debugPrint('Share: $e');
+  }
 }

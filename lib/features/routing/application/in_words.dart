@@ -34,15 +34,23 @@ String routeInWords(
       if (origin != null) 'desde $origin',
       if (goal != null) 'a $goal',
     ].join(' '),
-    'Sales ${Fmt.when(it.departAt, now)} y llegas a eso de las '
-        '${Fmt.eta(it.arriveAt)}.'
-        '${it.isWalkOnly ? '' : ' Cuesta ${Fmt.money(it.cost)}${reduced ? ' con tarifa reducida' : ''}.'}',
+    routeFacts(it, now: now, reduced: reduced),
     '',
     for (final (i, s) in steps.indexed) '${i + 1}. $s',
     '',
     'Ruta de MuéveteUIO, la app de los buses de Quito.',
   ].join('\n');
 }
+
+/// When it leaves, when it arrives and what it costs.
+String routeFacts(
+  Itinerary it, {
+  required DateTime now,
+  required bool reduced,
+}) =>
+    'Sales ${Fmt.when(it.departAt, now)} y llegas a eso de las '
+    '${Fmt.eta(it.arriveAt)}.'
+    '${it.isWalkOnly ? '' : ' Cuesta ${Fmt.money(it.cost)}${reduced ? ' con tarifa reducida' : ''}.'}';
 
 /// When the rider gets [to] a place, and where they get off, for whoever is
 /// waiting. [at] null: already there. [leg]: the one they are on.

@@ -1,11 +1,16 @@
 package ec.mueveteuio.app
 
+import android.content.ClipData
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
 
 class MainActivity : FlutterActivity() {
     /** Null until something has to be said: the engine takes memory. */
@@ -20,6 +25,40 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+    }
+
+    /** The last picture that was shared, until the next one. */
+    private val shared get() = File(cacheDir, "share")
+
+    private fun share(text: String, picture: ByteArray?) {
+        val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text)
+        val file = picture?.let(::keep)
+        if (file == null) {
+            send.type = "text/plain"
+        } else {
+            val uri = FileProvider.getUriForFile(this, "$packageName.share", file)
+            send.setType("image/png")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // This is what carries the permission to the app that gets it.
+                .clipData = ClipData.newRawUri(null, uri)
+        }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Only the last picture stays, or none if the phone is full. */
+    private fun keep(picture: ByteArray): File? {
+        shared.deleteRecursively()
+        // A folder of its own: apps remember a picture by its address.
+        val file = File(shared, "${System.currentTimeMillis()}/ruta.png")
+        return try {
+            file.parentFile?.mkdirs()
+            file.writeBytes(picture)
+            file
+        } catch (e: IOException) {
+            Log.w("share", e)
+            null
+        }
     }
 
     /**
@@ -41,10 +80,11 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "share" -> {
-                        val send = Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
-                        startActivity(Intent.createChooser(send, null))
+                        share(call.argument<String>("text").orEmpty(), call.argument("picture"))
+                        result.success(null)
+                    }
+                    "forgetShared" -> {
+                        shared.deleteRecursively()
                         result.success(null)
                     }
                     "say" -> {

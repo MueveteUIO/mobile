@@ -57,6 +57,10 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
   programa como notificación semanal. Se recalcula una vez al día y cuando cambian los
   viajes o la red. Sin el permiso de alarmas exactas, Android puede retrasarla hasta
   una hora, y la pantalla lo dice.
+- **La ruta se comparte como imagen y texto.** `pngOf` dibuja un widget fuera de la
+  pantalla, con el mismo tema, y Android la presta a la app que elijas con un permiso
+  de lectura para ese único archivo. Solo queda la última, y «Borrar mis datos» la
+  quita.
 - **El widget solo lee.** En Android, «Próxima salida» muestra en la pantalla de
   inicio las salidas que la app ya calculó para las tres semanas siguientes, con los
   feriados fuera. No despierta a Flutter ni gasta red: cambia al pasar cada salida y a
