@@ -117,15 +117,29 @@ void main() {
     expect(said, ['Bájate aquí. Avenida Amazonas y Santa Lucía.']);
   });
 
+  (String, String) words(TripCue cue, {bool estimated = false}) =>
+      cueWords((cue: cue, stop: _stop, estimated: estimated));
+
+  test('when something goes wrong, first what to do', () {
+    expect(words(TripCue.here), ('Bájate aquí', 'Av. 6 de Diciembre'));
+    expect(words(TripCue.missed), (
+      'Bájate en la próxima parada',
+      'Te pasaste de Av. 6 de Diciembre',
+    ));
+    for (final cue in [TripCue.backwards, TripCue.otherBus]) {
+      final (title, body) = words(cue);
+      // The way of the bus is a guess: some go round a block first.
+      expect(title, startsWith('Parece que'));
+      expect(body, 'Bájate en Av. 6 de Diciembre');
+    }
+  });
+
   test('by the timetable nobody is told to get off', () {
-    (String, String) words(TripCue cue, {bool estimated = false}) =>
-        cueWords((cue: cue, stop: _stop, estimated: estimated));
     expect(words(TripCue.prepare), (
       'Prepárate para bajar',
       'Av. 6 de Diciembre, en 2 paradas',
     ));
     expect(words(TripCue.getOff).$1, 'Bájate en la próxima parada');
-    expect(words(TripCue.here).$1, 'Bájate aquí');
     expect(
       words(TripCue.prepare, estimated: true).$2,
       'Av. 6 de Diciembre, en unas 2 paradas',
