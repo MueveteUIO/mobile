@@ -12,6 +12,7 @@ import 'package:muevete_uio/core/theme/app_theme.dart';
 import 'package:muevete_uio/core/widgets/widgets.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/lines/presentation/line_detail_screen.dart';
+import 'package:muevete_uio/features/map/application/compass.dart';
 import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/application/map_layers.dart';
 import 'package:muevete_uio/features/map/presentation/widgets/map_layers.dart';
@@ -428,6 +429,37 @@ void main() {
       expect(find.textContaining('Pagas'), findsNothing);
     });
 
+    testWidgets('setting off asks the phone for its permission as it is now', (
+      tester,
+    ) async {
+      final phone = FakeLocationService(position: ccElRecreo);
+      final c = await pumpApp(tester, locationService: phone);
+      await pushTo(tester, c, routesLocation('/0'));
+      // Allowed since the app last looked.
+      phone.current_ = LocationStatus.granted;
+      await tester.tap(find.text('Iniciar viaje'));
+      await settle(tester, 5);
+      expect(find.text('Viaje sin ubicación'), findsNothing);
+      expect(currentLocation(c), '/trip');
+      await tearDownApp(tester);
+    });
+
+    testWidgets('the map closes with its compass on', (tester) async {
+      final c = await pumpApp(
+        tester,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          position: ccElRecreo,
+        ),
+        compass: FakeCompassService(Stream.value(90)),
+      );
+      expect(c.read(compassProvider), isNotNull);
+      await goTo(tester, c, routesLocation('/0'));
+      expect(tester.takeException(), isNull);
+      expect(c.read(compassProvider), isNull);
+      await tearDownApp(tester);
+    });
+
     testWidgets('trip mode advances manually', (tester) async {
       final c = await pumpApp(tester);
       await startTrip(tester, c);
@@ -443,6 +475,7 @@ void main() {
       final c = await pumpApp(tester);
       await startTrip(tester, c);
       final step = tester.getRect(find.textContaining('Camina hasta').first);
+      final folded = tester.getRect(find.bySemanticsLabel('Expandir detalles'));
       await tester.tap(find.bySemanticsLabel('Expandir detalles'));
       await settle(tester, 5);
       final handle = find.bySemanticsLabel('Contraer detalles');
@@ -450,6 +483,13 @@ void main() {
       // What is ahead, without the start it left behind.
       expect(find.textContaining('Llegas a '), findsOneWidget);
       expect(find.textContaining('Sal de '), findsNothing);
+      // And back to what a trip needs, no less.
+      await tester.tap(handle);
+      await settle(tester, 5);
+      expect(
+        tester.getRect(find.bySemanticsLabel('Expandir detalles')),
+        folded,
+      );
       await tearDownApp(tester);
     });
 

@@ -53,6 +53,7 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
   late final DraggableScrollableController _controller =
       widget.controller ?? DraggableScrollableController();
   late final ValueNotifier<double> _size = ValueNotifier(widget.initialSize);
+  ScrollController? _list;
 
   @override
   void initState() {
@@ -81,6 +82,8 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
     final target = _expanded(_controller.size)
         ? widget.minSize
         : widget.maxSize;
+    // A list read halfway would fold without its handle.
+    if (target == widget.minSize) _list?.jumpTo(0);
     final d = AppMotion.of(context, AppDurations.sheet);
     if (d == Duration.zero) {
       _controller.jumpTo(target);
@@ -125,6 +128,7 @@ class _MapSheetLayoutState extends State<MapSheetLayout> {
                 if (widget.minSize < AppSizes.sheetHalf) AppSizes.sheetHalf,
               ],
               builder: (context, scroll) {
+                _list = scroll;
                 return Material(
                   color: cs.surfaceContainerLow,
                   elevation: AppElevation.level1,

@@ -841,6 +841,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         margin: widget.creditsMargin,
         map: ml.MapLibreMap(
           androidView: androidMapView,
+          annotationOrder: noAnnotations,
           styleString: style,
           initialCameraPosition: ml.CameraPosition(
             target: toMl(widget.initialCenter),

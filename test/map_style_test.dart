@@ -61,6 +61,20 @@ void main() {
     });
   }
 
+  test('on a route its streets have the first pick of the room', () {
+    List<Object?> names({required bool streetsFirst}) {
+      final style = mapStyle(dark: false, streetsFirst: streetsFirst);
+      final ids = [for (final l in _layers(_json(style))) l['id']];
+      return ids.sublist(ids.indexOf(firstLabelLayer));
+    }
+
+    final city = names(streetsFirst: false);
+    final route = names(streetsFirst: true);
+    expect(route, unorderedEquals(city));
+    expect(city.last, 'names-city');
+    expect(route.sublist(route.length - 2), [streetNames, 'names-major']);
+  });
+
   test('with its files, the city asks nothing of the network', () {
     final style = _json(mapStyle(dark: false, files: '/map'));
     final city = (style['sources']! as Map)[citySource] as Map;

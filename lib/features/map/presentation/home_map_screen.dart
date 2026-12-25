@@ -177,7 +177,9 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   @override
   void dispose() {
     _location.stopTracking(holder: this);
-    _compass.stop(this);
+    // After the frame here too: those widgets may be closing with this one.
+    final compass = _compass;
+    WidgetsBinding.instance.addPostFrameCallback((_) => compass.stop(this));
     _lifecycle.dispose();
     _mapEvents.cancel();
     _debounce?.cancel();

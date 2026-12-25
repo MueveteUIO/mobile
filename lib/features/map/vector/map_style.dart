@@ -127,7 +127,10 @@ class MapPalette {
 
 /// First layer that must stay above the transit lines: street names read over
 /// a route, not under it.
-const firstLabelLayer = 'names-minor';
+const firstLabelLayer = 'names-rivers';
+
+/// First layer of the names of the streets.
+const streetNames = 'names-minor';
 
 /// The source with the streets, buildings and names.
 const citySource = 'city';
@@ -181,8 +184,21 @@ List<Object> _is(String key, List<String> values) => [
 
 /// The style as MapLibre JSON. [files] is where the map was unpacked;
 /// [letters], how much the person has enlarged the text of the phone.
-String mapStyle({required bool dark, String? files, double letters = 1}) =>
-    _style(dark: dark, files: files, letters: letters);
+///
+/// The last names have the first pick of the room. Those are the ones of the
+/// city, or with [streetsFirst] the ones of its streets: on a route one looks
+/// for the street more than for what is on it.
+String mapStyle({
+  required bool dark,
+  String? files,
+  double letters = 1,
+  bool streetsFirst = false,
+}) => _style(
+  dark: dark,
+  files: files,
+  letters: letters,
+  streetsFirst: streetsFirst,
+);
 
 /// Aerial photo with the app's own names over it. One layer of images: the
 /// provider's own names would be two more, three times the download and the
@@ -210,6 +226,7 @@ String _style({
   required bool dark,
   required String? files,
   required double letters,
+  bool streetsFirst = false,
   Map<String, Object>? photo,
 }) {
   final p = dark ? MapPalette.night : MapPalette.day;
@@ -369,6 +386,29 @@ String _style({
       ...[16, 45],
       ...[17, 1000],
     ],
+  ];
+
+  final streets = [
+    label(
+      streetNames,
+      'transportation_name',
+      p.labelQuiet,
+      [(15, 12), (18, 16)],
+      font: MapFont.street,
+      filter: _is('class', small),
+      minzoom: 15,
+      alongLine: true,
+    ),
+    label(
+      'names-major',
+      'transportation_name',
+      p.label,
+      [(13, 12), (18, 17)],
+      font: MapFont.street,
+      filter: _is('class', [...big, ...middle]),
+      minzoom: 13,
+      alongLine: true,
+    ),
   ];
 
   final layers = [
@@ -587,26 +627,6 @@ String _style({
     road('big', big, p.avenue, bigWidth, minzoom: 9),
     label(
       firstLabelLayer,
-      'transportation_name',
-      p.labelQuiet,
-      [(15, 12), (18, 16)],
-      font: MapFont.street,
-      filter: _is('class', small),
-      minzoom: 15,
-      alongLine: true,
-    ),
-    label(
-      'names-major',
-      'transportation_name',
-      p.label,
-      [(13, 12), (18, 17)],
-      font: MapFont.street,
-      filter: _is('class', [...big, ...middle]),
-      minzoom: 13,
-      alongLine: true,
-    ),
-    label(
-      'names-rivers',
       'water_name',
       p.labelWater,
       [(13, 11), (17, 14)],
@@ -614,6 +634,7 @@ String _style({
       minzoom: 13,
       alongLine: true,
     ),
+    if (!streetsFirst) ...streets,
     label(
       'names-landmarks',
       'poi',
@@ -715,6 +736,7 @@ String _style({
       maxzoom: 12.5,
       spacing: 0.01,
     ),
+    if (streetsFirst) ...streets,
   ];
 
   return jsonEncode({

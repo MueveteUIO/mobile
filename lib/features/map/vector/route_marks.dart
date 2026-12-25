@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../data/models/models.dart';
+import 'map_style.dart';
 import 'signs.dart';
 import 'transit_layers.dart';
 import 'vector_map.dart';
@@ -66,9 +67,10 @@ Map<String, Object> routeSignFeatures(
 /// the bottom up: the last ones keep their place when there is no room for
 /// all. Where one gets off matters more than one more sign of the same line.
 ///
-/// Seen whole, no name crosses the route in the source [along]: the places of
+/// Seen whole, no name crosses the route in the sources [along]: the places of
 /// the map make way for it, and the stops named here for its stretches on
-/// foot, short and faint. Up close the names of its streets matter more.
+/// foot, short and faint. Up close the names of its streets matter more, and
+/// only the places make way, which takes a style with the streets first.
 ///
 /// Returns the layers a stop is touched on.
 Future<Set<String>> addRouteMarks(
@@ -77,7 +79,7 @@ Future<Set<String>> addRouteMarks(
   required MapInk ink,
   required Color casing,
   required Color pin,
-  String? along,
+  List<String> along = const [],
   bool tappable = false,
 }) async {
   const isMain = ['get', 'main'];
@@ -103,31 +105,51 @@ Future<Set<String>> addRouteMarks(
     ],
   ];
   // Nothing to see: only its place is taken.
-  Future<void> takePlace(String layer, double maxzoom, Object filter) async {
-    if (along == null) return;
-    await map.addSymbolLayer(
-      along,
-      layer,
-      const ml.SymbolLayerProperties(
-        symbolPlacement: 'line',
-        symbolSpacing: 12,
-        iconImage: 'clear',
-        iconAllowOverlap: true,
-        iconPadding: 0,
-      ),
-      filter: filter,
-      maxzoom: maxzoom,
-      enableInteraction: false,
-    );
+  Future<void> takePlace(
+    String layer, {
+    double? minzoom,
+    double? maxzoom,
+    Object? filter,
+    double padding = 0,
+    String? belowLayerId,
+  }) async {
+    for (final source in along) {
+      await map.addSymbolLayer(
+        source,
+        '$layer-$source',
+        ml.SymbolLayerProperties(
+          symbolPlacement: 'line',
+          symbolSpacing: 12,
+          iconImage: 'clear',
+          iconAllowOverlap: true,
+          iconPadding: padding,
+        ),
+        filter: filter,
+        minzoom: minzoom,
+        maxzoom: maxzoom,
+        belowLayerId: belowLayerId,
+        enableInteraction: false,
+      );
+    }
   }
 
-  if (along != null) {
+  if (along.isNotEmpty) {
     await addImages(map, {'clear': clearPng(8)});
   }
-  await takePlace('$id-clear', 14, const [
-    '!',
-    ['get', 'walk'],
-  ]);
+  await takePlace(
+    '$id-clear',
+    maxzoom: 14,
+    filter: const [
+      '!',
+      ['get', 'walk'],
+    ],
+  );
+  await takePlace(
+    '$id-clear-near',
+    minzoom: 14,
+    padding: 3,
+    belowLayerId: streetNames,
+  );
   final stops = '$id-stops';
   await map.addGeoJsonSource(stops, Geo.collection(const []));
   await map.addCircleLayer(
@@ -208,6 +230,10 @@ Future<Set<String>> addRouteMarks(
     ),
     enableInteraction: false,
   );
-  await takePlace('$id-clear-walks', 15, const ['get', 'walk']);
+  await takePlace(
+    '$id-clear-walks',
+    maxzoom: 15,
+    filter: const ['get', 'walk'],
+  );
   return {stops, '$id-names', '$id-names-main'};
 }

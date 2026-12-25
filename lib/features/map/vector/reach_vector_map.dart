@@ -306,6 +306,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
       ),
       map: ml.MapLibreMap(
         androidView: androidMapView,
+        annotationOrder: noAnnotations,
         styleString: VectorStyle.of(context),
         initialCameraPosition: ml.CameraPosition(
           target: toMl(widget.from),

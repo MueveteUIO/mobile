@@ -116,7 +116,10 @@ class _DetailState extends ConsumerState<_Detail> {
     final router = GoRouter.of(context);
     final trips = ref.read(liveTripProvider.notifier);
     final _Detail(:query, :itinerary) = widget;
-    if (!going && !ref.read(locationControllerProvider).granted) {
+    final location = ref.read(locationControllerProvider.notifier);
+    // Asked now: opened straight on its route, the app has not looked yet.
+    if (!going && await location.refreshStatus() != LocationStatus.granted) {
+      if (!mounted) return;
       final choice = await showAdaptiveDialog<bool>(
         context: context,
         builder: (context) => AlertDialog.adaptive(

@@ -93,6 +93,7 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                     margin: const EdgeInsets.all(AppSpacing.md),
                     map: ml.MapLibreMap(
                       androidView: androidMapView,
+                      annotationOrder: noAnnotations,
                       styleString: VectorStyle.of(context),
                       initialCameraPosition: ml.CameraPosition(
                         target: toMl(_center),
