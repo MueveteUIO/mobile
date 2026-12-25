@@ -10,9 +10,9 @@ import 'package:flutter/material.dart' show Color;
 ///
 /// Its data travels with the app (`MapFiles`): the streets of OpenStreetMap in
 /// the OpenMapTiles schema, the neighbourhoods and landmarks the search knows,
-/// and the app's own letters and pictograms. Without those files it draws the
-/// map of OpenFreeMap, which has the same layers. The relief comes from the
-/// public Terrain Tiles on AWS: with no signal the city is flat, but whole.
+/// the height of the ground and the app's own letters and pictograms. Without
+/// those files it draws the map of OpenFreeMap, which has the same layers, over
+/// the public Terrain Tiles on AWS.
 class MapPalette {
   const MapPalette({
     required this.land,
@@ -758,13 +758,17 @@ String _style({
       else
         'relief': {
           'type': 'raster-dem',
-          'tiles': [
-            'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-          ],
           'encoding': 'terrarium',
           'tileSize': 256,
-          // Coarse on purpose: relief is a backdrop, and a rider pays for data.
-          'maxzoom': 11,
+          if (files != null)
+            'url': 'pmtiles://file://$files/relief_uio.pmtiles'
+          else ...{
+            'tiles': [
+              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+            ],
+            // Coarse on purpose: relief is a backdrop, and a rider pays for data.
+            'maxzoom': 11,
+          },
         },
     },
     'layers': photo == null
