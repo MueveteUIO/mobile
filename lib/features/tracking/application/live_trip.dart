@@ -176,6 +176,9 @@ class LiveTrip extends ChangeNotifier {
   /// The stop left behind that was already warned about.
   Stop? _missed;
 
+  /// The corners already heard: a GPS that steps back does not repeat them.
+  final Set<WalkStep> _heard = Set.identity();
+
   bool get simulated => _sim != null;
   Timer? _sim;
   bool _ended = false;
@@ -321,6 +324,7 @@ class LiveTrip extends ChangeNotifier {
       if (s.kind == TripStepKind.board) _boarded(s);
     }
     if (passed.isNotEmpty) _arrived(StepBy.gps);
+    _tellCorner();
     if (follower.missed?.id != _missed?.id) {
       _missed = follower.missed;
       if (_missed != null) _alert();
@@ -446,6 +450,7 @@ class LiveTrip extends ChangeNotifier {
   void _arrived(StepBy by) {
     _qa.step(step, by);
     _alert();
+    if (by != StepBy.rider) _tellStep();
     _watchWait();
     _movedOn = _now;
     if (!done) return;
@@ -466,20 +471,9 @@ class LiveTrip extends ChangeNotifier {
   void _alert() {
     final alert = follower.alert;
     if (alert == null) return;
-    final AppSettings(vibration: vibrate, :voice) = _ref.read(settingsProvider);
-    final hidden = switch (WidgetsBinding.instance.lifecycleState) {
-      AppLifecycleState.hidden || AppLifecycleState.paused => true,
-      _ => !seen(),
-    };
-    final read =
-        !hidden &&
-        WidgetsBinding
-            .instance
-            .platformDispatcher
-            .accessibilityFeatures
-            .accessibleNavigation;
-    if (voice && !read) _alerts.say(alert);
-    if (hidden) {
+    final vibrate = _ref.read(settingsProvider).vibration;
+    if (_speaks) _alerts.say(alert);
+    if (_hidden) {
       _alerts.show(alert, vibrate: vibrate);
     } else if (vibrate) {
       if (alert.cue == TripCue.prepare) {
@@ -492,6 +486,37 @@ class LiveTrip extends ChangeNotifier {
       }
     }
   }
+
+  /// The next corner on foot, once it is close.
+  void _tellCorner() {
+    if (done || !_speaks) return;
+    final TripInstruction(:turn, :aloud) = instruction;
+    if (turn != null && aloud != null && _heard.add(turn)) _alerts.tell(aloud);
+  }
+
+  /// The bus to take, at its stop, and the end of the trip.
+  void _tellStep() {
+    if (!_speaks) return;
+    if (done || follower.current?.kind == TripStepKind.board) {
+      _alerts.tell(instruction.title);
+    }
+  }
+
+  bool get _hidden => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden || AppLifecycleState.paused => true,
+    _ => !seen(),
+  };
+
+  /// Whether to speak: the rider asked for it, and no screen reader is already
+  /// reading the card.
+  bool get _speaks =>
+      _ref.read(settingsProvider).voice &&
+      (_hidden ||
+          !WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .accessibleNavigation);
 
   /// The trip is in front again: its card says what the notice said.
   void seenAgain() => _alerts.clear();

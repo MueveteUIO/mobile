@@ -121,6 +121,10 @@ En el viaje, la tarjeta muestra la próxima esquina y a cuánto está; a menos d
 15 m, «Aquí». Sin GPS se dice la caminata entera, porque no se sabe en qué
 esquina vas.
 
+Con los avisos por voz, cada giro se oye una vez, a 40 m o menos: medio minuto a pie.
+No se dice cuando la calle solo cambia de nombre. En la parada se oye qué bus tomar, y
+al final, que llegaste.
+
 Estos límites son criterio, revisados en caminatas por el Centro, La Mariscal y
 el Itchimbía.
 

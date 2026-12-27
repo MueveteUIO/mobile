@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/platform/native_channel.dart';
 import 'package:muevete_uio/core/platform/say_aloud.dart';
 import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/profile/application/settings_controller.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/tracking/application/live_trip.dart';
 import 'package:muevete_uio/features/tracking/application/trip_alerts.dart';
 import 'package:muevete_uio/features/tracking/application/trip_follower.dart';
 
 import '../fixtures/fixtures.dart';
+import '../fixtures/straight_trip.dart';
 import 'harness.dart';
 
 const _stop = Stop(
@@ -77,6 +83,116 @@ void main() {
     expect(await ride(tester, voice: true), isEmpty);
   });
 
+  /// 200 m north, 200 m east to the stop, and the bus from there. What is
+  /// heard walking all of it, a step back at the corner included.
+  Future<List<String>> walk(WidgetTester tester, {required bool voice}) async {
+    final route = straightTrip(line: miniNetwork().lines.first);
+    final ride = route.legs.first, stop = ride.from.position;
+    final corner = LatLng(stop.latitude, metres(-200, 0).longitude);
+    final start = LatLng(metres(0, -200).latitude, corner.longitude);
+    final leg = Leg(
+      type: LegType.walk,
+      from: namedStop('origin', start),
+      to: ride.from,
+      path: [start, corner, stop],
+      duration: const Duration(minutes: 5),
+      startTime: tripStart,
+      distanceMeters: 400,
+      steps: const [
+        WalkStep(
+          turn: WalkTurn.start,
+          way: WalkWay.street,
+          street: 'Venezuela',
+          along: 0,
+          meters: 200,
+          heading: 0,
+        ),
+        WalkStep(
+          turn: WalkTurn.right,
+          way: WalkWay.street,
+          street: 'Carchi',
+          landmark: 'la iglesia San Blas',
+          along: 200,
+          meters: 200,
+          heading: 90,
+        ),
+      ],
+    );
+    var now = tripStart;
+    final alerts = FakeTripAlerts();
+    final fixes = StreamController<LocationFix>();
+    final c = await pumpApp(
+      tester,
+      alerts: alerts,
+      clock: () => now,
+      prefs: {'settings.voice': voice},
+      locationService: FakeLocationService(
+        current_: LocationStatus.granted,
+        position: start,
+        fixes: fixes.stream,
+      ),
+    );
+    c
+        .read(liveTripProvider.notifier)
+        .start(
+          RouteQuery(
+            origin: Place.point(start, name: 'Casa'),
+            destination: Place.point(route.legs.last.to.position, name: 'Cine'),
+            departAt: now,
+          ),
+          Itinerary(
+            legs: [leg, ...route.legs],
+            duration: leg.duration + route.duration,
+            cost: route.cost,
+            transfers: 0,
+            walkMeters: 600,
+            departAt: tripStart,
+          ),
+        );
+    await settle(tester);
+    for (final m in [for (var m = 0; m <= 200; m += 10) m, 180, 190]) {
+      now = now.add(const Duration(seconds: 8));
+      fixes.add(
+        LocationFix(
+          LatLng(metres(0, m - 200).latitude, corner.longitude),
+          accuracy: 5,
+          time: now,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    for (var m = 10; m <= 200; m += 10) {
+      now = now.add(const Duration(seconds: 8));
+      fixes.add(
+        LocationFix(
+          LatLng(stop.latitude, metres(m - 200, 0).longitude),
+          accuracy: 5,
+          time: now,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await settle(tester);
+    await tearDownApp(tester);
+    unawaited(fixes.close());
+    return alerts.told;
+  }
+
+  testWidgets('on foot it tells each corner once, and the bus to take', (
+    tester,
+  ) async {
+    final told = await walk(tester, voice: true);
+    expect(told, [
+      'Ve por Venezuela hacia el norte',
+      'En 30 m, gira a la derecha en Carchi, junto a la iglesia San Blas',
+      startsWith('Toma '),
+    ]);
+  });
+
+  testWidgets('corners are quiet too', (tester) async {
+    expect(await walk(tester, voice: false), isEmpty);
+  });
+
   testWidgets('turning it on is hearing it', (tester) async {
     final said = phone(tester);
     final c = await pumpApp(tester);
@@ -84,7 +200,7 @@ void main() {
     await tester.ensureVisible(find.text('Avisos por voz'));
     await tester.tap(find.text('Avisos por voz'));
     await settle(tester, 5);
-    expect(said, ['Así te aviso cuándo bajarte.']);
+    expect(said, ['Así te aviso dónde girar y cuándo bajarte.']);
     expect(c.read(settingsProvider).voice, isTrue);
     expect(find.byType(SnackBar), findsNothing);
 
@@ -114,7 +230,11 @@ void main() {
     await tester.runAsync(() async {
       expect(await sayAloud('Bájate aquí. Av. Amazonas y Sta. Lucía.'), isTrue);
     });
-    expect(said, ['Bájate aquí. Avenida Amazonas y Santa Lucía.']);
+    await tester.runAsync(() => sayAloud('En 40 m, gira en 3 min.'));
+    expect(said, [
+      'Bájate aquí. Avenida Amazonas y Santa Lucía.',
+      'En 40 metros, gira en 3 min.',
+    ]);
   });
 
   (String, String) words(TripCue cue, {bool estimated = false}) =>

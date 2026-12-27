@@ -42,6 +42,7 @@ class TripInstruction {
     this.turn,
     this.turnIn = 0,
     this.goal,
+    this.aloud,
   });
 
   final String title;
@@ -62,12 +63,18 @@ class TripInstruction {
   /// Where the walk of [turn] ends, and what is left of it.
   final String? goal;
 
+  /// What to hear about [turn], once it is time to.
+  final String? aloud;
+
   /// Whether the rider is at that corner, as far as a GPS can tell.
   bool get atTurn => turn != null && turnIn < _atCorner;
 }
 
 /// Metres from a corner that are the corner.
 const double _atCorner = 15;
+
+/// Metres from a corner at which to hear about it: half a minute on foot.
+const double _hearCorner = 40;
 
 String _place(Stop s) => switch (s.id) {
   'destination' => 'tu destino',
@@ -155,6 +162,7 @@ class TripPlan {
         turn: steps.first,
         turnIn: steps[1].along - along,
         goal: goal,
+        aloud: walkWords(steps.first),
       );
     }
     // A few metres past the corner is still the corner.
@@ -178,6 +186,14 @@ class TripPlan {
       turn: next,
       turnIn: ahead,
       goal: goal,
+      aloud: switch (cornerWords(next)) {
+        _ when ahead > _hearCorner => null,
+        // The street only changes its name.
+        _ when next.turn == WalkTurn.straight && next.way == WalkWay.street =>
+          null,
+        final words when ahead < _atCorner => '$words$then',
+        final words => 'En ${Fmt.distance(ahead)}, ${lower(words)}$then',
+      },
     );
   }
 
@@ -209,7 +225,12 @@ class TripPlan {
         final time = '~${Fmt.minutes(timeLeft ?? leg.duration)} min';
         final corner = along == null
             ? null
-            : _corner(leg, along, left: '$metres, $time');
+            : _corner(
+                leg,
+                along,
+                // To the end of the trip, the hour of arrival already says it.
+                left: leg.to.id == 'destination' ? metres : '$metres, $time',
+              );
         if (corner != null) return corner;
         final last = leg.steps.lastOrNull;
         // By which street, once it is the only one left.

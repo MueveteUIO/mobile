@@ -23,13 +23,15 @@ Future<bool> sayAloud(String text) async {
 }
 
 /// The sign of a stop has "Av."; whoever says it, "Avenida".
-String _whole(String text) => text.replaceAllMapped(
-  RegExp(r'\b(Av|Sta|Gral|Coop|Uni)\.'),
-  (m) => switch (m[1]) {
-    'Av' => 'Avenida',
-    'Sta' => 'Santa',
-    'Gral' => 'General',
-    'Coop' => 'Cooperativa',
-    _ => 'Universidad',
-  },
-);
+String _whole(String text) => text
+    .replaceAllMapped(
+      RegExp(r'\b(Av|Sta|Gral|Coop|Uni)\.'),
+      (m) => switch (m[1]) {
+        'Av' => 'Avenida',
+        'Sta' => 'Santa',
+        'Gral' => 'General',
+        'Coop' => 'Cooperativa',
+        _ => 'Universidad',
+      },
+    )
+    .replaceAllMapped(RegExp(r'(\d) m\b'), (m) => '${m[1]} metros');
