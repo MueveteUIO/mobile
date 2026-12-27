@@ -39,12 +39,12 @@ se prueba en milisegundos. `application` une el dominio con Riverpod y
 - **MapLibre para el mapa.** El estilo se construye en `map_style.dart`, así que
   todas las vistas son el mismo mapa y se puede probar. `flutter_map` queda para la
   web, el escritorio y las pruebas.
-- **El mapa también viaja dentro.** `assets/map` lleva la ciudad (`map_uio.pmtiles`,
-  de `database`), las letras de la marca y los pictogramas: 8 MB. MapLibre solo abre
-  archivos, así que `MapFiles` los copia al teléfono la primera vez que se abre cada
-  versión. Sin señal se ve igual, y nadie sabe qué zona miras. Solo el relieve, la
-  foto de satélite y los otros tipos de mapa salen a la red. Si el teléfono no tiene
-  espacio, el mismo estilo dibuja las teselas de OpenFreeMap.
+- **El mapa también viaja dentro.** `assets/map` lleva la ciudad y su relieve
+  (`map_uio.pmtiles` y `relief_uio.pmtiles`, de `database`), las letras de la marca y
+  los pictogramas: 10 MB. MapLibre solo abre archivos, así que `MapFiles` los copia al
+  teléfono la primera vez que se abre cada versión. Sin señal se ve igual, y nadie sabe
+  qué zona miras. Solo la foto de satélite y los otros tipos de mapa salen a la red. Si
+  el teléfono no tiene espacio, el mismo estilo dibuja las teselas de OpenFreeMap.
 - **Mapbox, no.** Sus rutas cubren auto, a pie y bicicleta, no bus. Sus términos
   prohíben guardar las respuestas y usarlas para entrenar modelos, y aquí todo
   funciona sin señal y aprende de los viajes. MapLibre nació de su misma librería.

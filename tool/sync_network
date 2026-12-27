@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cp ../database/data/{transit_uio.json,walk_uio.bin,known_uio.json} assets/data/
-cp ../database/data/map_uio.pmtiles assets/map/
+cp ../database/data/{map_uio,relief_uio}.pmtiles assets/map/
 tool/map_version
 git diff --stat -- assets/data assets/map

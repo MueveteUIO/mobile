@@ -79,8 +79,14 @@ void main() {
     final style = _json(mapStyle(dark: false, files: '/map'));
     final city = (style['sources']! as Map)[citySource] as Map;
     expect(city['url'], 'pmtiles://file:///map/map_uio.pmtiles');
+    final relief = (style['sources']! as Map)['relief'] as Map;
+    expect(relief['url'], 'pmtiles://file:///map/relief_uio.pmtiles');
     expect(style['glyphs'], startsWith('file:///map/'));
     expect(style['sprite'], startsWith('file:///map/'));
+    expect(jsonEncode(style), isNot(contains('https://')));
+    for (final file in ['map_uio', 'relief_uio']) {
+      expect(File('assets/map/$file.pmtiles').existsSync(), isTrue);
+    }
   });
 
   test('the letters and pictograms it asks for are there', () {
