@@ -1,16 +1,16 @@
 {
-  "version": "2026-11-19",
-  "note": "Aperturas 2026 en Quito verificadas a mano en prensa y fuentes oficiales. Solo hechos (nombre, dirección, fecha); sin texto copiado ni comentarios de personas. approx=true: la fuente no da la calle exacta y la posición se tomó de un punto de referencia cercano.",
+  "version": "2026-12-27",
+  "note": "Lugares de Quito verificados a mano en prensa y fuentes oficiales: aperturas recientes y sitios que las listas abiertas no tienen o tienen con otro nombre. Solo hechos (nombre, dirección, fecha); sin texto copiado ni comentarios de personas. approx=true: la posición es la de la esquina o el punto de referencia que da la fuente, no la de la puerta.",
   "places": [
     {
       "id": "cur_vista_valle",
       "name": "CC Vista Valle",
       "category": "Centro comercial",
       "group": "compras",
-      "lat": -0.2927,
-      "lng": -78.4560,
+      "lat": -0.28887,
+      "lng": -78.45846,
       "approx": true,
-      "address": "Sector San Gabriel, Alangasí (Valle de Los Chillos)",
+      "address": "Av. Río Amazonas y Río Santiago, San Gabriel (Valle de Los Chillos)",
       "aliases": ["Vista Valle Shopping", "centro comercial Vista Valle"],
       "opened": "2026-11-13",
       "source": "https://www.primicias.ec/economia/vista-valle-centro-comercial-loschillos-quito-marcas-grupo-ortiz-137039/"
@@ -85,6 +85,112 @@
       "address": "Tababela",
       "aliases": ["Aeropuerto de Quito", "Tababela"],
       "source": "https://www.aeropuertoquito.aero/"
+    },
+    {
+      "id": "cur_placita_kirk",
+      "name": "La Placita de Kirk",
+      "category": "Parrillada",
+      "group": "comida",
+      "lat": -0.18976,
+      "lng": -78.49539,
+      "approx": true,
+      "address": "Antonio de Ulloa y Murgeón, sector Mariana de Jesús",
+      "aliases": ["Placita de Kirk"],
+      "source": "https://maps.apple.com/place?place-id=I577306198911F9D8"
+    },
+    {
+      "id": "cur_zonal_tumbaco",
+      "name": "Administración Zonal Tumbaco",
+      "category": "Oficina pública",
+      "group": "gobierno",
+      "lat": -0.21478,
+      "lng": -78.40631,
+      "approx": true,
+      "address": "Juan Montalvo S2-33 y Av. Oswaldo Guayasamín",
+      "aliases": ["Zonal Tumbaco"],
+      "source": "https://www.gob.ec/gaddmq/tramites/solicitud-registro-asambleas-barriales-comunales"
+    },
+    {
+      "id": "cur_teatro_san_gabriel",
+      "name": "Teatro San Gabriel",
+      "category": "Teatro",
+      "group": "cultura",
+      "lat": -0.18684,
+      "lng": -78.49548,
+      "approx": true,
+      "address": "Av. América y Av. Mariana de Jesús",
+      "source": "https://www.expreso.ec/entretenimiento/bernice-llega-quito-funcion-gratuita-fecha-hora-conseguir-entradas-299516.html"
+    },
+    {
+      "id": "cur_agora_cce",
+      "name": "Ágora de la Casa de la Cultura",
+      "category": "Conciertos",
+      "group": "cultura",
+      "lat": -0.20877,
+      "lng": -78.49558,
+      "approx": true,
+      "address": "Av. Patria y Av. 6 de Diciembre",
+      "aliases": ["Teatro Ágora"],
+      "source": "https://casadelacultura.gob.ec/wp-content/uploads/2022/02/Plan-de-Emergencias-Teatro-Agora-signed-signed-signed-signed.pdf"
+    },
+    {
+      "id": "cur_mercado_chiriyacu",
+      "name": "Mercado de Chiriyacu",
+      "category": "Mercado",
+      "group": "compras",
+      "lat": -0.24925,
+      "lng": -78.51739,
+      "approx": true,
+      "address": "Andrés Pérez y Av. Gualberto Pérez",
+      "aliases": ["Mercado El Camal", "Chiriyacu Sur"],
+      "source": "https://www.expreso.ec/quito/chiriyacu-apuesta-historia-104998.html"
+    },
+    {
+      "id": "cur_colegio_medicos",
+      "name": "Colegio de Médicos de Pichincha",
+      "category": "Gremio",
+      "group": "servicios",
+      "lat": -0.17533,
+      "lng": -78.48750,
+      "approx": true,
+      "address": "Av. Naciones Unidas E2-17 e Iñaquito",
+      "aliases": ["Colegio Médico de Pichincha"],
+      "source": "https://colegiomedicodepichincha.org/contact-1/"
+    },
+    {
+      "id": "cur_amawtay_wasi",
+      "name": "Universidad Amawtay Wasi",
+      "category": "Universidad",
+      "group": "educacion",
+      "lat": -0.20049,
+      "lng": -78.49017,
+      "approx": true,
+      "address": "Av. Colón E5-56 y Juan León Mera, Edificio Ave María, Torre B",
+      "aliases": ["UINPIAW", "Universidad Intercultural Amawtay Wasi", "Edificio Ave María"],
+      "source": "https://uaw.edu.ec/"
+    },
+    {
+      "id": "cur_nu_house",
+      "name": "Nü House",
+      "category": "Hotel",
+      "group": "hospedaje",
+      "lat": -0.20290,
+      "lng": -78.49105,
+      "approx": true,
+      "address": "Mariscal Foch E6-12 y Reina Victoria",
+      "aliases": ["Nü House Boutique Hotel"],
+      "source": "https://cvent.com/venues/quito/boutique-hotel/nu-house-boutique-hotel/venue-8b23baf2-445d-4bd3-8be0-449367357ccf"
+    },
+    {
+      "id": "cur_sendero_escondido",
+      "name": "Parque El Sendero Escondido",
+      "category": "Parque",
+      "group": "naturaleza",
+      "lat": -0.21820,
+      "lng": -78.39380,
+      "approx": true,
+      "address": "Calle La Cerámica, entre la Ruta Viva y la Av. Oswaldo Guayasamín, Tumbaco",
+      "source": "https://www.expreso.ec/quito/el-parque-escondido-de-tumbaco-que-puedes-visitar-gratis-y-disfrutar-en-familia-299643.html"
     }
   ]
 }

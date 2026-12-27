@@ -62,8 +62,8 @@ class DataSourcesScreen extends ConsumerWidget {
               leading: const Icon(Icons.map_outlined),
               title: const Text('© colaboradores de OpenStreetMap'),
               subtitle: const Text(
-                'Mapa, recorridos, calles para caminar y lugares conocidos. '
-                'Licencia ODbL',
+                'Mapa, recorridos, calles para caminar, edificios y lugares '
+                'conocidos. Licencia ODbL',
               ),
               onTap: () =>
                   openLink(context, 'https://www.openstreetmap.org/copyright'),

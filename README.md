@@ -71,5 +71,6 @@ secretos del entorno `prod`: `ANDROID_KEYSTORE_BASE64`,
 ([LICENSE](LICENSE)). La red, las calles, los lugares conocidos y el
 mapa contienen datos de [OpenStreetMap](https://www.openstreetmap.org/copyright)
 (ODbL 1.0), y los negocios, de
-[Overture Maps](https://docs.overturemaps.org/guides/places/).
+[Overture Maps](https://docs.overturemaps.org/guides/places/), puestos en su esquina con
+OpenStreetMap, así que ese archivo también se comparte con ODbL.
 Tipografías: SIL Open Font License 1.1. Signos del mapa: Material Icons, Apache 2.0.
