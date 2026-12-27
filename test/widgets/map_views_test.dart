@@ -7,7 +7,10 @@ import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/lines/presentation/line_map_screen.dart';
 import 'package:muevete_uio/features/map/vector/map_style.dart';
 import 'package:muevete_uio/features/planner/application/saved_places.dart';
+import 'package:muevete_uio/features/routing/application/other_ways.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/presentation/itinerary_detail_screen.dart';
 
 import '../fixtures/fixtures.dart';
 import 'fake_map_engine.dart';
@@ -139,6 +142,37 @@ void main() {
     await startTrip(tester, c);
     await _draw(tester, () => maps.last.lines.containsKey('trip-ahead'));
     under(maps.last);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('another way on the map of a route takes its place', (
+    tester,
+  ) async {
+    final maps = FakeMapEngine.installEach();
+    final c = await pumpApp(tester, vectorMaps: true);
+    final from = Uri.parse(routesLocation()).queryParameters;
+    final q = RouteQuery.fromParams(from)!;
+    await pushTo(tester, c, q.location('/0'));
+    await _draw(tester, () => maps.last.featuresOf('route').isNotEmpty);
+    final options = c.read(routeOptionsProvider(q.base)).requireValue;
+    final others = c.read(otherWaysProvider((query: q.base, index: 0)));
+    expect(others, isNotEmpty, reason: '${options.length} options');
+    await _draw(
+      tester,
+      () => maps.last.featuresOf('route-ways-tags').length == others.length,
+    );
+    final opened = maps.length;
+    maps.last.touch('route-ways-tags', '0');
+    await settle(tester);
+    expect(
+      tester
+          .widget<ItineraryDetailScreen>(find.byType(ItineraryDetailScreen))
+          .index,
+      others.first.index,
+    );
+    // On the same map, and the first one is now among the others.
+    expect(maps, hasLength(opened));
+    expectNoLayoutErrors(tester);
     await tearDownApp(tester);
   });
 
