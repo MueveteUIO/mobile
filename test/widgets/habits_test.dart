@@ -43,6 +43,23 @@ List<String> _chips(WidgetTester tester) => [
 
 void main() {
   group('Home', () {
+    testWidgets('two of the same name are one chip', (tester) async {
+      // The stop, and the neighbourhood it is named after.
+      final stop = Place.point(epn, name: 'La Floresta');
+      final area = Place.point(
+        LatLng(epn.latitude + .008, epn.longitude),
+        name: 'La Floresta',
+      );
+      await pumpApp(
+        tester,
+        prefs: {
+          'search.recents': jsonEncode([stop.toJson(), area.toJson()]),
+        },
+      );
+      expect(_chips(tester), ['La Floresta']);
+      await tearDownApp(tester);
+    });
+
     testWidgets('a point on the map goes by its street', (tester) async {
       final corner = Place.near(epn, 'Av. Colón y Reina Victoria');
       await pumpApp(

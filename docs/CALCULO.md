@@ -203,6 +203,19 @@ salen de viajes reales grabados en la ciudad.
   donde el punto puede quedar lejos de la puerta, basta quedarse quieto 3 minutos
   a menos de 250 m. Pasar en bus por la puerta no es llegar.
 
+- **En un vehículo que no se reconoce** nadie te manda a caminar: el plan anterior
+  se queda y la app avisa que esa no es la ruta. Vuelve a mirar cada 20 segundos,
+  hasta que el camino diga qué bus es o te bajes. La excepción es un destino a
+  menos de 1 km a pie.
+
+Estar cerca de la ruta no es estar haciéndola. Un paso se da por hecho si vienes de
+un tramo anterior o si avanzaste 100 m por este: así, un bus que cruza la ruta por
+otra calle, o quien sale desde el destino, no la adelantan.
+
+Antes de salir pasa lo mismo (`whereabouts.dart`). A menos de 300 m del inicio, o a
+150 m del camino, el botón es «Iniciar viaje». Si ya estás a menos de 200 m del
+destino, propone invertirlo, y desde cualquier otro lado, salir desde donde estás.
+
 El viaje no depende de su pantalla: sigue mientras miras el mapa o las líneas, y
 acaba cuando lo terminas, media hora después de llegar o tras dos horas sin moverte.
 

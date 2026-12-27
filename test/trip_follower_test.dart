@@ -446,6 +446,21 @@ void main() {
       expect(f.done, isTrue);
     });
 
+    test('from the destination by bus, the other way: no step is over', () {
+      f = TripFollower(walkFirst(), walks: const StraightWalks());
+      go(metres(200, 3000), metres(0, 3000), 5);
+      go(metres(0, 3000), metres(0, 1000), 8);
+      expect(f.step, 0);
+      expect(f.live?.aboard ?? false, isFalse);
+    });
+
+    test('crossing the route by another street does not begin it', () {
+      f = TripFollower(walkFirst(), walks: const StraightWalks());
+      go(metres(-700, 2000), metres(700, 2000), 5);
+      stay(metres(700, 2000), const Duration(seconds: 20));
+      expect(f.step, 0);
+    });
+
     test('far from the trip since the start asks for a plan from here', () {
       final away = metres(5000, 0);
       stay(away, const Duration(seconds: 10));

@@ -13,6 +13,7 @@ import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
+import 'package:muevete_uio/features/routing/domain/itinerary.dart';
 import 'package:muevete_uio/features/routing/presentation/trip_mode_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.dart';
 import 'package:muevete_uio/features/tracking/application/live_trip.dart';
@@ -297,6 +298,46 @@ void main() {
     expect(find.text('Bájate en n5'), findsOneWidget);
     expect(find.text('Parece que vas en sentido contrario'), findsOneWidget);
     expect(find.textContaining('Tu ubicación'), findsNothing);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('on a vehicle that is no bus, nobody is sent to walk until they '
+      'get off', (tester) async {
+    final c = await open(tester, repository: crossing);
+    final way = RouteQuery(
+      origin: Place.point(metres(-80, 3000), name: 'Casa'),
+      destination: Place.point(metres(0, 6000), name: 'El norte'),
+      departAt: now,
+    ).location();
+    final trip = await startTrip(
+      tester,
+      c,
+      RouteQuery.fromParams(Uri.parse(way).queryParameters),
+    );
+    final planned = trip.itinerary;
+    Future<void> go(LatLng a, LatLng b, double speed) async {
+      final seconds = (GeoUtils.haversine(a, b) / speed).ceil();
+      for (var s = 2; s <= seconds; s += 2) {
+        now = now.add(const Duration(seconds: 2));
+        fixes.add(
+          LocationFix(GeoUtils.lerp(a, b, s / seconds), accuracy: 5, time: now),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    // A taxi, by a street without buses.
+    await go(metres(-80, 3000), metres(-1500, 3000), 8);
+    await go(metres(-1500, 3000), metres(-1500, 3400), 8);
+    expect(trip.itinerary, same(planned));
+    expect(trip.noWay, isTrue);
+    await settle(tester, 3);
+    expect(find.text('Te saliste de la ruta. Buscar otra'), findsOneWidget);
+
+    await go(metres(-1500, 3400), metres(-1500, 3520), 1.3);
+    expect(trip.itinerary, isNot(same(planned)));
+    expect(trip.noWay, isFalse);
+    expect(trip.itinerary.legs.first.type, LegType.walk);
     await tearDownApp(tester);
   });
 

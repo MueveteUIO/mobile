@@ -161,9 +161,9 @@ class LiveTrip extends ChangeNotifier {
   Duration _took = Duration.zero;
   bool _tracking = false;
 
-  /// Another plan is on its way, and when the last one was asked for.
+  /// Another plan is on its way, and since when the next one can be asked for.
   bool _rerouting = false;
-  DateTime? _reroutedAt;
+  DateTime? _planAgainAt;
 
   /// How many times the route was made again from another place.
   int get reroutes => _reroutes;
@@ -345,15 +345,16 @@ class LiveTrip extends ChangeNotifier {
 
   /// The trip no longer gets the rider there from [here]: another one does,
   /// without asking. The rider may be on a bus, looking out of the window.
+  ///
+  /// Nobody walks to another stop off a moving vehicle. While it is not known
+  /// which bus it is, and the destination is not [_closeBy], the trip stays as
+  /// it was and says that this is not its route: a few blocks on, the way it
+  /// takes tells it, or the rider gets off and the new plan begins there.
   Future<void> _reroute(LatLng here) async {
     final now = _now;
-    final last = _reroutedAt;
-    if (_rerouting ||
-        (last != null && now.difference(last) < const Duration(minutes: 1))) {
-      return;
-    }
+    if (_rerouting || (_planAgainAt?.isAfter(now) ?? false)) return;
     _rerouting = true;
-    _reroutedAt = now;
+    _planAgainAt = now.add(const Duration(minutes: 1));
     try {
       final planner = await _ref.read(routePlannerProvider.future);
       Future<List<Itinerary>> plan({Aboard? aboard}) => planner.plan(
@@ -367,10 +368,15 @@ class LiveTrip extends ChangeNotifier {
         },
         aboard: aboard,
       );
-      // On a bus, no plan begins on foot in the middle of the street.
       final bus = follower.aboardAt(here);
-      var options = bus == null ? const <Itinerary>[] : await plan(aboard: bus);
-      if (options.isEmpty) options = await plan();
+      final unknown = bus == null && follower.onWheels;
+      final options = [
+        for (final o in await plan(aboard: bus))
+          if (!unknown || o.isWalkOnly && o.walkMeters <= _closeBy) o,
+      ];
+      if (unknown && options.isEmpty) {
+        _planAgainAt = now.add(const Duration(seconds: 20));
+      }
       // Back on the route meanwhile, or home already.
       if (_ended || !follower.lost) return;
       _noWay = options.isEmpty;
@@ -391,6 +397,9 @@ class LiveTrip extends ChangeNotifier {
     }
     if (!_ended) notifyListeners();
   }
+
+  /// Metres on foot worth getting off any vehicle for.
+  static const _closeBy = 1000.0;
 
   /// The rider says that the current step is over.
   void advance([StepBy by = StepBy.rider]) {

@@ -19,6 +19,7 @@ class TripUpdate {
     required this.metersLeftInLeg,
     required this.timeLeftInLeg,
     required this.aboard,
+    this.joined = true,
     this.beside = false,
     this.estimated = false,
   });
@@ -45,6 +46,11 @@ class TripUpdate {
 
   /// On the vehicle of this leg. Standing at the stop is not.
   final bool aboard;
+
+  /// Whether the rider came here by the trip: from an earlier leg, or moving
+  /// on along this one. Someone who sets off from the destination, or whose
+  /// bus crosses the route, is near the trip without doing it.
+  final bool joined;
 
   /// Going along the ride by another street: [alongLeg] is the nearest point
   /// of the route.
@@ -100,6 +106,9 @@ class TripTracker {
 
   PaceEstimator? _pace;
   int _leg = -1;
+
+  /// The earliest leg the rider was seen on.
+  int _firstLeg = 1 << 30;
   double _along = 0;
   double _legFrom = 0;
   DateTime? _legAt;
@@ -143,6 +152,9 @@ class TripTracker {
   /// route. Beyond, it is another bus.
   static const besideMeters = 400.0;
 
+  /// Metres forward along a leg that are no accident.
+  static const _joinedMeters = 100.0;
+
   TripUpdate? add(LatLng fix, {double? accuracy, required DateTime at}) {
     final m = _matcher.add(fix, accuracy: accuracy, at: at);
     final on = m != null && m.onRoute;
@@ -171,6 +183,7 @@ class TripTracker {
           : left,
       timeLeftInLeg: inLeg,
       aboard: _aboard(leg, at),
+      joined: _joined,
       beside: beside != null,
     );
   }
@@ -258,11 +271,14 @@ class TripTracker {
     return left > leg.wait * 0.25 ? left : leg.wait * 0.25;
   }
 
-  /// Faster than anyone walks along the avenue, or too far down it to have
-  /// walked. Being near the stop only means waiting there.
+  bool get _joined => _leg > _firstLeg || _along - _legFrom >= _joinedMeters;
+
+  /// Faster than anyone walks along the avenue or, for someone seen at its
+  /// start, too far down it to have walked. Being near the stop only means
+  /// waiting there.
   bool _aboard(Leg leg, DateTime at) {
     if (leg.type != LegType.ride || _along < 100) return false;
-    if (_along >= 400) return true;
+    if (_along >= 400 && (_leg > _firstLeg || _legFrom < 100)) return true;
     final since = _legSince;
     if (since == null) return false;
     final seconds = at.difference(since).inMilliseconds / 1000;
@@ -274,6 +290,7 @@ class TripTracker {
       _finishLeg();
       _atStopSince = _leg >= 0 && m.alongLeg < 60 ? at : null;
       _leg = m.legIndex;
+      _firstLeg = math.min(_firstLeg, _leg);
       final leg = itinerary.legs[_leg];
       final moving = (leg.duration - leg.wait).inMilliseconds / 1000;
       _pace = PaceEstimator(
