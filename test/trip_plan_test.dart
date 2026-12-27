@@ -74,4 +74,102 @@ void main() {
     expect(card.title, 'Toma el bus Alborada hacia La Marín');
     expect(card.boardAt, 'Parada B');
   });
+
+  group('walking, corner by corner', () {
+    // Down Venezuela, right on Carchi, left on García Moreno, and across the
+    // square, that has no name.
+    const steps = [
+      WalkStep(
+        turn: WalkTurn.start,
+        way: WalkWay.street,
+        street: 'Venezuela',
+        along: 0,
+        meters: 120,
+        heading: 180,
+      ),
+      WalkStep(
+        turn: WalkTurn.right,
+        way: WalkWay.street,
+        street: 'Carchi',
+        along: 120,
+        meters: 30,
+        heading: 270,
+      ),
+      WalkStep(
+        turn: WalkTurn.left,
+        way: WalkWay.street,
+        street: 'García Moreno',
+        along: 150,
+        meters: 450,
+        heading: 180,
+      ),
+    ];
+
+    TripPlan plan([List<WalkStep> steps = steps]) {
+      final whole = _trip(lastWalk: 600);
+      final last = whole.legs.last.copyWith(steps: steps);
+      return TripPlan(
+        Itinerary(
+          legs: [...whole.legs.take(2), last],
+          duration: whole.duration,
+          cost: whole.cost,
+          transfers: 0,
+          walkMeters: whole.walkMeters,
+          departAt: whole.departAt,
+        ),
+      );
+    }
+
+    TripInstruction at(double? along, {List<WalkStep> of = steps}) {
+      final p = plan(of);
+      return p.instruction(
+        p.steps.length - 1,
+        along: along,
+        metersLeft: along == null ? null : 600 - along,
+        timeLeft: along == null ? null : const Duration(minutes: 7),
+      );
+    }
+
+    test('starts by the street to take, and says the first corner', () {
+      final card = at(0);
+      expect(card.title, 'Ve por Venezuela hacia el sur');
+      expect(card.subtitle, 'En 120 m gira a la derecha en Carchi');
+      expect(card.goal, 'Hasta tu destino, 600 m, ~7 min');
+      expect(card.turn, same(steps.first));
+      expect(card.atTurn, isFalse);
+    });
+
+    test('says the next corner and how far it is', () {
+      final card = at(60);
+      expect(card.title, 'Gira a la derecha en Carchi');
+      expect(card.subtitle, 'En 60 m, y enseguida a la izquierda');
+      expect(card.turn, same(steps[1]));
+      expect(card.atTurn, isFalse);
+    });
+
+    test('at the corner it is here, also a few metres past it', () {
+      for (final along in [110.0, 125.0]) {
+        final card = at(along);
+        expect(card.title, 'Gira a la derecha en Carchi');
+        expect(card.subtitle, startsWith('Aquí'));
+        expect(card.atTurn, isTrue);
+      }
+      expect(at(135).title, 'Gira a la izquierda en García Moreno');
+    });
+
+    test('on the last street there is only the way to the end', () {
+      final card = at(300);
+      expect(card.title, 'Camina hasta tu destino');
+      expect(card.subtitle, '300 m por García Moreno, ~7 min');
+      expect(card.turn, isNull);
+      expect(card.goal, isNull);
+    });
+
+    test('without GPS, or without streets, the walk is told as a whole', () {
+      expect(at(null).title, 'Camina hasta tu destino');
+      expect(at(null).subtitle, '600 m, ~5 min');
+      expect(at(60, of: const []).title, 'Camina hasta tu destino');
+      expect(at(60, of: const []).turn, isNull);
+    });
+  });
 }

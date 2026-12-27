@@ -91,7 +91,7 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => StreetGraph.parse(Uint8List.fromList([...file]..[4] = 2)),
+        () => StreetGraph.parse(Uint8List.fromList([...file]..[4] = 1)),
         throwsFormatException,
       );
       expect(

@@ -25,6 +25,7 @@ import '../application/in_words.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/trip_progress.dart';
+import '../application/walk_words.dart';
 import 'widgets/arrival_card.dart';
 import 'widgets/itinerary_map.dart';
 import 'widgets/leg_timeline.dart';
@@ -225,6 +226,7 @@ class _TripState extends ConsumerState<_Trip> {
       _trip.step,
       ins.title,
       note,
+      ins.atTurn,
       here && step?.kind == TripStepKind.walk
           ? (live.metersLeftInLeg / 100).ceil()
           : 0,
@@ -238,6 +240,7 @@ class _TripState extends ConsumerState<_Trip> {
         if (ins.subtitle.isNotEmpty) ins.subtitle,
         if (ins.nextStop != null && !ins.alightNext)
           'Próxima parada: ${ins.nextStop}',
+        ?ins.goal,
         ?note,
       ].join('. ');
     }
@@ -469,6 +472,7 @@ class _TripState extends ConsumerState<_Trip> {
                   originName: _trip.query.origin.spoken,
                   destinationName: _trip.query.destination.spoken,
                   currentLeg: step.legIndex,
+                  along: here ? live.alongLeg : 0,
                   delay:
                       live?.arrival.difference(_trip.itinerary.arriveAt) ??
                       Duration.zero,
@@ -573,6 +577,8 @@ class _InstructionCard extends StatelessWidget {
             children: [
               if (getOff)
                 Icon(Icons.notifications_active, color: fg, size: 32)
+              else if (instruction.turn case final turn?)
+                Icon(walkIcon(turn), color: fg, size: 40)
               else if (style case final style?)
                 ModeIconCircle(style: style),
               const SizedBox(width: AppSpacing.md),
@@ -618,6 +624,8 @@ class _InstructionCard extends StatelessWidget {
                         'Próxima parada: ${instruction.nextStop}',
                         style: tt.bodyMedium!.copyWith(color: fg),
                       ),
+                    if (instruction.goal case final goal?)
+                      NumText(goal, style: tt.bodyMedium!.copyWith(color: fg)),
                     if (note case final note?)
                       Text(note, style: tt.bodyMedium!.copyWith(color: fg)),
                   ],

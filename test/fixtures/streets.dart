@@ -11,6 +11,9 @@ typedef Corner = ({int north, int east, double height});
 /// A piece of street between two corners, by index.
 typedef Piece = ({int a, int b, StreetKind kind});
 
+/// What pieces are called, by their index in the list.
+typedef Named = Map<int, String>;
+
 const int _lat0 = -20000, _lng0 = -7850000;
 
 /// The position [north] and [east] steps from the origin.
@@ -18,7 +21,12 @@ LatLng spot(num north, num east) =>
     LatLng((_lat0 + north) / 1e5, (_lng0 + east) / 1e5);
 
 /// A streets file as `tools/build_walk.py` writes it (database repository).
-Uint8List streetsFile(List<Corner> corners, List<Piece> pieces) {
+Uint8List streetsFile(
+  List<Corner> corners,
+  List<Piece> pieces, {
+  Named names = const {},
+  Set<int> footbridges = const {},
+}) {
   final out = BytesBuilder();
   void number(int v) {
     while (v > 127) {
@@ -32,11 +40,18 @@ Uint8List streetsFile(List<Corner> corners, List<Piece> pieces) {
 
   out
     ..add(ascii.encode('WALK'))
-    ..addByte(1);
+    ..addByte(2);
   number(10);
   out.add(ascii.encode('2026-12-21'));
   number(corners.length);
   number(pieces.length);
+  final called = {...names.values}.toList();
+  number(called.length);
+  for (final name in called) {
+    final text = utf8.encode(name);
+    number(text.length);
+    out.add(text);
+  }
   var y = 0, x = 0, h = 0;
   for (final c in corners) {
     final lat = _lat0 + c.north, lng = _lng0 + c.east;
@@ -47,10 +62,14 @@ Uint8List streetsFile(List<Corner> corners, List<Piece> pieces) {
     (y, x, h) = (lat, lng, height);
   }
   var a = 0;
-  for (final p in [...pieces]..sort((p, q) => p.a.compareTo(q.a))) {
+  final order = [for (var i = 0; i < pieces.length; i++) i]
+    ..sort((i, j) => pieces[i].a.compareTo(pieces[j].a));
+  for (final i in order) {
+    final p = pieces[i];
     number(p.a - a);
     signed(p.b - p.a);
-    number(p.kind.index);
+    number(p.kind.index + (footbridges.contains(i) ? 4 : 0));
+    number(called.indexOf(names[i] ?? '') + 1);
     number(0);
     a = p.a;
   }
@@ -58,5 +77,11 @@ Uint8List streetsFile(List<Corner> corners, List<Piece> pieces) {
 }
 
 /// The streets of [corners] and [pieces], ready to walk.
-StreetGraph streets(List<Corner> corners, List<Piece> pieces) =>
-    StreetGraph.parse(streetsFile(corners, pieces));
+StreetGraph streets(
+  List<Corner> corners,
+  List<Piece> pieces, {
+  Named names = const {},
+  Set<int> footbridges = const {},
+}) => StreetGraph.parse(
+  streetsFile(corners, pieces, names: names, footbridges: footbridges),
+);

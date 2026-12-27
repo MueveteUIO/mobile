@@ -14,4 +14,5 @@ export 'routing_providers.dart';
 export 'service_hours.dart';
 export 'soonest_rides.dart';
 export 'street_graph.dart';
+export 'walk_steps.dart';
 export 'walking.dart';

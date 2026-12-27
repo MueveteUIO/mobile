@@ -386,6 +386,96 @@ void main() {
       expect(find.textContaining('Subes'), findsNothing);
     });
 
+    testWidgets('a walk tells its streets, and then only those ahead', (
+      tester,
+    ) async {
+      WalkStep step(
+        String street,
+        double along,
+        double meters, [
+        WalkTurn turn = WalkTurn.left,
+      ]) => WalkStep(
+        turn: turn,
+        way: WalkWay.street,
+        street: street,
+        along: along,
+        meters: meters,
+        heading: 180,
+      );
+      final stop = miniNetwork().stops.first;
+      final walk = Leg(
+        type: LegType.walk,
+        from: const Stop(id: 'origin', name: 'A', position: epn),
+        to: stop,
+        path: [epn, stop.position],
+        duration: const Duration(minutes: 8),
+        startTime: DateTime(2026, 12, 22, 10),
+        distanceMeters: 500,
+        steps: [
+          step('Venezuela', 0, 120, WalkTurn.start),
+          step('Carchi', 120, 80),
+          step('García Moreno', 200, 300),
+        ],
+      );
+      final ride = Leg(
+        type: LegType.ride,
+        line: miniNetwork().lines.first,
+        from: stop,
+        to: const Stop(id: 'destination', name: 'B', position: ccElRecreo),
+        path: [stop.position, ccElRecreo],
+        duration: const Duration(minutes: 10),
+        startTime: DateTime(2026, 12, 22, 10, 8),
+        cost: .35,
+      );
+      Future<void> show(List<Leg> legs, {int? current, double along = 0}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light(),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: LegTimeline(
+                    // Another trip: what was unfolded is not kept.
+                    key: UniqueKey(),
+                    itinerary: Itinerary(
+                      legs: legs,
+                      duration: const Duration(minutes: 18),
+                      cost: .35,
+                      transfers: 0,
+                      walkMeters: 500,
+                      departAt: walk.startTime,
+                    ),
+                    originName: 'tu casa',
+                    destinationName: 'el centro',
+                    currentLeg: current,
+                    along: along,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      // With a bus to take, the streets wait to be asked for.
+      await show([walk, ride]);
+      expect(find.textContaining('Carchi'), findsNothing);
+      await tester.tap(find.text('Ver calles'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ve por Venezuela hacia el sur'), findsOneWidget);
+      expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
+      expect(find.text('Gira a la izquierda en García Moreno'), findsOneWidget);
+      await tester.tap(find.text('Ocultar calles'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Carchi'), findsNothing);
+
+      // A trip only on foot is its streets.
+      await show([walk]);
+      expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
+
+      // On the way, what is behind is not told again.
+      await show([walk], current: 0, along: 130);
+      expect(find.textContaining('Venezuela'), findsNothing);
+      expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
+    });
+
     testWidgets('with two buses, each says whether it is paid again', (
       tester,
     ) async {

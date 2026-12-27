@@ -223,6 +223,7 @@ class LiveTrip extends ChangeNotifier {
     final here = now != null && now.legIndex == follower.current?.legIndex;
     final next = plan.instruction(
       step,
+      along: here && !manual ? now.alongLeg : null,
       metersLeft: here ? now.metersLeftInLeg : null,
       timeLeft: here ? now.timeLeftInLeg : null,
       estimated: follower.stepEstimated,

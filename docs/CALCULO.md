@@ -71,7 +71,7 @@ app dice «casi no hay buses» y no «no hay».
 
 `walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
 
-Las 217.070 calles alrededor de las paradas van en la app con su altura
+Las 220.797 calles alrededor de las paradas van en la app con su altura
 ([de dónde salen](https://github.com/MueveteUIO/database/blob/main/docs/INVESTIGACION.md)).
 La velocidad depende de la pendiente $s$ de cada tramo, y en llano son 5 km/h:
 
@@ -91,6 +91,31 @@ Tres decisiones, que son criterio y no medición:
   se ofrece aunque esté a 300 m en línea recta.
 
 Sin el archivo de calles, la línea recta por 1,3.
+
+### Calle por calle
+
+`walk_steps.dart` convierte el camino en lo que diría una persona: por dónde
+empezar, en qué esquina girar y en qué calle.
+
+El mapa parte cada calle en muchos tramos, así que primero se unen los que
+siguen por lo mismo. Lo que es muy corto no se dice, y se suma a lo que viene:
+
+- Menos de 40 m sin nombre solo une dos calles.
+- Menos de 20 m por una calle es cruzarla, porque una avenida tiene dos lados.
+- Unas gradas cuentan desde 15 m de largo o 2 m de altura.
+
+El giro se mide mirando 25 m antes y 25 m después de la esquina: más cerca es la
+vereda, más lejos ya es la otra cuadra. Desde 35° es girar. Si la calle conserva
+el nombre, solo se avisa cuando dobla 55° o más y hay otra por donde equivocarse.
+Un giro que el siguiente deshace en menos de 40 m es cambiar de vereda. Si la
+calle solo cambia de nombre, se dice cuando sigue así 150 m o más.
+
+En el viaje, la tarjeta muestra la próxima esquina y a cuánto está; a menos de
+15 m, «Aquí». Sin GPS se dice la caminata entera, porque no se sabe en qué
+esquina vas.
+
+Estos límites son criterio, revisados en caminatas por el Centro, La Mariscal y
+el Itchimbía.
 
 ## La espera
 

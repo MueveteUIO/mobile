@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/models/models.dart';
+import '../../application/walk_words.dart';
 import '../../domain/routing.dart';
 import 'itinerary_map.dart';
 
@@ -26,6 +27,7 @@ class LegTimeline extends ConsumerWidget {
     this.reportsByLine = const {},
     this.onLegTap,
     this.currentLeg,
+    this.along = 0,
     this.delay = Duration.zero,
   });
 
@@ -35,9 +37,12 @@ class LegTimeline extends ConsumerWidget {
   final Map<String, List<UserReport>> reportsByLine;
   final ValueChanged<int>? onLegTap;
 
-  /// The leg the rider is on: only what is ahead is listed. A walk under way
-  /// is left out, the instruction card already counts it down.
+  /// The leg the rider is on: only what is ahead is listed. Of a walk under
+  /// way, the streets: the instruction card already counts it down.
   final int? currentLeg;
+
+  /// Metres of [currentLeg] behind the rider.
+  final double along;
 
   /// How late the trip runs against [itinerary].
   final Duration delay;
@@ -61,7 +66,14 @@ class LegTimeline extends ConsumerWidget {
     ];
     for (var i = currentLeg ?? 0; i < it.legs.length; i++) {
       final leg = it.legs[i];
-      if (i == currentLeg && leg.type == LegType.walk) continue;
+      final walking = i == currentLeg && leg.type == LegType.walk;
+      final corners = walking
+          ? [
+              for (final s in leg.steps)
+                if (s.along + s.meters > along) s,
+            ]
+          : leg.steps;
+      if (walking && corners.length < 2) continue;
       final s = legStyle(context, leg);
       final to = _placeName(leg.to, originName, destinationName);
       Widget row;
@@ -77,16 +89,28 @@ class LegTimeline extends ConsumerWidget {
           title: _rich(
             context,
             'Camina',
-            ' ${Fmt.distance(leg.distanceMeters)} '
-                '(${Fmt.minutes(leg.duration)} min) hasta $to'
+            '${walking ? '' : ' ${Fmt.distance(leg.distanceMeters)} (${Fmt.minutes(leg.duration)} min)'}'
+                ' hasta $to'
                 '${transfer ? ' y haz transbordo' : ''}',
           ),
           children: [
-            if (leg.isUphill)
+            if (_effort(leg) case final effort?)
               NumText(
-                'Subes ${Fmt.distance(leg.climbMeters)}',
+                effort,
                 style: Theme.of(context).textTheme.bodyMedium!
                     .copyWith(color: cs.onSurfaceVariant),
+              ),
+            if (corners.length == 1)
+              NumText(
+                walkWords(corners.single),
+                style: Theme.of(context).textTheme.bodyMedium,
+              )
+            else if (corners.isNotEmpty)
+              _Expander(
+                what: 'calles',
+                // All there is to a trip on foot.
+                open: rides == 0,
+                children: [for (final s in corners) _StreetRow(s)],
               ),
           ],
         );
@@ -172,7 +196,16 @@ class LegTimeline extends ConsumerWidget {
               ),
             ],
             if (leg.intermediate.isNotEmpty)
-              _StopsExpander(stops: leg.intermediate),
+              _Expander(
+                what: 'paradas',
+                children: [
+                  for (final s in leg.intermediate)
+                    NumText(
+                      s.name,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                ],
+              ),
             const SizedBox(height: 4),
             _rich(
               context,
@@ -206,6 +239,14 @@ class LegTimeline extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: rows,
     );
+  }
+
+  /// What makes a walk harder than its metres say.
+  static String? _effort(Leg leg) {
+    final steps = leg.steps.any((s) => s.way == WalkWay.steps);
+    if (!leg.isUphill) return steps ? 'Hay gradas' : null;
+    return 'Subes ${Fmt.distance(leg.climbMeters)}'
+        '${steps ? ', y hay gradas' : ''}';
   }
 
   Widget _rich(BuildContext context, String verb, String rest) {
@@ -246,52 +287,56 @@ class _Row extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 40,
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  SizedBox(height: 32, child: Center(child: icon)),
-                  if (connector != null)
-                    Expanded(
-                      child: CustomPaint(
-                        painter: _ConnectorPainter(
-                          color: connector!.color,
-                          dotted: dotted,
-                        ),
-                        child: const SizedBox(width: 4),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (time != null)
-                      NumText(
-                        time!,
-                        style: tt.titleMedium!.copyWith(
-                          fontFeatures: AppTypography.tabular,
-                        ),
-                      ),
-                    title,
-                    if (children.isNotEmpty) const SizedBox(height: 4),
-                    ...children,
-                  ],
+      // The connector takes the height of the words, also while they unfold.
+      child: Stack(
+        children: [
+          if (connector != null)
+            Positioned(
+              top: 40,
+              bottom: 0,
+              left: 18,
+              width: 4,
+              child: CustomPaint(
+                painter: _ConnectorPainter(
+                  color: connector!.color,
+                  dotted: dotted,
                 ),
               ),
             ),
-          ],
-        ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.only(top: 8),
+                alignment: Alignment.center,
+                child: icon,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (time != null)
+                        NumText(
+                          time!,
+                          style: tt.titleMedium!.copyWith(
+                            fontFeatures: AppTypography.tabular,
+                          ),
+                        ),
+                      title,
+                      if (children.isNotEmpty) const SizedBox(height: 4),
+                      ...children,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -342,21 +387,61 @@ class _Dot extends StatelessWidget {
   );
 }
 
-class _StopsExpander extends StatefulWidget {
-  const _StopsExpander({required this.stops});
+/// One corner of a walk.
+class _StreetRow extends StatelessWidget {
+  const _StreetRow(this.step);
 
-  final List<Stop> stops;
-
-  @override
-  State<_StopsExpander> createState() => _StopsExpanderState();
-}
-
-class _StopsExpanderState extends State<_StopsExpander> {
-  bool _open = false;
+  final WalkStep step;
 
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return MergeSemantics(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(walkIcon(step), size: 20, color: cs.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: NumText(walkWords(step), style: tt.bodyMedium)),
+          const SizedBox(width: AppSpacing.sm),
+          NumText(
+            Fmt.distance(step.meters),
+            style: tt.bodyMedium!.copyWith(
+              color: cs.onSurfaceVariant,
+              fontFeatures: AppTypography.tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A list that few want to read: closed until asked for.
+class _Expander extends StatefulWidget {
+  const _Expander({
+    required this.what,
+    required this.children,
+    this.open = false,
+  });
+
+  /// Of what: "paradas".
+  final String what;
+  final List<Widget> children;
+
+  /// Whether it starts open.
+  final bool open;
+
+  @override
+  State<_Expander> createState() => _ExpanderState();
+}
+
+class _ExpanderState extends State<_Expander> {
+  late bool _open = widget.open;
+
+  @override
+  Widget build(BuildContext context) {
     return AnimatedSize(
       duration: AppMotion.of(context, AppDurations.medium),
       alignment: Alignment.topLeft,
@@ -366,13 +451,13 @@ class _StopsExpanderState extends State<_StopsExpander> {
           TextButton.icon(
             onPressed: () => setState(() => _open = !_open),
             icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
-            label: Text(_open ? 'Ocultar paradas' : 'Ver paradas'),
+            label: Text('${_open ? 'Ocultar' : 'Ver'} ${widget.what}'),
           ),
           if (_open)
-            for (final s in widget.stops)
+            for (final child in widget.children)
               Padding(
                 padding: const EdgeInsets.only(left: 8, bottom: 4),
-                child: NumText(s.name, style: tt.bodyMedium),
+                child: child,
               ),
         ],
       ),

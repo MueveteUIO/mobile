@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/geo/geo.dart';
 import 'min_heap.dart';
 import 'street_graph.dart';
+import 'walk_steps.dart';
 
 /// How somebody walks: seconds over a piece of street.
 ///
@@ -78,8 +79,14 @@ abstract interface class Walks {
   /// reach, such as across a ravine.
   Walk? walk(LatLng p);
 
-  /// The way to draw for [walk], in the order it is walked.
-  List<LatLng> path(LatLng p);
+  /// The streets of [walk], in the order they are walked.
+  List<WalkPiece> pieces(LatLng p);
+}
+
+/// How to draw a walk.
+extension WalkLine on Walks {
+  /// The way to draw for the walk to (or from) [p], in the order it is walked.
+  List<LatLng> path(LatLng p) => lineOf(pieces(p));
 }
 
 /// Finds walks.
@@ -127,7 +134,9 @@ class _Straight implements Walks {
   Walk walk(LatLng p) => router.over(GeoUtils.haversine(center, p));
 
   @override
-  List<LatLng> path(LatLng p) => back ? [p, center] : [center, p];
+  List<WalkPiece> pieces(LatLng p) => [
+    WalkPiece(back ? [p, center] : [center, p]),
+  ];
 }
 
 /// Walks along the streets of a [StreetGraph], uphill slower than downhill.
@@ -336,16 +345,18 @@ class _StreetTree implements Walks {
 
   /// The walk to [p], with its way along the streets unless it is a straight
   /// line. Null when [p] is out of reach.
-  ({Walk walk, ({Snap at, int? slot})? way})? _find(LatLng p) {
+  ({Walk walk, ({Snap at, int? slot})? way, bool crossing})? _find(LatLng p) {
     final straight = GeoUtils.haversine(center, p);
     final direct = router.straight.over(straight);
     final start = _start, at = _g.snap(p);
-    if (start == null || at == null) return (walk: direct, way: null);
+    if (start == null || at == null) {
+      return (walk: direct, way: null, crossing: false);
+    }
 
     final found = _reach(start, at);
     final along = found == null || found.walk.meters > reach
         ? null
-        : (walk: found.walk, way: (at: at, slot: found.slot));
+        : (walk: found.walk, way: (at: at, slot: found.slot), crossing: false);
     if (straight > _across || _g.crossesHighway(center, p)) return along;
     // OSM knows few of the crossings between the two sides of an avenue: a
     // long way round to a point in sight is one that is missing.
@@ -356,45 +367,75 @@ class _StreetTree implements Walks {
           meters: direct.meters,
         ),
         way: null,
+        crossing: true,
       );
     }
-    return straight < _nextTo ? (walk: direct, way: null) : along;
+    return straight < _nextTo
+        ? (walk: direct, way: null, crossing: false)
+        : along;
   }
 
   @override
   Walk? walk(LatLng p) => _find(p)?.walk;
 
   @override
-  List<LatLng> path(LatLng p) {
-    final way = _find(p)?.way;
-    final start = _start;
-    if (way == null || start == null) return back ? [p, center] : [center, p];
+  List<WalkPiece> pieces(LatLng p) {
+    final found = _find(p);
+    final way = found?.way, start = _start;
+    if (way == null || start == null) {
+      return [
+        WalkPiece(
+          back ? [p, center] : [center, p],
+          crossing: found?.crossing ?? false,
+        ),
+      ];
+    }
 
     // From p back to the center, then turned to the order it is walked in.
-    final out = <LatLng>[p];
-    void add(Iterable<LatLng> points) {
-      for (final q in points) {
-        if (out.last != q) out.add(q);
-      }
+    final out = <WalkPiece>[];
+    void add(int edge, double from, double to) {
+      if (from == to) return;
+      final line = _g.along(edge, from, to);
+      final begins = back ? from : to;
+      final corner = switch (begins) {
+        0 => _g.firstOf(edge),
+        1 => _g.secondOf(edge),
+        _ => null,
+      };
+      out.add(
+        WalkPiece(
+          back ? line : line.reversed.toList(),
+          street: _g.nameOf(edge),
+          kind: _g.kindOf(edge),
+          rise: _g.riseOf(edge) * (back ? to - from : from - to),
+          footbridge: _g.isFootbridge(edge),
+          choice: corner != null && _g.edgesAt(corner).length > 2,
+        ),
+      );
+    }
+
+    void link(LatLng a, LatLng b) {
+      if (a != b) out.add(WalkPiece(back ? [a, b] : [b, a]));
     }
 
     final at = way.at;
+    link(p, _g.along(at.edge, at.at, at.at).first);
     if (way.slot == null) {
-      add(_g.along(at.edge, at.at, start.at));
+      add(at.edge, at.at, start.at);
     } else {
       var slot = way.slot!;
       final byFirst = _node[slot] == _g.firstOf(at.edge);
-      add(_g.along(at.edge, at.at, byFirst ? 0 : 1));
+      add(at.edge, at.at, byFirst ? 0 : 1);
       while (_parent[slot] >= 0) {
         final edge = _edge[slot];
         final fromFirst = _node[slot] == _g.firstOf(edge);
-        add(_g.along(edge, fromFirst ? 0 : 1, fromFirst ? 1 : 0));
+        add(edge, fromFirst ? 0 : 1, fromFirst ? 1 : 0);
         slot = _parent[slot];
       }
       final fromFirst = _node[slot] == _g.firstOf(start.edge);
-      add(_g.along(start.edge, fromFirst ? 0 : 1, start.at));
+      add(start.edge, fromFirst ? 0 : 1, start.at);
     }
-    add([center]);
+    link(_g.along(start.edge, start.at, start.at).first, center);
     return back ? out : out.reversed.toList();
   }
 }

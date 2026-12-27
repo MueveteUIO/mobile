@@ -10,6 +10,7 @@ import 'itinerary.dart';
 import 'network_graph.dart';
 import 'service_times.dart';
 import 'soonest_rides.dart';
+import 'walk_steps.dart';
 import 'walking.dart';
 
 /// Multicriteria public-transport trip planner (see `docs/CALCULO.md`).
@@ -729,15 +730,17 @@ class RaptorRoutePlanner implements RoutePlanner {
     );
     final walk = walks.walk(destination);
     if (walk == null) return null;
+    final pieces = walks.pieces(destination);
     final leg = Leg(
       type: LegType.walk,
       from: _point('origin', 'Origen', origin),
       to: _point('destination', 'Destino', destination),
-      path: walks.path(destination),
+      path: lineOf(pieces),
       duration: Duration(seconds: walk.seconds.round()),
       startTime: depart,
       distanceMeters: walk.meters,
       climbMeters: walk.climb,
+      steps: walkSteps(pieces),
     );
     return Itinerary(
       legs: [leg],
@@ -756,7 +759,7 @@ class RaptorRoutePlanner implements RoutePlanner {
 
     // A walk goes through the stops of its path, one at a time.
     Leg traced(Leg leg) {
-      final path = <LatLng>[];
+      final pieces = <WalkPiece>[];
       var climb = 0.0;
       for (var i = 0; i + 1 < leg.path.length; i++) {
         final a = leg.path[i], b = leg.path[i + 1];
@@ -771,10 +774,14 @@ class RaptorRoutePlanner implements RoutePlanner {
                 reach: config.maxTransferMeters * config.walkReachFactor,
               );
         final other = ends && !starts ? a : b;
-        path.addAll(walks.path(other).skip(path.isEmpty ? 0 : 1));
+        pieces.addAll(walks.pieces(other));
         climb += walks.walk(other)?.climb ?? 0;
       }
-      return leg.copyWith(path: path, climbMeters: climb);
+      return leg.copyWith(
+        path: lineOf(pieces),
+        climbMeters: climb,
+        steps: walkSteps(pieces),
+      );
     }
 
     return Itinerary(

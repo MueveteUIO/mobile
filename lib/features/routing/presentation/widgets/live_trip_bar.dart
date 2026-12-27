@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../tracking/application/live_trip.dart';
+import '../../application/walk_words.dart';
 import 'itinerary_map.dart';
 
 /// The trip going on, under every tab: what to do now, and the way back to it.
@@ -27,7 +28,9 @@ class LiveTripBar extends ConsumerWidget {
         final now = trip.instruction;
         final getOff = now.alightNext;
         final fg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
-        final detail = getOff ? now.subtitle : trip.arrivalText;
+        final turn = now.turn;
+        // A corner without how far it is would be turned at too soon.
+        final detail = getOff || turn != null ? now.subtitle : trip.arrivalText;
         final step = trip.follower.current;
         return Semantics(
           button: true,
@@ -57,6 +60,8 @@ class LiveTripBar extends ConsumerWidget {
                           color: fg,
                           size: AppSizes.iconLg,
                         )
+                      else if (turn != null)
+                        Icon(walkIcon(turn), color: fg, size: AppSizes.iconLg)
                       else if (step != null)
                         ModeIconCircle(
                           style: legStyle(

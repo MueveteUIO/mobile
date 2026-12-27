@@ -628,17 +628,19 @@ class TripFollower {
     final from = routes.from(p, reach: most);
     final walk = from.walk(old.to.position);
     if (walk == null) return false;
+    final pieces = from.pieces(old.to.position);
     // Observations of the rides so far stay with the trip they were part of.
     _collect(_itinerary, _tracker);
     final trip = itinerary.withWalk(
       i,
       old.copyWith(
         from: Stop(id: 'origin', name: old.from.name, position: p),
-        path: from.path(old.to.position),
+        path: lineOf(pieces),
         duration: walk.duration,
         startTime: at,
         distanceMeters: walk.meters,
         climbMeters: walk.climb,
+        steps: walkSteps(pieces),
       ),
     );
     _switchTo(trip, plan.steps.indexWhere((s) => s.legIndex == i));
