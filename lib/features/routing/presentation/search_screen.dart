@@ -511,7 +511,7 @@ class _PlaceTile extends StatelessWidget {
       trailing: from == null
           ? null
           : NumText(
-              GeoUtils.formatDistance(
+              Fmt.distance(
                 const Distance().as(LengthUnit.Meter, from!, place.position),
               ),
               style: Theme.of(context).textTheme.bodySmall,

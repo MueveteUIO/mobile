@@ -60,6 +60,21 @@ void main() {
       );
     });
 
+    test('one street written in two ways is one step', () {
+      expect(
+        _words([
+          _piece((0, 0), (0, 300), street: 'Ladrón de Guevara'),
+          _piece((0, 300), (0, 600), street: 'Av. Ladrón de Guevara'),
+          _piece((0, 600), (300, 600), street: 'Calle E15b'),
+          _piece((300, 600), (600, 600), street: 'Calle E15B'),
+        ]),
+        [
+          'Ve por Ladrón de Guevara hacia el este',
+          'Gira a la izquierda en la calle E15b',
+        ],
+      );
+    });
+
     test('a corner without a name joins two streets', () {
       expect(
         _words([

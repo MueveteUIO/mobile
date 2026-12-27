@@ -4,6 +4,14 @@ import 'package:muevete_uio/core/widgets/formatters.dart';
 void main() {
   final leave = DateTime(2027, 1, 5, 8, 30);
 
+  test('distances are round, and never "1000 m"', () {
+    expect(Fmt.distance(4), 'menos de 10 m');
+    expect(Fmt.distance(847), '850 m');
+    expect(Fmt.distance(994), '990 m');
+    expect(Fmt.distance(996), '1,0 km');
+    expect(Fmt.distance(1234), '1,2 km');
+  });
+
   test('the hour of arrival adds up with the minutes of the trip', () {
     for (var s = 0; s < 7200; s += 7) {
       final trip = Duration(seconds: s);

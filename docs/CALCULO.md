@@ -108,7 +108,8 @@ El giro se mide mirando 25 m antes y 25 m después de la esquina: más cerca es 
 vereda, más lejos ya es la otra cuadra. Desde 35° es girar. Si la calle conserva
 el nombre, solo se avisa cuando dobla 55° o más y hay otra por donde equivocarse.
 Un giro que el siguiente deshace en menos de 40 m es cambiar de vereda. Si la
-calle solo cambia de nombre, se dice cuando sigue así 150 m o más.
+calle solo cambia de nombre, se dice cuando sigue así 150 m o más. «Ladrón de Guevara»
+y «Av. Ladrón de Guevara» son la misma calle: el mapa la escribe de las dos formas.
 
 El giro dice también qué hay en su esquina: «junto a la iglesia San Blas». Las señas
 vienen con las calles (`landmarks.py`, en `database`), una por esquina. Se usa la que

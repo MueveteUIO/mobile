@@ -109,7 +109,8 @@ abstract final class Fmt {
   static String distance(double meters) {
     // Rounded to 10 m; a few metres would otherwise read "0 m".
     if (meters < 10) return 'menos de 10 m';
-    if (meters < 1000) return '${(meters / 10).round() * 10} m';
+    final tens = (meters / 10).round() * 10;
+    if (tens < 1000) return '$tens m';
     return '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
   }
 
