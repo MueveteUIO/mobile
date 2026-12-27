@@ -28,6 +28,7 @@ class LegTimeline extends ConsumerWidget {
     this.onLegTap,
     this.currentLeg,
     this.along = 0,
+    this.stopsLeft,
     this.delay = Duration.zero,
   });
 
@@ -43,6 +44,9 @@ class LegTimeline extends ConsumerWidget {
 
   /// Metres of [currentLeg] behind the rider.
   final double along;
+
+  /// Stops of [currentLeg] ahead, the last one included, once on board.
+  final int? stopsLeft;
 
   /// How late the trip runs against [itinerary].
   final Duration delay;
@@ -120,7 +124,12 @@ class LegTimeline extends ConsumerWidget {
         final headway = line.headway.minutesAt(leg.startTime).round();
         final reports = reportsByLine[line.id] ?? const <UserReport>[];
         // Already on it, and which line it is may be a guess.
-        final aboard = i == 0 && it.startsAboard;
+        final guessed = i == 0 && it.startsAboard;
+        final left = i == currentLeg ? stopsLeft : null;
+        final aboard = guessed || left != null;
+        final stops = left == null
+            ? leg.intermediate
+            : leg.intermediate.skip(leg.stopCount - left).toList();
         row = _Row(
           icon: ModeIconCircle(style: s),
           connector: s,
@@ -128,7 +137,11 @@ class LegTimeline extends ConsumerWidget {
               ? null
               : Fmt.time(leg.startTime.add(leg.wait + delay)),
           title: aboard
-              ? _rich(context, 'Sigue', ' en el bus hasta $to')
+              ? _rich(
+                  context,
+                  'Sigue',
+                  ' en ${guessed ? 'el bus' : line.withArticle} hasta $to',
+                )
               : _rich(
                   context,
                   'Toma',
@@ -137,14 +150,16 @@ class LegTimeline extends ConsumerWidget {
                       '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
                 ),
           children: [
-            NumText(
-              '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en '
-              '${Fmt.minutes(leg.inMotion)} min'
-              '${aboard ? '' : '. Pasa cada $headway min'}'
-              '${leg.wait > Duration.zero ? ', espera ~${Fmt.minutes(leg.wait)} min' : ''}',
-              style: Theme.of(context).textTheme.bodyMedium!
-                  .copyWith(color: cs.onSurfaceVariant),
-            ),
+            // On board, the instruction card counts them down.
+            if (left == null)
+              NumText(
+                '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en '
+                '${Fmt.minutes(leg.inMotion)} min'
+                '${aboard ? '' : '. Pasa cada $headway min'}'
+                '${leg.wait > Duration.zero ? ', espera ~${Fmt.minutes(leg.wait)} min' : ''}',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
             if (rides > 1 && !aboard)
               NumText(
                 leg.cost > 0
@@ -153,7 +168,7 @@ class LegTimeline extends ConsumerWidget {
                 style: Theme.of(context).textTheme.bodyMedium!
                     .copyWith(color: cs.onSurfaceVariant),
               ),
-            if (leg.alternatives.isNotEmpty) ...[
+            if (leg.alternatives.isNotEmpty && !aboard) ...[
               const SizedBox(height: 6),
               Semantics(
                 label:
@@ -195,11 +210,11 @@ class LegTimeline extends ConsumerWidget {
                 ],
               ),
             ],
-            if (leg.intermediate.isNotEmpty)
+            if (stops.isNotEmpty)
               _Expander(
                 what: 'paradas',
                 children: [
-                  for (final s in leg.intermediate)
+                  for (final s in stops)
                     NumText(
                       s.name,
                       style: Theme.of(context).textTheme.bodyMedium,
@@ -217,6 +232,8 @@ class LegTimeline extends ConsumerWidget {
       }
       rows.add(
         Semantics(
+          // What is unfolded stays so when the leg before it is over.
+          key: ValueKey(i),
           button: onLegTap != null,
           child: Material(
             color: Colors.transparent,
