@@ -134,7 +134,8 @@ void main() {
       final card = at(0);
       expect(card.title, 'Ve por Venezuela hacia el sur');
       expect(card.subtitle, 'En 120 m gira a la derecha en Carchi');
-      expect(card.goal, 'Hasta tu destino, 600 m, ~7 min');
+      // The hour of arrival is on the same screen.
+      expect(card.goal, 'Hasta tu destino, 600 m');
       expect(card.turn, same(steps.first));
       expect(card.atTurn, isFalse);
     });
@@ -168,6 +169,31 @@ void main() {
       expect(card.title, 'Gira a la derecha en Carchi');
       expect(card.subtitle, 'En 60 m, junto al mercado');
       expect(at(115, of: marked).subtitle, 'Aquí, junto al mercado');
+    });
+
+    test('a corner is heard when it is close', () {
+      expect(at(0).aloud, 'Ve por Venezuela hacia el sur');
+      expect(at(60).aloud, isNull);
+      expect(
+        at(90).aloud,
+        'En 30 m, gira a la derecha en Carchi, y enseguida a la izquierda',
+      );
+      expect(
+        at(118).aloud,
+        'Gira a la derecha en Carchi, y enseguida a la izquierda',
+      );
+      expect(at(300).aloud, isNull);
+      const renamed = WalkStep(
+        turn: WalkTurn.straight,
+        way: WalkWay.street,
+        street: 'Bolívar',
+        along: 120,
+        meters: 480,
+        heading: 180,
+      );
+      final card = at(118, of: [steps.first, renamed]);
+      expect(card.title, 'Sigue recto por Bolívar');
+      expect(card.aloud, isNull, reason: 'nothing to do there');
     });
 
     test('at the corner it is here, also a few metres past it', () {

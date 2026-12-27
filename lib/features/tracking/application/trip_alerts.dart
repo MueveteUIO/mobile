@@ -17,6 +17,9 @@ abstract interface class TripAlerts {
 
   /// The same words as [show], aloud.
   Future<void> say(TripAlert alert);
+
+  /// Anything else, aloud: the next corner, the bus to take.
+  Future<void> tell(String words);
   Future<void> clear();
 }
 
@@ -119,6 +122,11 @@ class LocalTripAlerts implements TripAlerts {
   Future<void> say(TripAlert alert) async {
     final (what, where) = cueWords(alert);
     await sayAloud('$what. $where.');
+  }
+
+  @override
+  Future<void> tell(String words) async {
+    await sayAloud('$words.');
   }
 
   @override

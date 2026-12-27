@@ -71,7 +71,7 @@ class ProfileScreen extends ConsumerWidget {
     final ctrl = ref.read(settingsProvider.notifier)..setVoice(on);
     if (!on) return;
     final messenger = ScaffoldMessenger.of(context);
-    if (await sayAloud('Así te aviso cuándo bajarte.')) return;
+    if (await sayAloud('Así te aviso dónde girar y cuándo bajarte.')) return;
     ctrl.setVoice(false);
     messenger
       ..hideCurrentSnackBar()
