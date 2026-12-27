@@ -16,6 +16,7 @@ class WalkPiece {
     this.footbridge = false,
     this.crossing = false,
     this.choice = false,
+    this.landmark,
   });
 
   /// Its line, in the order it is walked.
@@ -38,6 +39,9 @@ class WalkPiece {
 
   /// Whether more than one street leaves the corner where it starts.
   final bool choice;
+
+  /// What there is to go by at that corner: "la iglesia San Blas".
+  final String? landmark;
 }
 
 /// The line of [pieces], one after the other.
@@ -95,6 +99,7 @@ class WalkStep {
     this.street,
     this.goesOn = false,
     this.rise = 0,
+    this.landmark,
   });
 
   /// Which way to go.
@@ -120,6 +125,10 @@ class WalkStep {
 
   /// Where it goes, in degrees from the north.
   final double heading;
+
+  /// What there is at the corner of a turn to know it by: "la iglesia San
+  /// Blas".
+  final String? landmark;
 }
 
 /// Less than this without a name joins two streets, it is not one of them.
@@ -144,6 +153,12 @@ const double _bending = 55;
 /// A street that goes on under another name is news when it does for long.
 const double _renamed = 150;
 
+/// How far from the turn its landmark can be: the two sides of the street.
+const double _beside = 15;
+
+/// Something seen this long before the turn would make the rider turn there.
+const double _tooSoon = 40;
+
 /// What to do, corner by corner, to walk [pieces]. Empty when there is nothing
 /// to tell: a straight line, or a walk along something without a name.
 ///
@@ -152,7 +167,7 @@ List<WalkStep> walkSteps(List<WalkPiece> pieces) {
   final line = lineOf(pieces);
   if (pieces.isEmpty) return const [];
   final way = _Line(line);
-  final out = _join(_bends(_absorb(_runs(pieces)), way), way);
+  final out = _join(_bends(_absorb(_runs(pieces)), way), way, _marks(pieces));
   final only = out.length == 1 ? out.single : null;
   if (only != null && only.way == WalkWay.street && only.street == null) {
     return const [];
@@ -315,8 +330,41 @@ List<_Part> _bends(List<_Run> runs, _Line way) {
   return out;
 }
 
+/// A landmark, metres along the walk.
+typedef _Mark = ({double along, String words});
+
+List<_Mark> _marks(List<WalkPiece> pieces) {
+  final out = <_Mark>[];
+  var along = 0.0;
+  for (final p in pieces) {
+    if (p.landmark case final words?) out.add((along: along, words: words));
+    along += GeoUtils.polylineLength(p.path);
+  }
+  return out;
+}
+
+/// What to know the corner at [along] by. Nothing that is also passed on the
+/// way there from [since], the turn before: a long park, or a second church.
+String? _landmark(List<_Mark> marks, double along, {required double since}) {
+  _Mark? best;
+  for (final m in marks) {
+    final off = (m.along - along).abs();
+    if (off <= _beside && (best == null || off < (best.along - along).abs())) {
+      best = m;
+    }
+  }
+  final words = best?.words;
+  final soon = marks.any(
+    (m) =>
+        m.words == words &&
+        m.along > since - _beside &&
+        m.along < along - _tooSoon,
+  );
+  return soon ? null : words;
+}
+
 /// Tells which way each part goes, and joins those that go on ahead.
-List<WalkStep> _join(List<_Part> parts, _Line way) {
+List<WalkStep> _join(List<_Part> parts, _Line way, List<_Mark> marks) {
   final out = <WalkStep>[];
   for (final (:run, :goesOn) in parts) {
     final last = out.lastOrNull;
@@ -344,6 +392,7 @@ List<WalkStep> _join(List<_Part> parts, _Line way) {
         meters: last.meters + run.meters,
         heading: last.heading,
         rise: last.rise + run.rise,
+        landmark: last.landmark,
       );
       continue;
     }
@@ -357,6 +406,9 @@ List<WalkStep> _join(List<_Part> parts, _Line way) {
         meters: run.meters,
         heading: way.ahead(run.own),
         rise: run.rise,
+        landmark: turn == WalkTurn.left || turn == WalkTurn.right
+            ? _landmark(marks, run.from, since: last!.along)
+            : null,
       ),
     );
   }

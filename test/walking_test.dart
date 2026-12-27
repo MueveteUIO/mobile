@@ -84,8 +84,14 @@ void main() {
       final file = streetsFile(
         [(north: 0, east: 0, height: 2800), (north: 0, east: 90, height: 2801)],
         [(a: 0, b: 1, kind: _street)],
+        landmarks: {1: 'la iglesia San Blas'},
       );
-      expect(StreetGraph.parse(file).edges, 1);
+      final read = StreetGraph.parse(file);
+      expect(read.edges, 1);
+      expect(
+        [read.landmarkOf(0), read.landmarkOf(1)],
+        [null, 'la iglesia San Blas'],
+      );
       expect(
         () => StreetGraph.parse(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,

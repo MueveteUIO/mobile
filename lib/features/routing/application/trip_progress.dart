@@ -168,10 +168,12 @@ class TripPlan {
             _ => '',
           }
         : '';
+    final beside = besideWords(next);
     return TripInstruction(
       title: walkWords(next),
       subtitle:
-          '${ahead < _atCorner ? 'Aquí' : 'En ${Fmt.distance(ahead)}'}$then',
+          '${ahead < _atCorner ? 'Aquí' : 'En ${Fmt.distance(ahead)}'}'
+          '${beside == null ? '' : ', $beside'}$then',
       actionLabel: _there(leg),
       turn: next,
       turnIn: ahead,

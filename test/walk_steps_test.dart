@@ -15,6 +15,7 @@ WalkPiece _piece(
   bool footbridge = false,
   bool crossing = false,
   bool choice = true,
+  String? landmark,
 }) => WalkPiece(
   [spot(from.$1, from.$2), spot(to.$1, to.$2)],
   street: street,
@@ -23,6 +24,7 @@ WalkPiece _piece(
   footbridge: footbridge,
   crossing: crossing,
   choice: choice,
+  landmark: landmark,
 );
 
 List<String> _words(List<WalkPiece> pieces) => [
@@ -121,6 +123,57 @@ void main() {
     });
   });
 
+  group('landmarks', () {
+    /// North along Toledo, and to the right at the end of it.
+    List<String?> at(List<String?> corners) => [
+      for (final step in walkSteps([
+        for (final (i, words) in corners.indexed)
+          i < corners.length - 1
+              ? _piece(
+                  (i * 90, 0),
+                  (i * 90 + 90, 0),
+                  street: 'Toledo',
+                  landmark: words,
+                )
+              : _piece(
+                  (i * 90, 0),
+                  (i * 90, 200),
+                  street: 'Pasaje Espejo',
+                  landmark: words,
+                ),
+      ]))
+        besideWords(step),
+    ];
+
+    test('a turn is known by what is at its corner', () {
+      expect(at([null, null, 'la iglesia San Blas']), [
+        null,
+        'junto a la iglesia San Blas',
+      ]);
+      expect(at([null, 'la UPC', 'el mercado']), [null, 'junto al mercado']);
+      expect(at([null, 'la UPC', null]), [null, null], reason: 'a block away');
+    });
+
+    test('not by what is passed on the way there', () {
+      expect(at([null, 'el parque', 'el parque']), [null, null]);
+      expect(at(['el parque', null, 'el parque']), [null, null]);
+    });
+
+    test('what was before the last turn does not matter', () {
+      final steps = walkSteps([
+        _piece((0, 0), (90, 0), street: 'Toledo'),
+        _piece((90, 0), (180, 0), street: 'Toledo', landmark: 'el parque'),
+        _piece((180, 0), (180, 200), street: 'Av. Colón'),
+        _piece((180, 200), (300, 200), street: 'Lugo', landmark: 'el parque'),
+      ]);
+      expect(steps.map(cornerWords), [
+        'Ve por Toledo hacia el norte',
+        'Gira a la derecha en la Av. Colón',
+        'Gira a la izquierda en Lugo, junto al parque',
+      ]);
+    });
+  });
+
   group('words', () {
     test('steps, footbridges and the far side of an avenue', () {
       expect(
@@ -216,13 +269,14 @@ void main() {
         (a: 2, b: 4, kind: StreetKind.street),
       ],
       names: {0: 'Toledo', 1: 'Av. Colón', 2: 'Toledo'},
+      landmarks: {1: 'el mercado', 2: 'la UPC'},
       footbridges: {3},
     );
     final walk = StreetWalks(graph).from(spot(0, 0), reach: 1000);
     final steps = walkSteps(walk.pieces(spot(240, 200)));
-    expect(steps.map(walkWords), [
+    expect(steps.map(cornerWords), [
       'Ve por Toledo hacia el este',
-      'Gira a la izquierda en la Av. Colón',
+      'Gira a la izquierda en la Av. Colón, junto al mercado',
       'Cruza el puente peatonal',
     ]);
     expect(
@@ -232,10 +286,10 @@ void main() {
     );
     // There and back along the same streets.
     final back = StreetWalks(graph).from(spot(240, 200), reach: 1000);
-    expect(walkSteps(back.pieces(const LatLng(-.2, -78.5))).map(walkWords), [
+    expect(walkSteps(back.pieces(const LatLng(-.2, -78.5))).map(cornerWords), [
       'Cruza el puente peatonal',
       'Sigue recto por la Av. Colón',
-      'Gira a la derecha en Toledo',
+      'Gira a la derecha en Toledo, junto al mercado',
     ]);
   });
 }
