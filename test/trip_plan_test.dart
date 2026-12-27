@@ -147,6 +147,29 @@ void main() {
       expect(card.atTurn, isFalse);
     });
 
+    test('says what there is at the corner', () {
+      final marked = [
+        steps.first,
+        const WalkStep(
+          turn: WalkTurn.right,
+          way: WalkWay.street,
+          street: 'Carchi',
+          along: 120,
+          meters: 480,
+          heading: 270,
+          landmark: 'el mercado',
+        ),
+      ];
+      expect(
+        at(0, of: marked).subtitle,
+        'En 120 m gira a la derecha en Carchi',
+      );
+      final card = at(60, of: marked);
+      expect(card.title, 'Gira a la derecha en Carchi');
+      expect(card.subtitle, 'En 60 m, junto al mercado');
+      expect(at(115, of: marked).subtitle, 'Aquí, junto al mercado');
+    });
+
     test('at the corner it is here, also a few metres past it', () {
       for (final along in [110.0, 125.0]) {
         final card = at(along);

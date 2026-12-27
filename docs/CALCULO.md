@@ -110,6 +110,13 @@ el nombre, solo se avisa cuando dobla 55° o más y hay otra por donde equivocar
 Un giro que el siguiente deshace en menos de 40 m es cambiar de vereda. Si la
 calle solo cambia de nombre, se dice cuando sigue así 150 m o más.
 
+El giro dice también qué hay en su esquina: «junto a la iglesia San Blas». Las señas
+vienen con las calles (`landmarks.py`, en `database`), una por esquina. Se usa la que
+esté a menos de 15 m del giro. Si la misma se ve más de 40 m antes, desde el giro
+anterior, no se dice, porque harías el giro demasiado pronto. En 589 caminatas
+corrientes de un lugar a una parada la lleva el 20 % de los giros, y casi la mitad de
+las caminatas tiene al menos una.
+
 En el viaje, la tarjeta muestra la próxima esquina y a cuánto está; a menos de
 15 m, «Aquí». Sin GPS se dice la caminata entera, porque no se sabe en qué
 esquina vas.
@@ -284,6 +291,7 @@ ruta sin esa línea.
 - Chriqui, Robillard. *Common Bus Lines*. Transportation Science, 1975.
 - Lorensen, Cline. *Marching Cubes*. SIGGRAPH 1987 (en dos dimensiones, *marching squares*).
 - Tobler. *Three Presentations on Geographical Analysis and Modeling*. NCGIA 93-1, 1993.
+- Ross, May, Thompson. [*The Use of Landmarks in Pedestrian Navigation Instructions and the Effects of Context*](https://link.springer.com/doi/10.1007/978-3-540-28637-0_26). Mobile HCI 2004.
 - McFadden. *Conditional Logit Analysis of Qualitative Choice Behavior*. 1974.
 - Findlater, McGrenere. *A Comparison of Static, Adaptive, and Adaptable Menus*. CHI 2004.
 - Gajos, Czerwinski, Tan, Weld. *Exploring the Design Space for Adaptive Graphical User Interfaces*. AVI 2006.

@@ -30,6 +30,18 @@ String walkWords(WalkStep step) {
   };
 }
 
+/// How to know the corner of [step]: "junto a la iglesia San Blas"; null when
+/// there is nothing to go by.
+String? besideWords(WalkStep step) => switch (step.landmark) {
+  null => null,
+  final place when place.startsWith('el ') => 'junto al ${place.substring(3)}',
+  final place => 'junto a $place',
+};
+
+/// [walkWords] and [besideWords] in one sentence.
+String cornerWords(WalkStep step) =>
+    [walkWords(step), ?besideWords(step)].join(', ');
+
 /// Drawn next to [walkWords].
 IconData walkIcon(WalkStep step) => switch ((step.way, step.turn)) {
   (WalkWay.steps, _) => Icons.stairs,

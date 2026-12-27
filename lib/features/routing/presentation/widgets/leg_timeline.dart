@@ -420,7 +420,7 @@ class _StreetRow extends StatelessWidget {
         children: [
           Icon(walkIcon(step), size: 20, color: cs.onSurfaceVariant),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(child: NumText(walkWords(step), style: tt.bodyMedium)),
+          Expanded(child: NumText(cornerWords(step), style: tt.bodyMedium)),
           const SizedBox(width: AppSpacing.sm),
           NumText(
             Fmt.distance(step.meters),

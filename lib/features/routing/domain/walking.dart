@@ -410,6 +410,7 @@ class _StreetTree implements Walks {
           rise: _g.riseOf(edge) * (back ? to - from : from - to),
           footbridge: _g.isFootbridge(edge),
           choice: corner != null && _g.edgesAt(corner).length > 2,
+          landmark: corner == null ? null : _g.landmarkOf(corner),
         ),
       );
     }

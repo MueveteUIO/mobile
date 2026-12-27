@@ -11,7 +11,8 @@ typedef Corner = ({int north, int east, double height});
 /// A piece of street between two corners, by index.
 typedef Piece = ({int a, int b, StreetKind kind});
 
-/// What pieces are called, by their index in the list.
+/// What pieces are called, or what there is at corners, by their index in the
+/// list.
 typedef Named = Map<int, String>;
 
 const int _lat0 = -20000, _lng0 = -7850000;
@@ -25,6 +26,7 @@ Uint8List streetsFile(
   List<Corner> corners,
   List<Piece> pieces, {
   Named names = const {},
+  Named landmarks = const {},
   Set<int> footbridges = const {},
 }) {
   final out = BytesBuilder();
@@ -40,18 +42,19 @@ Uint8List streetsFile(
 
   out
     ..add(ascii.encode('WALK'))
-    ..addByte(2);
-  number(10);
-  out.add(ascii.encode('2026-12-21'));
+    ..addByte(3);
+  void text(String s) {
+    final bytes = utf8.encode(s);
+    number(bytes.length);
+    out.add(bytes);
+  }
+
+  text('2026-12-21');
   number(corners.length);
   number(pieces.length);
   final called = {...names.values}.toList();
   number(called.length);
-  for (final name in called) {
-    final text = utf8.encode(name);
-    number(text.length);
-    out.add(text);
-  }
+  called.forEach(text);
   var y = 0, x = 0, h = 0;
   for (final c in corners) {
     final lat = _lat0 + c.north, lng = _lng0 + c.east;
@@ -73,6 +76,16 @@ Uint8List streetsFile(
     number(0);
     a = p.a;
   }
+  final marks = {...landmarks.values}.toList();
+  number(marks.length);
+  marks.forEach(text);
+  number(landmarks.length);
+  var before = 0;
+  for (final corner in landmarks.keys.toList()..sort()) {
+    number(corner - before);
+    number(marks.indexOf(landmarks[corner]!));
+    before = corner;
+  }
   return out.toBytes();
 }
 
@@ -81,7 +94,14 @@ StreetGraph streets(
   List<Corner> corners,
   List<Piece> pieces, {
   Named names = const {},
+  Named landmarks = const {},
   Set<int> footbridges = const {},
 }) => StreetGraph.parse(
-  streetsFile(corners, pieces, names: names, footbridges: footbridges),
+  streetsFile(
+    corners,
+    pieces,
+    names: names,
+    landmarks: landmarks,
+    footbridges: footbridges,
+  ),
 );

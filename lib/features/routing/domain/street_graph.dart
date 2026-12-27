@@ -46,6 +46,8 @@ class StreetGraph {
     required this._inner,
     required this._innerLat,
     required this._innerLng,
+    required this._landmarks,
+    required this._landmark,
   }) : _meters = Float32List(_first.length) {
     for (var e = 0; e < edges; e++) {
       _meters[e] = _measure(e);
@@ -59,7 +61,7 @@ class StreetGraph {
     if (bytes.length < 6 || String.fromCharCodes(bytes, 0, 4) != 'WALK') {
       throw const StreetFormatException('Not a streets file');
     }
-    if (bytes[4] != 2) {
+    if (bytes[4] != 3) {
       throw StreetFormatException('Unknown streets version ${bytes[4]}');
     }
     final r = _Reader(bytes, 5);
@@ -100,6 +102,17 @@ class StreetGraph {
       }
       inner[e + 1] = innerLat.length;
     }
+    final landmarks = [for (var left = r.next(); left > 0; left--) r.text()];
+    final landmark = Uint16List(nodes);
+    var n = 0;
+    for (var left = r.next(); left > 0; left--) {
+      n += r.next();
+      final mark = r.next();
+      if (n >= nodes || mark >= landmarks.length) {
+        throw StreetFormatException('The landmark of corner $n makes no sense');
+      }
+      landmark[n] = mark + 1;
+    }
     if (r.at != bytes.length) {
       throw const StreetFormatException('The streets file is cut or too long');
     }
@@ -116,6 +129,8 @@ class StreetGraph {
       inner: inner,
       innerLat: Int32List.fromList(innerLat),
       innerLng: Int32List.fromList(innerLng),
+      landmarks: landmarks,
+      landmark: landmark,
     );
   }
 
@@ -129,6 +144,8 @@ class StreetGraph {
   final List<String> _names; // the most used first
   final Uint16List _name; // 0, none; 1, the first of _names
   final Int32List _inner, _innerLat, _innerLng;
+  final List<String> _landmarks; // the most used first
+  final Uint16List _landmark; // 0, none; 1, the first of _landmarks
   final Float32List _meters;
 
   static const int _footbridge = 4;
@@ -155,6 +172,13 @@ class StreetGraph {
   String? nameOf(int edge) => switch (_name[edge]) {
     0 => null,
     final i => _names[i - 1],
+  };
+
+  /// What there is to go by at a junction, as people call it: "la iglesia San
+  /// Blas"; null when there is nothing anybody would know.
+  String? landmarkOf(int node) => switch (_landmark[node]) {
+    0 => null,
+    final i => _landmarks[i - 1],
   };
 
   /// Its length.
