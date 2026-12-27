@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -40,6 +41,8 @@ class StreetGraph {
     required this._first,
     required this._second,
     required this._kind,
+    required this._names,
+    required this._name,
     required this._inner,
     required this._innerLat,
     required this._innerLng,
@@ -56,14 +59,13 @@ class StreetGraph {
     if (bytes.length < 6 || String.fromCharCodes(bytes, 0, 4) != 'WALK') {
       throw const StreetFormatException('Not a streets file');
     }
-    if (bytes[4] != 1) {
+    if (bytes[4] != 2) {
       throw StreetFormatException('Unknown streets version ${bytes[4]}');
     }
     final r = _Reader(bytes, 5);
-    final length = r.next();
-    final version = String.fromCharCodes(bytes, r.at, r.at + length);
-    r.at += length;
+    final version = r.text();
     final nodes = r.next(), edges = r.next();
+    final names = [for (var left = r.next(); left > 0; left--) r.text()];
     final lat = Int32List(nodes), lng = Int32List(nodes);
     final height = Int32List(nodes);
     var y = 0, x = 0, h = 0;
@@ -74,15 +76,22 @@ class StreetGraph {
     }
     final first = Int32List(edges), second = Int32List(edges);
     final kind = Uint8List(edges), inner = Int32List(edges + 1);
+    final name = Uint16List(edges);
     final innerLat = <int>[], innerLng = <int>[];
     var a = 0;
     for (var e = 0; e < edges; e++) {
       first[e] = a += r.next();
       second[e] = a + r.signed();
       kind[e] = r.next();
-      if (a >= nodes || second[e] < 0 || second[e] >= nodes || kind[e] > 3) {
+      final called = r.next();
+      if (a >= nodes ||
+          second[e] < 0 ||
+          second[e] >= nodes ||
+          kind[e] > (_footbridge | 3) ||
+          called > names.length) {
         throw StreetFormatException('Street $e makes no sense');
       }
+      name[e] = called;
       y = lat[a];
       x = lng[a];
       for (var left = r.next(); left > 0; left--) {
@@ -102,6 +111,8 @@ class StreetGraph {
       first: first,
       second: second,
       kind: kind,
+      names: names,
+      name: name,
       inner: inner,
       innerLat: Int32List.fromList(innerLat),
       innerLng: Int32List.fromList(innerLng),
@@ -114,9 +125,13 @@ class StreetGraph {
   final Int32List _lat, _lng; // 1e-5 degrees
   final Int32List _height; // decimetres
   final Int32List _first, _second;
-  final Uint8List _kind;
+  final Uint8List _kind; // of StreetKind, plus _footbridge
+  final List<String> _names; // the most used first
+  final Uint16List _name; // 0, none; 1, the first of _names
   final Int32List _inner, _innerLat, _innerLng;
   final Float32List _meters;
+
+  static const int _footbridge = 4;
 
   /// Number of junctions.
   int get nodes => _lat.length;
@@ -131,7 +146,16 @@ class StreetGraph {
   int secondOf(int edge) => _second[edge];
 
   /// What it is.
-  StreetKind kindOf(int edge) => StreetKind.values[_kind[edge]];
+  StreetKind kindOf(int edge) => StreetKind.values[_kind[edge] & 3];
+
+  /// Whether it goes over an avenue, for people on foot.
+  bool isFootbridge(int edge) => _kind[edge] & _footbridge != 0;
+
+  /// How its street is called; null when nobody wrote it down.
+  String? nameOf(int edge) => switch (_name[edge]) {
+    0 => null,
+    final i => _names[i - 1],
+  };
 
   /// Its length.
   double metersOf(int edge) => _meters[edge];
@@ -333,7 +357,7 @@ class StreetGraph {
 
   /// Metres a worse street must be closer by to be chosen: a stop on an
   /// avenue is not inside the housing estate behind it.
-  static double _handicap(int kind) => switch (StreetKind.values[kind]) {
+  static double _handicap(StreetKind kind) => switch (kind) {
     StreetKind.private => 25,
     StreetKind.highway => 10,
     StreetKind.street || StreetKind.steps => 0,
@@ -352,7 +376,7 @@ class StreetGraph {
       final cell = r * _cols + c;
       for (var k = _firstInCell[cell]; k < _firstInCell[cell + 1]; k++) {
         final e = _inCell[k];
-        final handicap = _handicap(_kind[e]);
+        final handicap = _handicap(kindOf(e));
         var done = 0.0;
         for (var i = 0; i < _points(e) - 1; i++) {
           final ax = (_lngAt(e, i) - x) * _kx, ay = (_latAt(e, i) - y) * _ky;
@@ -409,7 +433,7 @@ class StreetGraph {
         final cell = r * _cols + c;
         for (var k = _firstInCell[cell]; k < _firstInCell[cell + 1]; k++) {
           final e = _inCell[k];
-          if (_kind[e] != StreetKind.highway.index) continue;
+          if (kindOf(e) != StreetKind.highway) continue;
           for (var i = 0; i < _points(e) - 1; i++) {
             final cy = _latAt(e, i), cx = _lngAt(e, i);
             final dy = _latAt(e, i + 1), dx = _lngAt(e, i + 1);
@@ -444,6 +468,14 @@ class _Reader {
       if (b < 0x80) return value;
       shift += 7;
     }
+  }
+
+  String text() {
+    final length = next();
+    if (at + length > bytes.length) {
+      throw const StreetFormatException('The streets file is cut');
+    }
+    return utf8.decode(Uint8List.sublistView(bytes, at, at += length));
   }
 
   int signed() {

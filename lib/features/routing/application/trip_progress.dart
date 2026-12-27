@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/widgets/formatters.dart';
 import '../../../data/models/models.dart';
 import '../domain/routing.dart';
+import 'walk_words.dart';
 
 /// Kind of [TripStep].
 enum TripStepKind { walk, board, ride }
@@ -36,6 +39,9 @@ class TripInstruction {
     this.boardAt,
     this.nextStop,
     this.alightNext = false,
+    this.turn,
+    this.turnIn = 0,
+    this.goal,
   });
 
   final String title;
@@ -48,7 +54,20 @@ class TripInstruction {
 
   /// True when the user must get off at the next stop.
   final bool alightNext;
+
+  /// The corner that [title] is about, on foot, and the metres left to it.
+  final WalkStep? turn;
+  final double turnIn;
+
+  /// Where the walk of [turn] ends, and what is left of it.
+  final String? goal;
+
+  /// Whether the rider is at that corner, as far as a GPS can tell.
+  bool get atTurn => turn != null && turnIn < _atCorner;
 }
+
+/// Metres from a corner that are the corner.
+const double _atCorner = 15;
 
 String _place(Stop s) => switch (s.id) {
   'destination' => 'tu destino',
@@ -118,10 +137,57 @@ class TripPlan {
       ? 'Camina ${Fmt.distance(leg.distanceMeters)} hasta ${_place(leg.to)}'
       : _take(leg);
 
+  /// The next corner to turn at, [along] metres into the walk of [leg]; at
+  /// the start, which way to go. Null on the last street, and where the
+  /// streets are not known.
+  TripInstruction? _corner(Leg leg, double along, {required String left}) {
+    final steps = leg.steps;
+    if (steps.length < 2) return null;
+    final goal = 'Hasta ${_place(leg.to)}, $left';
+    String lower(String s) => s[0].toLowerCase() + s.substring(1);
+    if (along < 30 && steps[1].along - along > _atCorner) {
+      return TripInstruction(
+        title: walkWords(steps.first),
+        subtitle:
+            'En ${Fmt.distance(steps[1].along - along)} '
+            '${lower(walkWords(steps[1]))}',
+        actionLabel: _there(leg),
+        turn: steps.first,
+        turnIn: steps[1].along - along,
+        goal: goal,
+      );
+    }
+    // A few metres past the corner is still the corner.
+    final i = steps.indexWhere((s) => s.along > along - 10, 1);
+    if (i < 0) return null;
+    final next = steps[i], ahead = math.max(0.0, next.along - along);
+    final then = i + 1 < steps.length && next.meters < 40
+        ? switch (steps[i + 1].turn) {
+            WalkTurn.left => ', y enseguida a la izquierda',
+            WalkTurn.right => ', y enseguida a la derecha',
+            _ => '',
+          }
+        : '';
+    return TripInstruction(
+      title: walkWords(next),
+      subtitle:
+          '${ahead < _atCorner ? 'Aquí' : 'En ${Fmt.distance(ahead)}'}$then',
+      actionLabel: _there(leg),
+      turn: next,
+      turnIn: ahead,
+      goal: goal,
+    );
+  }
+
+  String _there(Leg leg) =>
+      leg.to.id == 'destination' ? 'Ya llegué' : 'Llegué a ${leg.to.name}';
+
   /// Instruction for step [index]; `index >= length` means arrived. With GPS,
-  /// [metersLeft] and [timeLeft] are what is left of the leg.
+  /// [metersLeft] and [timeLeft] are what is left of the leg, and [along] what
+  /// is behind.
   TripInstruction instruction(
     int index, {
+    double? along,
     double? metersLeft,
     Duration? timeLeft,
     bool estimated = false,
@@ -137,14 +203,23 @@ class TripPlan {
     final leg = itinerary.legs[step.legIndex];
     switch (step.kind) {
       case TripStepKind.walk:
+        final metres = Fmt.distance(metersLeft ?? leg.distanceMeters);
+        final time = '~${Fmt.minutes(timeLeft ?? leg.duration)} min';
+        final corner = along == null
+            ? null
+            : _corner(leg, along, left: '$metres, $time');
+        if (corner != null) return corner;
+        final last = leg.steps.lastOrNull;
+        // By which street, once it is the only one left.
+        final street = along != null || leg.steps.length == 1
+            ? last?.street
+            : null;
         return TripInstruction(
           title: 'Camina hasta ${_place(leg.to)}',
           subtitle:
-              '${Fmt.distance(metersLeft ?? leg.distanceMeters)}, '
-              '~${Fmt.minutes(timeLeft ?? leg.duration)} min',
-          actionLabel: leg.to.id == 'destination'
-              ? 'Ya llegué'
-              : 'Llegué a ${leg.to.name}',
+              '$metres'
+              '${street == null ? '' : ' por ${streetWords(street)}'}, $time',
+          actionLabel: _there(leg),
         );
       case TripStepKind.board:
         final headway = leg.line!.headway.minutesAt(leg.startTime).round();

@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../../../data/models/models.dart';
+import 'walk_steps.dart';
 
 /// Criterion used to sort the itineraries returned by a `RoutePlanner`.
 enum RouteCriterion {
@@ -46,6 +47,7 @@ class Leg {
     this.alternatives = const [],
     this.towards,
     this.climbMeters = 0,
+    this.steps = const [],
   });
 
   /// Walk or ride.
@@ -94,6 +96,10 @@ class Leg {
   /// Metres climbed on foot (what goes down is not subtracted).
   final double climbMeters;
 
+  /// What to do on foot, corner by corner. Empty when the streets are not
+  /// known, or there is nothing to tell.
+  final List<WalkStep> steps;
+
   /// Whether the climb is worth a warning: a slope somebody notices, above
   /// what the terrain model gets wrong on flat ground.
   bool get isUphill => climbMeters >= 15 && climbMeters >= distanceMeters * .03;
@@ -106,6 +112,7 @@ class Leg {
     DateTime? startTime,
     double? distanceMeters,
     double? climbMeters,
+    List<WalkStep>? steps,
   }) => Leg(
     type: type,
     line: line,
@@ -121,6 +128,7 @@ class Leg {
     alternatives: alternatives,
     towards: towards,
     climbMeters: climbMeters ?? this.climbMeters,
+    steps: steps ?? this.steps,
   );
 
   /// Time spent moving (duration − wait).

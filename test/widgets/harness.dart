@@ -300,6 +300,7 @@ Future<ProviderContainer> pumpApp(
   AppNotifications? notifications,
   bool vectorMaps = false,
   LatLng? openingPlace,
+  Uint8List? streets,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -332,7 +333,7 @@ Future<ProviderContainer> pumpApp(
         vectorMapsProvider.overrideWithValue(vectorMaps),
         openingPlaceProvider.overrideWithValue(openingPlace),
         roadNetworkProvider.overrideWith((ref) async => testRoads),
-        streetsSourceProvider.overrideWithValue(() async => null),
+        streetsSourceProvider.overrideWithValue(() async => streets),
         // Widget tests search landmarks and the mini network only.
         placesSourceProvider.overrideWithValue(
           () async => ('{"places":[]}', null, null),
