@@ -134,6 +134,9 @@ class QuickPlaces extends ConsumerWidget {
         i < 0 ? (Icons.history, next.name, next) : shown.removeAt(i),
       );
     }
+    // A stop and the place next to it, or its two sides, read the same here.
+    final names = <String>{};
+    shown.retainWhere((s) => names.add(s.$2 == s.$3.name ? s.$3.brief : s.$2));
     if (shown.isEmpty) return const SizedBox.shrink();
     // Wider with larger text, and still room to see that another follows.
     final widest = (180 * textGrowth(context, 15)).clamp(180, 240);

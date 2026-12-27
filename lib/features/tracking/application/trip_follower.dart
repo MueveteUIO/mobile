@@ -458,6 +458,7 @@ class TripFollower {
         now != null &&
         step != null &&
         _tracker.offSince == null &&
+        now.joined &&
         now.legIndex > step.legIndex;
     _aheadSince = ahead ? _aheadSince ?? at : null;
     final beyond = detour && now!.metersLeftInLeg < 1;
@@ -726,7 +727,7 @@ class TripFollower {
     // route, even if no fix landed within 60 m of it.
     return step.kind == TripStepKind.ride
         ? now.alongLeg >= target - 20
-        : now.alongLeg >= target + 100;
+        : now.joined && now.alongLeg >= target + 100;
   }
 }
 

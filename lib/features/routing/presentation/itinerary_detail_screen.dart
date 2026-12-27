@@ -19,8 +19,10 @@ import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
 import '../../tracking/application/live_trip.dart';
 import '../application/in_words.dart';
+import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/way_back.dart';
+import '../application/whereabouts.dart';
 import '../domain/routing.dart';
 import 'widgets/itinerary_map.dart';
 import 'widgets/itinerary_stops.dart';
@@ -344,15 +346,99 @@ class _DetailState extends ConsumerState<_Detail> {
                 _highlight.value = _highlight.value == i ? null : i,
           ),
         ],
-        bottomBar: SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: () => _start(going: going),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(going ? 'Volver al viaje' : 'Iniciar viaje'),
-          ),
+        bottomBar: _SetOff(
+          query: q,
+          itinerary: it,
+          going: going,
+          onStart: () => _start(going: going),
         ),
       ),
+    );
+  }
+}
+
+/// Starts the trip, if it can begin from where the rider is. Following it
+/// from its end, or from across the city, would only say they are off the
+/// route: from there the button plans the trip that does begin.
+class _SetOff extends ConsumerWidget {
+  const _SetOff({
+    required this.query,
+    required this.itinerary,
+    required this.going,
+    required this.onStart,
+  });
+
+  final RouteQuery query;
+  final Itinerary itinerary;
+  final bool going;
+  final VoidCallback onStart;
+
+  /// A trip for later is looked up from anywhere.
+  static const _later = Duration(hours: 1);
+
+  /// Older than this, the rider may well have got to the start.
+  static const _stale = Duration(minutes: 10);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider)();
+    final here = ref.watch(locationControllerProvider);
+    final at = here.fixAt;
+    final known =
+        !going &&
+        here.granted &&
+        at != null &&
+        now.difference(at) < _stale &&
+        !(query.departAt?.isAfter(now.add(_later)) ?? false);
+    final position = here.position;
+    final stands = known && position != null
+        ? whereabouts(itinerary, position, accuracy: here.accuracy)
+        : Whereabouts.onTheWay;
+    final (why, icon, label, onPressed) = switch (stands) {
+      Whereabouts.onTheWay => (
+        null,
+        Icons.play_arrow,
+        going ? 'Volver al viaje' : 'Iniciar viaje',
+        onStart,
+      ),
+      Whereabouts.atDestination => (
+        'Ya estás en el destino',
+        Icons.swap_vert,
+        'Invertir el viaje',
+        () => context.push(query.swapped().location()),
+      ),
+      Whereabouts.elsewhere => (
+        'Empieza a ${Fmt.distance(GeoUtils.haversine(position!, itinerary.legs.first.from.position))} de ti',
+        Icons.my_location,
+        'Salir desde aquí',
+        () => context.push(
+          RouteQuery(
+            origin: Place.current(position),
+            destination: query.destination,
+            sort: query.sort,
+          ).location(),
+        ),
+      ),
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (why != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: NumText(
+              why,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ),
+        FilledButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon),
+          label: Text(label),
+        ),
+      ],
     );
   }
 }

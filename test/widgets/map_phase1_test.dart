@@ -301,11 +301,12 @@ void main() {
     await tearDownApp(tester);
   });
 
-  testWidgets('one fix mid-ride catches up from the walk to the right stop', (
+  testWidgets('moving on mid-ride catches up from the walk to the right stop', (
     tester,
   ) async {
     // GPS sparse or the rider forgot to tap: still on "walk to the stop",
-    // the next fix is already on the bus, past a few stops.
+    // the next fix is already on the bus, past a few stops. One point does
+    // not tell which way they go; 160 m further on, two do.
     final fixes = StreamController<LocationFix>();
     addTearDown(fixes.close);
     final c = await pumpApp(
@@ -321,12 +322,12 @@ void main() {
     final it = c.read(liveTripProvider)!.itinerary;
     final plan = TripPlan(it);
     expect(plan.steps.first.kind, TripStepKind.walk);
-    // A ride step whose stop is 200+ m after the previous one: the fix
-    // goes halfway between them.
+    // A ride step whose stop is 200+ m after the previous one: both fixes
+    // go between them.
     double along(int i, List<LatLng> path) =>
         GeoUtils.snapToPolyline(plan.steps[i].target.position, path)!.along;
     late int r;
-    late LatLng p;
+    late LatLng p, q;
     var found = false;
     for (var i = 2; i < plan.steps.length && !found; i++) {
       final s = plan.steps[i];
@@ -339,16 +340,23 @@ void main() {
       final a = along(i - 1, path), b = along(i, path);
       if (b - a < 200) continue;
       final cum = GeoUtils.cumulativeDistances(path);
-      p = GeoUtils.polylinePrefix(
+      LatLng at(double meters) => GeoUtils.polylinePrefix(
         path,
-        ((a + b) / 2) / cum.last,
+        meters / cum.last,
         cumulative: cum,
       ).last;
+      p = at(a + 10);
+      q = at(a + 170);
       r = i;
       found = true;
     }
     expect(found, isTrue, reason: 'fixture needs stops 200 m apart');
     fixes.add(LocationFix(p, accuracy: 5, time: DateTime(2026)));
+    await _frames(tester, 3);
+    expect(tripStep(tester), startsWith('Paso 1 de '));
+    fixes.add(
+      LocationFix(q, accuracy: 5, time: DateTime(2026, 1, 1, 0, 0, 16)),
+    );
     await _frames(tester, 3);
     expect(tripStep(tester), startsWith('Paso ${r + 1} de '));
     await tearDownApp(tester);
