@@ -476,6 +476,115 @@ void main() {
       expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
     });
 
+    testWidgets('a route says how many other buses will do', (tester) async {
+      final lines = miniNetwork().lines;
+      Future<void> show(List<TransitLine> others) => tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: RouteCard(
+              itinerary: Itinerary(
+                legs: [
+                  Leg(
+                    type: LegType.ride,
+                    line: lines.first,
+                    alternatives: others,
+                    from: const Stop(id: 'a', name: 'A', position: epn),
+                    to: const Stop(id: 'b', name: 'B', position: ccElRecreo),
+                    path: const [epn, ccElRecreo],
+                    duration: const Duration(minutes: 20),
+                    startTime: DateTime(2026, 12, 22, 10),
+                    cost: .35,
+                  ),
+                ],
+                duration: const Duration(minutes: 20),
+                cost: .35,
+                transfers: 0,
+                walkMeters: 0,
+                departAt: DateTime(2026, 12, 22, 10),
+              ),
+              position: 1,
+              total: 1,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      final handle = tester.ensureSemantics();
+      await show(lines.sublist(1, 3));
+      expect(find.text('o 2 más'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('o 2 buses más')), findsOneWidget);
+      await show([lines.last]);
+      expect(find.bySemanticsLabel(RegExp('o 1 bus más')), findsOneWidget);
+      await show(const []);
+      expect(find.textContaining('más'), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('on board, only the stops ahead are listed', (tester) async {
+      Stop stop(String name) => Stop(id: name, name: name, position: epn);
+      final leg = Leg(
+        type: LegType.ride,
+        line: miniNetwork().lines.first,
+        alternatives: [miniNetwork().lines.last],
+        from: stop('La subida'),
+        intermediate: [stop('Una'), stop('Dos'), stop('Tres')],
+        to: stop('La bajada'),
+        path: const [epn, ccElRecreo],
+        duration: const Duration(minutes: 20),
+        wait: const Duration(minutes: 5),
+        startTime: DateTime(2026, 12, 22, 10),
+        cost: .35,
+      );
+      Future<void> show({int? left}) => tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LegTimeline(
+                itinerary: Itinerary(
+                  legs: [leg],
+                  duration: leg.duration,
+                  cost: .35,
+                  transfers: 0,
+                  walkMeters: 0,
+                  departAt: leg.startTime,
+                ),
+                originName: 'tu casa',
+                destinationName: 'el centro',
+                currentLeg: 0,
+                stopsLeft: left,
+              ),
+            ),
+          ),
+        ),
+      );
+      Finder says(String words) =>
+          find.textContaining(words, findRichText: true);
+
+      // At the stop: which bus, how often, and any other that will do.
+      await show();
+      expect(says('Pasa cada'), findsOneWidget);
+      expect(find.text('También te sirve'), findsOneWidget);
+      await tester.tap(find.text('Ver paradas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Una'), findsOneWidget);
+
+      // On board none of it matters, and what was unfolded stays unfolded.
+      await show(left: 2);
+      expect(says('Sigue en'), findsOneWidget);
+      expect(says('Pasa cada'), findsNothing);
+      expect(find.text('También te sirve'), findsNothing);
+      expect(find.text('Dos'), findsNothing);
+      expect(find.text('Tres'), findsOneWidget);
+
+      // The next one is to get off.
+      await show(left: 1);
+      expect(find.text('Tres'), findsNothing);
+      expect(find.textContaining('paradas'), findsNothing);
+      expect(says('Bájate en La bajada'), findsOneWidget);
+    });
+
     testWidgets('with two buses, each says whether it is paid again', (
       tester,
     ) async {

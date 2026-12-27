@@ -11,7 +11,12 @@ Duration walkTime(Itinerary it) => it.legs
     .where((l) => l.type == LegType.walk)
     .fold(Duration.zero, (a, l) => a + l.duration);
 
-/// Row of mode badges separated by chevrons ("[M L1] › [🚶3'] › [T C4]").
+/// The buses that will do as well as the one of [ride], out loud.
+String _orAnother(Leg ride) =>
+    'o ${Fmt.plural(ride.alternatives.length, 'bus', 'buses')} más';
+
+/// Row of mode badges separated by chevrons ("[M L1] › [🚶3'] › [T C4]"), each
+/// with how many more lines take the rider the same way.
 class ItineraryBadges extends StatelessWidget {
   const ItineraryBadges({super.key, required this.itinerary});
 
@@ -47,6 +52,16 @@ class ItineraryBadges extends StatelessWidget {
               )
             : ModeBadge.line(l.line!),
       );
+      if (l.alternatives.isNotEmpty) {
+        items.add(
+          NumText(
+            'o ${l.alternatives.length} más',
+            semanticsLabel: _orAnother(l),
+            style: Theme.of(context).textTheme.bodyMedium!
+                .copyWith(color: cs.onSurfaceVariant),
+          ),
+        );
+      }
     }
     return Wrap(
       spacing: 4,
@@ -84,7 +99,13 @@ class RouteCard extends StatelessWidget {
 
   String _semantics() {
     final it = itinerary;
-    final lines = [for (final l in it.lines) lineLabel(l)].join(', luego ');
+    final lines = [
+      for (final l in it.rides)
+        [
+          lineLabel(l.line!),
+          if (l.alternatives.isNotEmpty) _orAnother(l),
+        ].join(' '),
+    ].join(', luego ');
     return [
       'Ruta $position de $total',
       '${Fmt.minutes(it.duration)} minutos',

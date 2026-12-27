@@ -473,6 +473,9 @@ class _TripState extends ConsumerState<_Trip> {
                   destinationName: _trip.query.destination.spoken,
                   currentLeg: step.legIndex,
                   along: here ? live.alongLeg : 0,
+                  stopsLeft: step.kind == TripStepKind.ride
+                      ? step.remainingInLeg
+                      : null,
                   delay:
                       live?.arrival.difference(_trip.itinerary.arriveAt) ??
                       Duration.zero,
