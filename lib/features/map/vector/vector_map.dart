@@ -151,10 +151,12 @@ abstract final class Geo {
   static Map<String, Object>? line(
     List<LatLng> path, [
     Map<String, Object> props = const {},
+    String? id,
   ]) => path.length < 2
       ? null
       : {
           'type': 'Feature',
+          'id': ?id,
           'properties': props,
           'geometry': {
             'type': 'LineString',
@@ -448,6 +450,7 @@ Future<Uint8List> tagPng(
   String text, {
   required TextStyle style,
   required Color fill,
+  Color? border,
 }) async {
   final tp = TextPainter(
     textDirection: TextDirection.ltr,
@@ -456,10 +459,20 @@ Future<Uint8List> tagPng(
   final size = Size(tp.width + 12, tp.height + 4);
   final rec = ui.PictureRecorder();
   final c = Canvas(rec)..scale(imageScale);
-  c.drawRRect(
-    RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)),
-    Paint()..color = fill,
+  final edge = RRect.fromRectAndRadius(
+    Offset.zero & size,
+    const Radius.circular(6),
   );
+  c.drawRRect(edge, Paint()..color = fill);
+  if (border != null) {
+    c.drawRRect(
+      edge.deflate(0.75),
+      Paint()
+        ..color = border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
   tp.paint(c, const Offset(6, 2));
   tp.dispose();
   final image = await rec.endRecording().toImage(

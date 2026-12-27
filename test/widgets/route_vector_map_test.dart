@@ -71,4 +71,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });
+
+  group('The other ways to go', () {
+    const walk = [LatLng(-0.25, -78.52), LatLng(-0.24, -78.50)];
+    const way = RouteWay(
+      [(path: _north, walk: false), (path: walk, walk: true)],
+      at: LatLng(-0.12, -78.48),
+      label: '4 min más',
+    );
+
+    Widget map({
+      List<RouteWay> ways = const [way],
+      ValueChanged<int>? onTap,
+      ValueNotifier<int?>? highlighted,
+    }) => MaterialApp(
+      theme: AppTheme.light(),
+      home: RouteVectorMap(
+        parts: const [RoutePart(_south, Colors.red)],
+        ways: ways,
+        onWayTap: onTap,
+        highlighted: highlighted,
+      ),
+    );
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    }
+
+    testWidgets('go under the route, say what they change and can be '
+        'touched on the line or on the words', (tester) async {
+      final engine = FakeMapEngine.install();
+      final touched = <int>[];
+      await tester.pumpWidget(map(onTap: touched.add));
+      await _settle(tester);
+      expect(engine.featuresOf('route-ways'), hasLength(2));
+      expect(engine.pointsOf('route-ways-tags'), _drawn([way.at]));
+      expect(engine.pointsOf('route'), _drawn(_south));
+      final lines = engine.lines.keys.toList();
+      expect(
+        lines.indexOf('route-ways-touch'),
+        lessThan(lines.indexOf('route-line')),
+      );
+      engine
+        ..touch('route-ways-touch', '0')
+        ..touch('route-ways-tags', '0')
+        ..touch('route-ways-tags', '7')
+        ..touch('poi', '0');
+      expect(touched, [0, 0]);
+      await close(tester);
+    });
+
+    testWidgets('step aside while a part is brought forward', (tester) async {
+      final engine = FakeMapEngine.install();
+      final part = ValueNotifier<int?>(null);
+      addTearDown(part.dispose);
+      final touched = <int>[];
+      await tester.pumpWidget(map(onTap: touched.add, highlighted: part));
+      await _settle(tester);
+      part.value = 0;
+      await _settle(tester);
+      expect(engine.featuresOf('route-ways'), isEmpty);
+      expect(engine.featuresOf('route-ways-tags'), isEmpty);
+      engine.touch('route-ways-touch', '0');
+      expect(touched, isEmpty);
+      part.value = null;
+      await _settle(tester);
+      expect(engine.featuresOf('route-ways'), hasLength(2));
+      await close(tester);
+    });
+
+    testWidgets('come and go without drawing the route again', (tester) async {
+      final engine = FakeMapEngine.install();
+      await tester.pumpWidget(map(ways: const [], onTap: (_) {}));
+      await _settle(tester);
+      expect(engine.featuresOf('route-ways'), isEmpty);
+      await tester.pumpWidget(map(onTap: (_) {}));
+      await _settle(tester);
+      expect(engine.pointsOf('route-ways-tags'), _drawn([way.at]));
+      expect(engine.pointsOf('route'), _drawn(_south));
+      await close(tester);
+    });
+
+    testWidgets('are not drawn where they cannot be chosen', (tester) async {
+      final engine = FakeMapEngine.install();
+      await tester.pumpWidget(map());
+      await _settle(tester);
+      expect(engine.sources.keys, isNot(contains('route-ways')));
+      await close(tester);
+    });
+  });
 }

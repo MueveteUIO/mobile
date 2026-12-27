@@ -160,6 +160,10 @@ abstract final class AppModeColors {
   static const Color interparroquial = Color(0xFF4E3A33);
   static const Color walk = Color(0xFF5B6470);
 
+  /// The ways not chosen, behind the one that is: 3.2:1 on the map by day and
+  /// 3.5:1 over its streets by night, so one gray serves both.
+  static const Color notChosen = Color(0xFF7C8592);
+
   /// Label color over every light mode color (white).
   static const Color onModeLight = Color(0xFFFFFFFF);
 

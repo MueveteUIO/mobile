@@ -254,6 +254,7 @@ El azul de la marca (`AppBrandColors`) es igual de día y de noche, y sobre él 
 - Las paradas aparecen por importancia: primero el Metro, luego Trole y Ecovía, y las de la calle al llegar a ella. Los dos andenes de una estación son un solo punto hasta que caben los dos.
 - Los lugares de cada persona son soles: los guardados y los tres a los que más va. Nada más en el mapa lleva ese color de relleno.
 - En una ruta se nombra dónde subir y dónde bajar, sin tapar lo que se camina. Con la ruta entera a la vista, ningún nombre del mapa la cruza. Las paradas de paso se nombran al acercarse.
+- Detrás de una ruta van hasta dos formas distintas de llegar, en gris y más finas, con lo que cambian escrito donde se separan: «4 min más», no otra hora que haya que restar. Al tocarlas toman su lugar. Se apartan cuando se mira un solo tramo.
 - Un mapa pequeño es un dibujo: no se arrastra, y al tocarlo se abre entero. Al elegir un punto, un panel dice en palabras dónde está.
 - Los recorridos estimados se dicen con texto en su página.
 - De lejos mandan el Metro y los corredores. Los buses de barrio aparecen al acercarse o al elegir una línea, con un trazo más fino.

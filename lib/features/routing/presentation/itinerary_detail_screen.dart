@@ -19,6 +19,7 @@ import '../../map/vector/route_vector_map.dart';
 import '../../map/vector/vector_map.dart';
 import '../../tracking/application/live_trip.dart';
 import '../application/in_words.dart';
+import '../application/other_ways.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/way_back.dart';
@@ -185,6 +186,10 @@ class _DetailState extends ConsumerState<_Detail> {
     // Between the two buttons, where no route is drawn.
     final credits = EdgeInsets.fromLTRB(button, top + AppSpacing.lg, button, 0);
     final overMap = overMapButton(context);
+    final vector = ref.watch(vectorMapsProvider);
+    final others = vector
+        ? ref.watch(otherWaysProvider((query: q.base, index: widget.index)))
+        : const <OtherWay>[];
     return Scaffold(
       body: MapSheetLayout(
         initialSize: AppSizes.sheetHalf,
@@ -192,7 +197,7 @@ class _DetailState extends ConsumerState<_Detail> {
           AppSizes.sheetHalf,
           AppSizes.sheetFull,
         ),
-        map: ref.watch(vectorMapsProvider)
+        map: vector
             ? RouteVectorMap(
                 parts: [
                   for (final l in it.legs)
@@ -209,6 +214,20 @@ class _DetailState extends ConsumerState<_Detail> {
                   ...itineraryStops(it, (l) => legStyle(context, l).color),
                 ],
                 destination: it.legs.lastOrNull?.to.position,
+                ways: [
+                  for (final o in others)
+                    RouteWay(
+                      [
+                        for (final l in o.itinerary.legs)
+                          (path: l.path, walk: l.type == LegType.walk),
+                      ],
+                      at: o.apart,
+                      label: comparedWith(it, o.itinerary),
+                    ),
+                ],
+                // The same page with another route: back is still the list.
+                onWayTap: (i) =>
+                    context.replace(q.location('/${others[i].index}')),
                 highlighted: _highlight,
                 padding: frame,
                 creditsMargin: credits,
@@ -338,6 +357,7 @@ class _DetailState extends ConsumerState<_Detail> {
           _WayBack(query: q, itinerary: it),
           const SizedBox(height: AppSpacing.md),
           LegTimeline(
+            key: ValueKey(widget.index),
             itinerary: it,
             originName: q.origin.spoken,
             destinationName: q.destination.spoken,
