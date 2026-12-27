@@ -192,10 +192,4 @@ abstract final class GeoUtils {
         if (keep[i]) points[i],
     ];
   }
-
-  /// Formats a distance for Spanish UI ("850 m", "1,2 km").
-  static String formatDistance(double meters) {
-    if (meters < 1000) return '${(meters / 10).round() * 10} m';
-    return '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
-  }
 }

@@ -193,7 +193,12 @@ class _Run {
 
   double get meters => to - from;
 
-  bool sameAs(_Run o) => way == o.way && street == o.street;
+  bool sameAs(_Run o) => way == o.way && _bare(street) == _bare(o.street);
+
+  /// The map writes some streets in two ways: "Ladrón de Guevara" is also
+  /// "Av. Ladrón de Guevara", and "Calle E15b", "Calle E15B".
+  static String? _bare(String? street) =>
+      street?.toLowerCase().replaceFirst(RegExp(r'^av\. '), '');
 
   /// Whether it is too little to say.
   bool get isLink => switch (way) {

@@ -67,11 +67,6 @@ void main() {
       const corner = [LatLng(0, 0), LatLng(0, 0.01), LatLng(0.01, 0.01)];
       expect(GeoUtils.simplify(corner, 5).length, 3);
     });
-
-    test('formatDistance in Spanish style', () {
-      expect(GeoUtils.formatDistance(847), '850 m');
-      expect(GeoUtils.formatDistance(1234), '1,2 km');
-    });
   });
 
   group('SpatialIndex', () {
