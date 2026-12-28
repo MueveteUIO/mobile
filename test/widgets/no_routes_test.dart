@@ -79,6 +79,24 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('another city is not a stop far away', (tester) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, _trip(to: const LatLng(-2.19, -79.88)));
+    expect(find.text('Ese lugar queda lejos de Quito'), findsOneWidget);
+    expect(find.text('Cambiar la búsqueda'), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('from a place to itself there is nothing to ride', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, _trip(to: epn));
+    expect(find.text('Ya estás ahí'), findsOneWidget);
+    expect(find.byType(RouteCard), findsNothing);
+    await tearDownApp(tester);
+  });
+
   testWidgets('without the only line, that is said', (tester) async {
     final c = await pumpApp(tester);
     await pushTo(
@@ -91,6 +109,21 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(OutlinedButton), findsOneWidget);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('a link to nowhere says so, and leads back to the map', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, '/paradas/la-que-no-existe');
+    expect(find.text('Esta pantalla no existe'), findsOneWidget);
+    expect(find.textContaining('Page'), findsNothing);
+    expectNoLayoutErrors(tester);
+    await tester.tap(find.text('Ir al mapa'));
+    await settle(tester);
+    expect(find.text('Esta pantalla no existe'), findsNothing);
+    expect(find.text('¿A dónde vas?'), findsWidgets);
     await tearDownApp(tester);
   });
 }

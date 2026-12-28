@@ -61,9 +61,11 @@ abstract final class Fmt {
   /// USD with decimal point, as used in Ecuador: "$0.45".
   static String money(double v) => '\$${v.toStringAsFixed(2)}';
 
-  /// Spoken money for TalkBack: "45 centavos", "1 dólar con 20 centavos".
+  /// Spoken money for TalkBack: "45 centavos", "1 dólar con 20 centavos",
+  /// "gratis".
   static String moneySpoken(double v) {
     final cents = (v * 100).round();
+    if (cents == 0) return 'gratis';
     final d = cents ~/ 100;
     final c = cents % 100;
     if (d == 0) return '$c centavos';

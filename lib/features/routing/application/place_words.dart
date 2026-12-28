@@ -81,6 +81,29 @@ List<String> queryTokens(String q) {
   return t.isNotEmpty ? t : rawWords(q);
 }
 
+/// The ways to write [words] with each one in singular or plural: a kind of
+/// place is "Banco" in one list, "Abarrotes" in another, and riders write
+/// either. None for more than three words.
+Iterable<String> oneAndMany(List<String> words) {
+  if (words.isEmpty || words.length > 3) return const [];
+  Iterable<String> forms(String w) => {
+    w,
+    '${w}s',
+    '${w}es',
+    if (w.length > 3 && w.endsWith('s')) w.substring(0, w.length - 1),
+    if (w.length > 4 && w.endsWith('es')) w.substring(0, w.length - 2),
+  };
+  return words
+      .skip(1)
+      .fold(
+        forms(words.first),
+        (said, w) => [
+          for (final s in said)
+            for (final f in forms(w)) '$s $f',
+        ],
+      );
+}
+
 /// Every word, stopwords included: names like "La Y" are nothing else.
 List<String> rawWords(String s) =>
     normalizeForSearch(s).split(_nonAlnum)..removeWhere((w) => w.isEmpty);

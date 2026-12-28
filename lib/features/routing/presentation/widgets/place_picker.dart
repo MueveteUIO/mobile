@@ -10,6 +10,7 @@ import '../../../map/presentation/widgets/location_prompt.dart';
 import '../../../map/traffic/road_network.dart' show roadNetworkProvider;
 import '../../application/places.dart';
 import '../../application/point_names.dart';
+import '../../domain/routing.dart' show streetsProvider;
 
 /// Full-screen dialog to choose a place (search, GPS, or pick on map).
 Future<Place?> showPlacePicker(
@@ -68,6 +69,7 @@ class _PlacePickerState extends ConsumerState<_PlacePicker> {
       network: network,
       pois: ref.watch(placeIndexProvider).value,
       roads: ref.watch(roadNetworkProvider).value,
+      streets: ref.watch(streetsProvider),
       limit: 20,
     );
     final shown = q.trim().isEmpty ? [for (final l in kLandmarks) l] : results;

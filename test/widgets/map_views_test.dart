@@ -252,6 +252,11 @@ void main() {
         await pushTo(tester, c, '/lines/trole_c1/map?back=1');
         expect(find.byType(LineMapScreen), findsOneWidget);
         expect(find.text('Vuelta estimada'), findsOneWidget);
+        // Read aloud, it names what is estimated.
+        expect(
+          find.bySemanticsLabel(RegExp('^Vuelta estimada: aún no')),
+          findsOneWidget,
+        );
         expectNoLayoutErrors(tester);
         await tearDownApp(tester);
       }

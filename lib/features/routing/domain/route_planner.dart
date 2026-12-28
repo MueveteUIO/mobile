@@ -33,8 +33,11 @@ abstract class RoutePlanner {
 }
 
 /// Sorts [items] in place by [criterion] (ties: duration, transfers, cost).
+/// Two trips of the same minutes, as they are shown, last the same: nobody
+/// changes buses or pays more for twenty seconds.
 void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
-  int byDuration(Itinerary a, Itinerary b) => a.duration.compareTo(b.duration);
+  int minutes(Itinerary i) => (i.duration.inSeconds / 60).round();
+  int byDuration(Itinerary a, Itinerary b) => minutes(a).compareTo(minutes(b));
   int byCost(Itinerary a, Itinerary b) =>
       (a.cost * 100).round().compareTo((b.cost * 100).round());
   int byTransfers(Itinerary a, Itinerary b) =>
@@ -49,7 +52,8 @@ void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
       final c = cmp(a, b);
       if (c != 0) return c;
     }
-    return a.walkMeters.compareTo(b.walkMeters);
+    final walk = a.walkMeters.compareTo(b.walkMeters);
+    return walk != 0 ? walk : a.duration.compareTo(b.duration);
   });
 }
 
@@ -557,9 +561,16 @@ class RaptorRoutePlanner implements RoutePlanner {
           reducedFare: reducedFare,
           aboard: aboard,
         ),
-      if (aboard == null && direct <= config.walkOnlyMaxMeters)
-        ?_walkOnly(origin, destination, departAt),
     ];
+    if (aboard == null && direct <= config.quickWalkMaxMeters) {
+      final walk = _walkOnly(origin, destination, departAt);
+      if (walk != null &&
+          (direct <= config.walkOnlyMaxMeters ||
+              itineraries.isNotEmpty &&
+                  itineraries.every((it) => walk.duration <= it.duration))) {
+        itineraries.add(walk);
+      }
+    }
     return [
       for (final it in _select(itineraries, criterion))
         _alongStreets(it, access.walks, egress.walks),
@@ -724,11 +735,13 @@ class RaptorRoutePlanner implements RoutePlanner {
     for (final it in unique.values) {
       if (!candidates.any((kept) => kept.covers(it))) candidates.add(it);
     }
-    final pareto = [
+    final result = <Itinerary>[];
+    for (final it in [
       for (final a in candidates)
         if (!candidates.any((b) => !identical(a, b) && b.dominates(a))) a,
-    ];
-    final result = [...pareto];
+    ]..sort(_simplestFirst)) {
+      if (!result.any((r) => r.outdoes(it))) result.add(it);
+    }
     // An option that loses on time, money and transfers is only worth showing
     // as a plan B: it must not depend on a line of what beats it.
     if (config.alternativeSlack > 0 && result.length < config.maxResults) {
@@ -739,7 +752,11 @@ class RaptorRoutePlanner implements RoutePlanner {
       for (final it in candidates) {
         if (result.length >= config.maxResults) break;
         if (result.contains(it) || it.duration.inSeconds > limit) continue;
-        if (result.any((r) => r.dominates(it) && r.sharesLineWith(it))) {
+        if (result.any(
+          (r) =>
+              r.sparesTheBus(it) ||
+              (r.dominates(it) || r.outdoes(it)) && r.sharesLineWith(it),
+        )) {
           continue;
         }
         result.add(it);
@@ -749,6 +766,14 @@ class RaptorRoutePlanner implements RoutePlanner {
     return result.take(config.maxResults).toList();
   }
 
+  /// Whatever [Itinerary.outdoes] another goes before it.
+  static int _simplestFirst(Itinerary a, Itinerary b) {
+    final cost = (a.cost * 100).round() - (b.cost * 100).round();
+    if (cost != 0) return cost;
+    final transfers = a.transfers - b.transfers;
+    return transfers != 0 ? transfers : a.duration.compareTo(b.duration);
+  }
+
   Stop _point(String id, String name, LatLng p) =>
       Stop(id: id, name: name, position: p);
 
@@ -756,7 +781,7 @@ class RaptorRoutePlanner implements RoutePlanner {
   Itinerary? _walkOnly(LatLng origin, LatLng destination, DateTime depart) {
     final walks = graph.walks.from(
       origin,
-      reach: config.walkOnlyMaxMeters * config.walkReachFactor,
+      reach: config.quickWalkMaxMeters * config.walkReachFactor,
     );
     final walk = walks.walk(destination);
     if (walk == null) return null;

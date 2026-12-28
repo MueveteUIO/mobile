@@ -7,6 +7,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/features/map/traffic/road_network.dart';
 import 'package:muevete_uio/features/routing/application/place_search.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/domain/routing.dart';
+
+import 'fixtures/fixtures.dart';
 
 Place poi(String name, double lat, double lng, {String? sub}) => Place(
   name: name,
@@ -230,6 +233,101 @@ void main() {
       final c = findIntersection('diez de agosto y colon', pois: pois)!;
       expect(c.name, 'Diez de Agosto y Colon');
       expect(c.position.latitude, closeTo(-0.2002, 0.001));
+    });
+  });
+
+  group('a kind of place', () {
+    const here = LatLng(-0.2000, -78.4900);
+    // Every pharmacy some 500 m further than the one before.
+    final places = [
+      for (var i = 0; i < 6; i++)
+        poi('Botica $i', -0.2010 - i * 0.005, -78.4900, sub: 'Farmacia'),
+      poi('Farmacia del Valle', -0.3000, -78.4500, sub: 'Farmacia'),
+      poi('Parqueadero de la Farmacia', -0.2001, -78.4900, sub: 'Parqueadero'),
+      const Place(
+        name: 'Botica de Siempre',
+        subtitle: 'Farmacia, centro de Quito',
+        position: LatLng(-0.2100, -78.4900),
+        kind: PlaceKind.landmark,
+      ),
+    ];
+    final index = PlaceIndex.build(
+      places,
+      kinds: [for (final p in places) p.subtitle!.split(',').first],
+    );
+    List<String> found(String q) => [
+      for (final h in index.search(queryTokens(q), near: here, limit: 4))
+        h.place.name,
+    ];
+
+    test('is the nearest one, in the singular or the plural', () {
+      for (final q in ['farmacia', 'farmacias', 'Farmácia']) {
+        expect(found(q).take(2), ['Botica 0', 'Botica de Siempre'], reason: q);
+        expect(found(q), isNot(contains('Farmacia del Valle')));
+      }
+    });
+
+    test('a name is still a name, however far', () {
+      expect(found('farmacia del valle').first, 'Farmacia del Valle');
+    });
+
+    test('the one the rider saved goes before any other', () {
+      final mine = Place(
+        name: 'Farmacia',
+        position: const LatLng(-0.3300, -78.4500),
+        kind: PlaceKind.saved,
+      );
+      final all = searchPlaces(
+        'farmacia',
+        network: miniNetwork(),
+        saved: [mine],
+        pois: index,
+        near: here,
+      );
+      expect(all.first, same(mine));
+    });
+  });
+
+  group('corners on the streets themselves', () {
+    late final StreetGraph streets;
+    setUpAll(() {
+      streets = StreetGraph.parse(
+        File('assets/data/walk_uio.bin').readAsBytesSync(),
+      );
+    });
+
+    test('the famous ones, exact and with their accents', () {
+      // The first is where the trolebús stops at La Colón.
+      for (final (query, name, lat, lng) in [
+        (
+          '10 de agosto y colon',
+          '10 de Agosto y Cristóbal Colón',
+          -.1981,
+          -78.4960,
+        ),
+        (
+          'amazonas y naciones unidas',
+          'Río Amazonas y Naciones Unidas',
+          -.1764,
+          -78.4853,
+        ),
+      ]) {
+        final c = findIntersection(query, streets: streets)!;
+        expect(c.name, name);
+        expect(c.subtitle, 'Intersección');
+        expect(
+          const Distance()(c.position, LatLng(lat, lng)),
+          lessThan(150),
+          reason: '$query: ${c.position}',
+        );
+      }
+    });
+
+    test('two streets that never meet have none', () {
+      expect(
+        findIntersection('moran valverde y naciones unidas', streets: streets),
+        isNull,
+      );
     });
   });
 

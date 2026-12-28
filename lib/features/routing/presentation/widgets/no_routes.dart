@@ -24,15 +24,25 @@ class NoRoutes extends ConsumerWidget {
     void open(RouteQuery q) => context.pushReplacement(q.location());
 
     switch (gap.value) {
+      case ServiceGap(far: FarEnd(stop: null, :final arriving)):
+        return EmptyState(
+          icon: Icons.directions_bus_outlined,
+          title: arriving
+              ? 'Ese lugar queda lejos de Quito'
+              : 'El punto de partida queda lejos de Quito',
+          message: 'MuéveteUIO conoce los buses de Quito y sus valles.',
+          actionLabel: 'Cambiar la búsqueda',
+          onAction: () => context.pop(),
+        );
       case ServiceGap(far: final far?):
-        final stop = Place.stop(far.stop);
+        final stop = Place.stop(far.stop!);
         return EmptyState(
           icon: Icons.directions_bus_outlined,
           title: far.arriving
               ? 'No conocemos buses hasta allá'
               : 'No conocemos buses desde ahí',
           message:
-              'La parada más cercana es ${far.stop.name} y queda a '
+              'La parada más cercana es ${stop.name} y queda a '
               '${Fmt.distance(far.meters)} en línea recta.',
           actionLabel: far.arriving
               ? 'Ver rutas hasta esa parada'

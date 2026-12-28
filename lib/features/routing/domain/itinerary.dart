@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../../../data/models/models.dart';
@@ -241,6 +243,23 @@ class Itinerary {
         d <= od &&
         (transfers < o.transfers || c < oc || d < od);
   }
+
+  /// Whether nobody would trade this one for [o]: no dearer, no more buses, no
+  /// real extra walk, and [o] arrives sooner by less than the estimates tell.
+  bool outdoes(Itinerary o) {
+    final c = (cost * 100).round(), oc = (o.cost * 100).round();
+    final spare = math.max(180, duration.inSeconds * 0.03);
+    return transfers <= o.transfers &&
+        c <= oc &&
+        (transfers < o.transfers || c < oc) &&
+        walkMeters <= o.walkMeters + 300 &&
+        duration.inSeconds <= o.duration.inSeconds + spare;
+  }
+
+  /// Whether this walk makes the bus of [o] pointless: it takes no longer, and
+  /// going to the stop and from it is most of the walk anyway.
+  bool sparesTheBus(Itinerary o) =>
+      isWalkOnly && duration <= o.duration && walkMeters - o.walkMeters < 500;
 
   /// Whether taking this one, with whichever bus of each corridor comes first,
   /// already includes [o]: ride by ride the same line or one that will do as

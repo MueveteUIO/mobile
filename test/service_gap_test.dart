@@ -86,4 +86,9 @@ void main() {
     }
     expect(gap(monday(10), origin: away).far!.arriving, isFalse);
   });
+
+  test('from another city there is no nearest stop', () {
+    const guayaquil = LatLng(-2.19, -79.88);
+    expect(gap(monday(10), destination: guayaquil).far!.stop, isNull);
+  });
 }

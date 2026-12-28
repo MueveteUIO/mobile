@@ -11,6 +11,7 @@ import 'itinerary.dart';
 import 'network_graph.dart';
 import 'route_planner.dart';
 import 'street_graph.dart';
+import 'walking.dart';
 
 /// Source of the streets riders walk (override in tests; null = none).
 final streetsSourceProvider = Provider<Future<Uint8List?> Function()>(
@@ -132,6 +133,14 @@ class PlanRequest {
   int get hashCode =>
       Object.hash(origin, destination, departAt, criterion, reducedFare, avoid);
 }
+
+/// Every street with its name, once the graph is ready; null without them.
+final streetsProvider = Provider<StreetGraph?>(
+  (ref) => switch (ref.watch(networkGraphProvider).value?.walks) {
+    StreetWalks(:final streets) => streets,
+    _ => null,
+  },
+);
 
 /// Itineraries for a [PlanRequest].
 final itinerariesProvider = FutureProvider.autoDispose

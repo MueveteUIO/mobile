@@ -54,6 +54,41 @@ void main() {
       lines.firstWhere((l) => l.mode == mode),
   ];
 
+  group('what earns a place in the list', () {
+    test('one more bus or more money has to buy more than two minutes', () {
+      final plain = _option(ride: 60);
+      expect(plain.outdoes(_option(ride: 58, transfers: 1)), isTrue);
+      expect(plain.outdoes(_option(ride: 58, cost: 0.9)), isTrue);
+      expect(plain.outdoes(_option(ride: 50, transfers: 1)), isFalse);
+      expect(plain.outdoes(_option(ride: 58)), isFalse, reason: 'sooner');
+      expect(plain.outdoes(_option(ride: 58, cost: 0.2)), isFalse);
+    });
+
+    test('nor is it traded for a walk that somebody may not want', () {
+      final walks = _option(ride: 50, walk: 20);
+      expect(walks.outdoes(_option(ride: 63, transfers: 1)), isFalse);
+    });
+  });
+
+  test('the quickest of the same minutes is the simplest', () {
+    // Twenty seconds nobody sees do not pay for another bus.
+    final plain = _option(ride: 50);
+    final dear = _option(ride: 50, transfers: 1, cost: 0.9);
+    final hasty = Itinerary(
+      legs: dear.legs,
+      duration: dear.duration - const Duration(seconds: 20),
+      cost: dear.cost,
+      transfers: dear.transfers,
+      walkMeters: dear.walkMeters,
+      departAt: dear.departAt,
+    );
+    for (final criterion in [RouteCriterion.fastest, RouteCriterion.cheapest]) {
+      final items = [hasty, plain];
+      sortItineraries(items, criterion);
+      expect(items.first, same(plain), reason: criterion.name);
+    }
+  });
+
   group('expected wait', () {
     test('irregular service waits longer than half the headway', () {
       const times = TimetableTimes();

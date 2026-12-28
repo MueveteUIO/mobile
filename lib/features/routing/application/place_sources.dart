@@ -181,9 +181,13 @@ PlaceIndex buildPoiIndex(PoiSources src) {
 }
 
 /// The words for what a place is. Nobody asks for a "Unidad Educativa": it is
-/// a school.
-String _whatItIs(String kind, String name) =>
-    name.startsWith('Unidad Educativa') ? '$kind colegio escuela' : kind;
+/// a school. And one list says "Odontología", the other "Dentista".
+String _whatItIs(String kind, String name) => switch (kind) {
+  _ when name.startsWith('Unidad Educativa') => '$kind / colegio / escuela',
+  'Odontología' || 'Dentista' => 'Odontología / Dentista',
+  'Taller' || 'Taller automotriz' => 'Taller / Mecánica / Taller automotriz',
+  _ => kind,
+};
 
 /// "MegaKywi" also as two words, which is how people write it.
 String? _split(String name) {

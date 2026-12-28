@@ -175,6 +175,11 @@ void main() {
             departAt: DateTime(2026, 12, 14, 9),
           );
           for (final o in options) {
+            expect(
+              options.any((x) => x.outdoes(o) && x.sharesLineWith(o)),
+              isFalse,
+              reason: '${o.signature} is not worth the difference',
+            );
             final better = options.where((x) => x.dominates(o));
             expect(
               better.any((x) => x.sharesLineWith(o)),
@@ -193,6 +198,16 @@ void main() {
       expect(backups, greaterThan(0));
     },
   );
+
+  test('nobody is sent by bus to the next corner', () async {
+    // Plaza Grande to San Francisco, 350 m away.
+    final options = await planner.plan(
+      origin: const LatLng(-0.2202, -78.5123),
+      destination: const LatLng(-0.2204, -78.5154),
+      departAt: DateTime(2026, 12, 14, 9),
+    );
+    expect(options.single.isWalkOnly, isTrue);
+  });
 
   test('a bus takes you to the square of El Quinche, and back', () async {
     const square = LatLng(-0.1107, -78.2968);

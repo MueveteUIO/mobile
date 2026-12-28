@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/widgets/formatters.dart' show normalizeForSearch;
 import '../../../data/models/models.dart';
 import '../../map/traffic/road_network.dart';
+import '../domain/routing.dart' show StreetGraph;
 import 'place_search.dart';
 
 export 'place_search.dart'
@@ -328,7 +330,7 @@ List<TransitLine> searchLines(
 
 /// "Where to?" autocomplete over saved places, stops, Quito's known places
 /// and businesses ([pois]) and street corners ("Amazonas y Colón",
-/// resolved on [roads] or from business addresses).
+/// resolved on [streets], [roads] or from business addresses).
 ///
 /// Word-prefix matching with typo tolerance (see [PlaceIndex]); ranking =
 /// text match + source priority + popularity + closeness to [near]. A
@@ -341,16 +343,31 @@ List<Place> searchPlaces(
   List<Place> saved = const [],
   PlaceIndex? pois,
   RoadNetwork? roads,
+  StreetGraph? streets,
   LatLng? near,
   int limit = 12,
 }) {
   final tokens = queryTokens(query);
   if (tokens.isEmpty) return const [];
   final hits = <PlaceHit>[
-    if (findIntersection(query, roads: roads, pois: pois) case final c?)
+    if (findIntersection(
+          query,
+          streets: streets,
+          roads: roads,
+          pois: pois,
+          near: near,
+        )
+        case final c?)
       PlaceHit(c, 10),
+    // A saved "Gimnasio" is the rider's, however near another one is.
     if (saved.isNotEmpty)
-      ...PlaceIndex.build(saved).search(tokens, near: near, bias: 0.5),
+      for (final h in PlaceIndex.build(
+        saved,
+      ).search(tokens, near: near, bias: 0.5))
+        PlaceHit(
+          h.place,
+          listEquals(queryTokens(h.place.name), tokens) ? h.score + 1 : h.score,
+        ),
     // Until the known places load; they include all of these.
     if (pois == null || !pois.hasKnown)
       ..._landmarkIndex.search(tokens, near: near, limit: limit),

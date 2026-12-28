@@ -192,14 +192,21 @@ class RecentPlacesController extends Notifier<List<Place>> {
 
   void add(Place place) {
     if (place.kind == PlaceKind.currentLocation) return;
-    state = [
-      place,
-      for (final p in state)
-        if (!_same(p, place)) p,
-    ].take(max).toList();
+    _keep([place, ..._without(place)].take(max).toList());
+  }
+
+  void remove(Place place) => _keep(_without(place));
+
+  List<Place> _without(Place place) => [
+    for (final p in state)
+      if (!_same(p, place)) p,
+  ];
+
+  void _keep(List<Place> places) {
+    state = places;
     ref
         .read(sharedPreferencesProvider)
-        .setString(_key, jsonEncode([for (final p in state) p.toJson()]));
+        .setString(_key, jsonEncode([for (final p in places) p.toJson()]));
   }
 
   void clear() {

@@ -168,6 +168,12 @@ class StreetGraph {
   /// Whether it goes over an avenue, for people on foot.
   bool isFootbridge(int edge) => _kind[edge] & _footbridge != 0;
 
+  /// The names of the streets, the most used first.
+  List<String> get names => _names;
+
+  /// Which of [names] the street of [edge] has; -1 when it has none.
+  int nameAt(int edge) => _name[edge] - 1;
+
   /// How its street is called; null when nobody wrote it down.
   String? nameOf(int edge) => switch (_name[edge]) {
     0 => null,
