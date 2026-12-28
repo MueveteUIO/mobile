@@ -213,11 +213,19 @@ void main() {
     }
   });
 
-  test('every line has a surveyed path, and most their own way back', () {
+  test('every line has a path, and most their own way back', () {
     expect(network.lines.where((l) => !l.hasExplicitShape), isEmpty);
-    expect(network.lines.where((l) => l.shapeInferred), isEmpty);
     final own = network.lines.where((l) => l.hasOwnReturn).length;
     expect(own, greaterThan(network.lines.length * 0.8));
+  });
+
+  test('a path nobody has mapped is rare, and its line says so', () {
+    final guessed = network.lines.where((l) => l.shapeInferred).toList();
+    expect(guessed.length, lessThan(network.lines.length * 0.05));
+    for (final line in guessed) {
+      expect(line.verified, isFalse, reason: line.id);
+      expect(line.notes, contains('ha mapeado'), reason: line.id);
+    }
   });
 
   // Tuesday 07:00, typical morning commute.

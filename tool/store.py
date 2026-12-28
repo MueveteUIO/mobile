@@ -27,7 +27,7 @@ SHOTS = [
     ("rutas", "Compara tiempo\ny pasaje", BAR),
     ("viaje", "Te avisa dónde\nbajarte", BAR),
     ("alcance", "Mira hasta\ndónde llegas", BAR),
-    ("linea", "198 líneas\ncon su horario", BAR),
+    ("linea", "205 líneas\ncon su horario", BAR),
     ("planes", "Sabe a qué\nhora sales", BAR),
 ]
 W, H = 1080, 1920
