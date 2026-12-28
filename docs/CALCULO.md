@@ -92,6 +92,21 @@ Tres decisiones, que son criterio y no medición:
 
 Sin el archivo de calles, la línea recta por 1,3.
 
+### Cuánto sube
+
+La app avisa de una cuesta cuando la caminata sube 15 m o más y al menos el 3 % de
+lo que mide. La altura viene de un satélite y se equivoca unos metros en cada
+esquina: sumadas una por una, esas diferencias hacían «subir 40 m» a una caminata
+casi plana junto a La Carolina. Por eso `climbOf` cuenta una subida solo desde los
+10 m, y lo mismo una bajada en medio. Es el umbral que
+[usa Strava](https://support.strava.com/hc/en-us/articles/115001294564-Elevation-on-Strava-FAQs)
+cuando no hay barómetro.
+
+En 700 caminatas de un lugar a una parada, los avisos pasan de 148 a 109, contando
+también que el relieve ya no trae los techos. Las cuestas conocidas siguen: de la
+Plaza Grande a San Juan, de San Blas a Itchimbía. El tiempo no usa este umbral: la
+velocidad sale de la pendiente de cada tramo.
+
 ### Calle por calle
 
 `walk_steps.dart` convierte el camino en lo que diría una persona: por dónde

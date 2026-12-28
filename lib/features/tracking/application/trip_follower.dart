@@ -639,7 +639,7 @@ class TripFollower {
         duration: walk.duration,
         startTime: at,
         distanceMeters: walk.meters,
-        climbMeters: walk.climb,
+        climbMeters: climbOf(pieces),
         steps: walkSteps(pieces),
       ),
     );
