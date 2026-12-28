@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:muevete_uio/features/routing/application/places.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
+import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
+
+import '../fixtures/fixtures.dart';
+import 'harness.dart';
+
+String _trip({DateTime? at, LatLng to = ccElRecreo, String avoid = ''}) =>
+    RouteQuery(
+      origin: Place.point(epn, name: 'EPN'),
+      destination: Place.point(to, name: 'Allá'),
+      departAt: at,
+      avoid: avoid,
+    ).location();
+
+void main() {
+  testWidgets('too late: until when it was, and the first one after', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester, clock: () => monday(23, 58));
+    await pushTo(tester, c, _trip());
+    expect(find.text('A esta hora ya no hay buses hasta allá'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(
+          r'^Había que salir antes de las 2[23]:\d\d\. '
+          r'Vuelve a haber buses mañana a las 0[4-6]:\d\d, más o menos\.$',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expectNoLayoutErrors(tester);
+    await tester.tap(find.textContaining('Salir mañana a las 0'));
+    await settle(tester);
+    expect(find.byType(RouteCard), findsWidgets);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('planned for the night while the last one is still to come', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, _trip(at: monday(23, 50)));
+    expect(find.text('A esa hora ya no hay buses hasta allá'), findsOneWidget);
+    expect(find.textContaining('Hay que salir antes de las 2'), findsOneWidget);
+    await tester.tap(find.textContaining('Salir a las 2'));
+    await settle(tester);
+    expect(find.byType(RouteCard), findsWidgets);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('too early: from when', (tester) async {
+    final c = await pumpApp(tester, clock: () => monday(4, 10));
+    await pushTo(tester, c, _trip());
+    expect(
+      find.text('A esta hora todavía no hay buses hasta allá'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Empieza a haber buses a las 0'),
+      findsOneWidget,
+    );
+    await tearDownApp(tester);
+  });
+
+  testWidgets('too far from any stop: the nearest one, and the way to it', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, _trip(to: const LatLng(-0.33, -78.60)));
+    expect(find.text('No conocemos buses hasta allá'), findsOneWidget);
+    expect(find.textContaining('en línea recta'), findsOneWidget);
+    await tester.tap(find.text('Ver rutas hasta esa parada'));
+    await settle(tester);
+    expect(find.byType(RouteCard), findsWidgets);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('without the only line, that is said', (tester) async {
+    final c = await pumpApp(tester);
+    await pushTo(
+      tester,
+      c,
+      _trip(avoid: [for (final l in miniNetwork().lines) l.id].join(',')),
+    );
+    expect(
+      find.text('Sin esa línea no conocemos otra forma de ir.'),
+      findsOneWidget,
+    );
+    expect(find.byType(OutlinedButton), findsOneWidget);
+    await tearDownApp(tester);
+  });
+}

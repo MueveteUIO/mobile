@@ -21,6 +21,12 @@ viaje depende de dónde te bajas y no se sabe al subir. Si dos opciones van en e
 subió antes solo descarta a la otra cuando no sale más cara en ninguna de las paradas que quedan.
 Por eso aparece la opción de caminar hasta la parada donde empieza el tramo barato.
 
+Si dos opciones se hacen igual (cada tramo, con la misma línea o con otra que ya aparece como
+«la que pase primero»), se enseña solo la que no es más lenta ni más cara.
+
+Al bus se camina hasta 1 km. Si así no sale ninguna ruta, se busca otra vez hasta 2 km: a las
+diez de la noche la parada de la esquina puede estar vacía y la avenida todavía no.
+
 ## Qué horario toca
 
 Antes de buscar hay que saber qué clase de día es. Los feriados nacionales y los de
@@ -45,8 +51,8 @@ cuadrícula de 75 m. Las líneas de 15, 30, 45 y 60 minutos salen de ahí con
 
 El tiempo de un punto se calcula sobre su calle, no sobre la cuadrícula, y coincide
 con el de la mejor ruta. Puede ganarle por unos minutos cuando para llegar hay
-que caminar más de 1 km desde la última parada, porque el planificador no propone
-esas caminatas.
+que caminar más de 1 km desde la última parada, porque el planificador solo propone
+esas caminatas cuando no hay otra forma.
 
 ## El último bus
 
@@ -63,7 +69,16 @@ que sigue. Manda lo que ocurra primero: que la línea cierre o que se pierda el
 transbordo. Sale en unos 5 ms, contra 140 de una búsqueda normal, y las pruebas
 comprueban que coincide con lo que encuentra el planificador.
 
-La hora se redondea a cinco minutos hacia abajo. Solo es tan buena como los
+El primero del día es la misma cuenta en un espejo: $t(p)$ pasa a ser lo más temprano que
+sirve estar en la parada, y manda la apertura en vez del cierre.
+
+Con las dos horas, `service_gap.dart` dice por qué no salió ninguna ruta, en este orden:
+no hay parada a la que llegar a pie (y cuál es la más cercana), todavía no empiezan los
+buses, o ya se acabaron (y a qué hora vuelven, buscando hasta una semana). Si es mediodía
+y tampoco hay, no le echa la culpa a la hora.
+
+La hora del último se redondea a cinco minutos hacia abajo y la del primero hacia arriba,
+con un par de minutos de margen. Solo es tan buena como los
 horarios de cierre, y los de los buses convencionales son aproximados: por eso la
 app dice «casi no hay buses» y no «no hay».
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/geo.dart';
@@ -70,6 +72,24 @@ class RoutingConfig {
   /// factor (+10 min) of the fastest option, to show variety (e.g. Metro vs
   /// Trole). Set to 0 to return the strict Pareto set only.
   final double alternativeSlack;
+
+  /// The same, but walking further to a stop: for the hours when none of the
+  /// near ones has service.
+  RoutingConfig get walkingFurther => RoutingConfig(
+    maxAccessMeters: math.max(maxAccessMeters, walkOnlyMaxMeters),
+    fallbackAccessMeters: fallbackAccessMeters,
+    fallbackAccessStops: fallbackAccessStops,
+    maxTransferMeters: maxTransferMeters,
+    sameCornerMeters: sameCornerMeters,
+    walkSpeedKmh: walkSpeedKmh,
+    walkDetourFactor: walkDetourFactor,
+    walkReachFactor: walkReachFactor,
+    maxTransfers: maxTransfers,
+    maxResults: maxResults,
+    walkOnlyMaxMeters: walkOnlyMaxMeters,
+    transferPenaltySeconds: transferPenaltySeconds,
+    alternativeSlack: alternativeSlack,
+  );
 
   /// How riders walk.
   WalkPace get walkPace => WalkPace(flatKmh: walkSpeedKmh);

@@ -11,6 +11,7 @@ export 'network_graph.dart';
 export 'reach.dart';
 export 'route_planner.dart';
 export 'routing_providers.dart';
+export 'service_gap.dart';
 export 'service_hours.dart';
 export 'soonest_rides.dart';
 export 'street_graph.dart';

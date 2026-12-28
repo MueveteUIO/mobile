@@ -58,6 +58,45 @@ void main() {
     }
   }
 
+  for (final MapEntry(key: name, value: (from, to)) in trips.entries) {
+    for (final day in [monday(0), sunday(0)]) {
+      test(
+        '$name, ${dayKind(day).name}: is the first one the planner finds',
+        () {
+          final first = firstDeparture(
+            graph,
+            origin: from,
+            destination: to,
+            day: day,
+            // Who leaves too early for the stop nearby is sent further.
+            config: graph.config.walkingFurther,
+          )!;
+          printOnFailure('$first');
+          expect(byBus(from, to, first.add(const Duration(minutes: 3))), true);
+          for (var early = 3; early <= 60; early += 3) {
+            expect(
+              byBus(from, to, first.subtract(Duration(minutes: early))),
+              false,
+            );
+          }
+        },
+      );
+    }
+  }
+
+  test('a line nobody wants to take opens no way', () {
+    final mini = NetworkGraph.build(miniNetwork());
+    DateTime? first([Set<String> avoid = const {}]) => firstDeparture(
+      mini,
+      origin: epn,
+      destination: ccElRecreo,
+      day: monday(0),
+      avoid: avoid,
+    );
+    expect(first(), isNotNull);
+    expect(first({for (final l in mini.network.lines) l.id}), isNull);
+  });
+
   test('each day closes at its own hour', () {
     final mini = NetworkGraph.build(miniNetwork());
     DateTime? last(DateTime day) =>
