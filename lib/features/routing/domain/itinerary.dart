@@ -242,6 +242,23 @@ class Itinerary {
         (transfers < o.transfers || c < oc || d < od);
   }
 
+  /// Whether taking this one, with whichever bus of each corridor comes first,
+  /// already includes [o]: ride by ride the same line or one that will do as
+  /// well, and no slower nor dearer.
+  bool covers(Itinerary o) {
+    final mine = rides.toList(), other = o.rides.toList();
+    if (mine.isEmpty || mine.length != other.length) return false;
+    for (final (i, ride) in mine.indexed) {
+      final line = other[i].line!.id;
+      if (ride.line!.id != line &&
+          !ride.alternatives.any((l) => l.id == line)) {
+        return false;
+      }
+    }
+    return duration <= o.duration &&
+        (cost * 100).round() <= (o.cost * 100).round();
+  }
+
   /// Whether both ride some line: if it is not running, both fail.
   bool sharesLineWith(Itinerary o) {
     final mine = {for (final l in lines) l.id};

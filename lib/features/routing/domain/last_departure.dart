@@ -9,11 +9,6 @@ import 'service_times.dart';
 /// The last moment of the service day [day] to leave [origin] and still get
 /// to [destination] with at most [maxTransfers]; null when no service joins
 /// them that day.
-///
-/// The planner's search run backwards: from the destination, round by round,
-/// how late one may be waiting at each stop. A stop takes the latest of its
-/// lines, and a line closes at its hour or when what comes after it would be
-/// missed, whichever is first. See `docs/CALCULO.md`.
 DateTime? lastDeparture(
   NetworkGraph graph, {
   required LatLng origin,
@@ -21,29 +16,90 @@ DateTime? lastDeparture(
   required DateTime day,
   ServiceTimes times = const TimetableTimes(),
   int? maxTransfers,
+  Set<String> avoid = const {},
+  RoutingConfig? config,
+}) => _edgeOfDay(
+  graph,
+  origin,
+  destination,
+  day,
+  last: true,
+  times: times,
+  maxTransfers: maxTransfers,
+  avoid: avoid,
+  config: config,
+);
+
+/// The first moment of [day] to leave [origin] and find every bus of the way
+/// to [destination] already running; null when no service joins them that day.
+DateTime? firstDeparture(
+  NetworkGraph graph, {
+  required LatLng origin,
+  required LatLng destination,
+  required DateTime day,
+  ServiceTimes times = const TimetableTimes(),
+  int? maxTransfers,
+  Set<String> avoid = const {},
+  RoutingConfig? config,
+}) => _edgeOfDay(
+  graph,
+  origin,
+  destination,
+  day,
+  last: false,
+  times: times,
+  maxTransfers: maxTransfers,
+  avoid: avoid,
+  config: config,
+);
+
+/// The planner's search run backwards: from the destination, round by round,
+/// how late one may be waiting at each stop. A stop takes the latest of its
+/// lines, and a line closes at its hour or when what comes after it would be
+/// missed, whichever is first. See `docs/CALCULO.md`.
+///
+/// How early is the same search with the clock running the other way: a line
+/// opens at its hour or when what comes after it would still be closed,
+/// whichever is later. So here all times are multiplied by a sign, and the
+/// greatest wins in both.
+DateTime? _edgeOfDay(
+  NetworkGraph graph,
+  LatLng origin,
+  LatLng destination,
+  DateTime day, {
+  required bool last,
+  required ServiceTimes times,
+  required int? maxTransfers,
+  required Set<String> avoid,
+  required RoutingConfig? config,
 }) {
   const never = double.negativeInfinity;
+  final sign = last ? 1 : -1;
   final midnight = DateTime(day.year, day.month, day.day);
   final n = graph.stops.length;
 
-  // Late in the day the traffic is what it is at closing time.
+  // The traffic is what it is at that end of the day.
   final service = <String, _Service>{};
   for (final line in graph.network.lines) {
+    if (avoid.contains(line.id)) continue;
     final window = line.schedule.windowFor(midnight);
     if (window == null) continue;
-    final closing = midnight.add(Duration(minutes: window.endMinute - 1));
+    final then = midnight.add(
+      Duration(minutes: last ? window.endMinute - 1 : window.startMinute),
+    );
+    final opens = window.startMinute * 60, closes = window.endMinute * 60;
     service[line.id] = _Service(
-      opens: window.startMinute * 60,
-      closes: window.endMinute * 60,
-      pace: times.rideFactor(line, closing),
-      wait: times.waitSeconds(line, closing),
+      from: last ? opens : -closes,
+      until: last ? closes : -opens,
+      pace: times.rideFactor(line, then),
+      wait: times.waitSeconds(line, then),
     );
   }
 
-  // How late one may get off at each stop, and be waiting at it.
+  // The limit to get off at each stop, and to be waiting at it.
   final alight = Float64List(n)..fillRange(0, n, never);
   final board = Float64List(n)..fillRange(0, n, never);
-  final egress = graph.accessStops(destination, arriving: true);
+  final egress = graph.accessStops(destination, arriving: true, config: config);
   for (final stop in egress.stops.keys) {
     alight[stop] = double.infinity;
   }
@@ -60,15 +116,15 @@ DateTime? lastDeparture(
     for (final pattern in graph.patterns) {
       final line = service[pattern.line.id];
       if (line == null) continue;
-      // Latest time to pass the first stop and still get off in time.
+      // The limit to pass the first stop and still get off in time.
       var ahead = never;
       for (var pos = pattern.stops.length - 1; pos >= 0; pos--) {
         final s = pattern.stops[pos];
-        final run = pattern.cumSeconds[pos] * line.pace;
+        final run = sign * pattern.cumSeconds[pos] * line.pace;
         if (ahead > never) {
-          final latest = math.min(line.closes, ahead + run - line.wait);
-          if (latest >= line.opens && latest > board[s]) {
-            board[s] = latest.toDouble();
+          final limit = math.min(line.until, ahead + run - sign * line.wait);
+          if (limit >= line.from && limit > board[s]) {
+            board[s] = limit.toDouble();
             improved = true;
           }
         }
@@ -77,31 +133,33 @@ DateTime? lastDeparture(
     }
     if (!improved) break;
     for (var s = 0; s < n; s++) {
-      var latest = math.max(alight[s], board[s]);
+      var limit = math.max(alight[s], board[s]);
       for (final e in graph.transfers[s]) {
-        latest = math.max(latest, board[e.to] - e.seconds);
+        limit = math.max(limit, board[e.to] - sign * e.seconds);
       }
-      alight[s] = latest;
+      alight[s] = limit;
     }
   }
 
   var leave = never;
   for (final MapEntry(key: stop, value: walk)
-      in graph.accessStops(origin).stops.entries) {
-    leave = math.max(leave, board[stop] - walk.seconds);
+      in graph.accessStops(origin, config: config).stops.entries) {
+    leave = math.max(leave, board[stop] - sign * walk.seconds);
   }
-  return leave == never ? null : midnight.add(Duration(seconds: leave.floor()));
+  return leave == never
+      ? null
+      : midnight.add(Duration(seconds: sign * leave.floor()));
 }
 
-/// A line on one day, in seconds from midnight.
+/// A line on one day, in seconds from midnight times the sign of the search.
 class _Service {
   const _Service({
-    required this.opens,
-    required this.closes,
+    required this.from,
+    required this.until,
     required this.pace,
     required this.wait,
   });
 
-  final int opens, closes;
+  final int from, until;
   final double pace, wait;
 }

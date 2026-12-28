@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/clock.dart';
 import '../domain/routing.dart';
 import 'learning.dart';
+import 'route_query.dart';
 
 /// The day whose service is running at [at]: until 4 in the morning it is
 /// still the night before.
@@ -33,5 +34,34 @@ final lastDepartureProvider = FutureProvider.autoDispose
         maxTransfers: key.maxTransfers,
         times: ref.watch(learningProvider).times,
       );
-      return last == null ? null : toFiveMinutes(last);
+      return last == null ? null : _inTime(last);
+    });
+
+/// [last], rounded down to five minutes, with some to spare: who leaves at
+/// that very second may miss it.
+DateTime _inTime(DateTime last) =>
+    toFiveMinutes(last.subtract(const Duration(minutes: 2)));
+
+/// Why the trip of a query, for which no way was found, has none, and when it
+/// does.
+final serviceGapProvider = FutureProvider.autoDispose
+    .family<ServiceGap, RouteQuery>((ref, query) async {
+      final graph = await ref.watch(networkGraphProvider.future);
+      final from = query.departAt ?? ref.watch(clockProvider)();
+      final gap = ServiceGap.find(
+        graph,
+        origin: query.origin.position,
+        destination: query.destination.position,
+        from: from,
+        day: serviceDay(from),
+        times: ref.watch(learningProvider).times,
+        avoid: {
+          for (final id in query.avoid.split(','))
+            if (id.isNotEmpty) id,
+        },
+      );
+      final last = gap.last;
+      return last == null
+          ? gap
+          : ServiceGap(last: _inTime(last), next: gap.next);
     });

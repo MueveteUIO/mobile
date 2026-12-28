@@ -319,6 +319,31 @@ class RaptorRoutePlanner implements RoutePlanner {
     Set<String> avoid = const {},
     Aboard? aboard,
   }) {
+    List<Itinerary> search(RoutingConfig config) => _search(
+      origin: origin,
+      destination: destination,
+      departAt: departAt,
+      criterion: criterion,
+      reducedFare: reducedFare,
+      avoid: avoid,
+      aboard: aboard,
+      config: config,
+    );
+    final found = search(config);
+    // At night the near stops close first: the Metro may be a longer walk.
+    return found.isNotEmpty ? found : search(config.walkingFurther);
+  }
+
+  List<Itinerary> _search({
+    required LatLng origin,
+    required LatLng destination,
+    required DateTime departAt,
+    required RouteCriterion criterion,
+    required bool reducedFare,
+    required Set<String> avoid,
+    required Aboard? aboard,
+    required RoutingConfig config,
+  }) {
     final n = graph.stops.length;
     final rounds = config.maxTransfers + 1;
     final journeys = <_Label>[];
@@ -693,7 +718,12 @@ class RaptorRoutePlanner implements RoutePlanner {
     for (final it in sorted) {
       unique.putIfAbsent(it.signature, () => it);
     }
-    final candidates = unique.values.toList();
+    // One that only waits for another bus of the same corridor is not another
+    // way to go: the first already says to take whichever comes.
+    final candidates = <Itinerary>[];
+    for (final it in unique.values) {
+      if (!candidates.any((kept) => kept.covers(it))) candidates.add(it);
+    }
     final pareto = [
       for (final a in candidates)
         if (!candidates.any((b) => !identical(a, b) && b.dominates(a))) a,

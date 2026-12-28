@@ -260,7 +260,10 @@ abstract final class AppTheme {
           disabledBackgroundColor: cs.onSurface.withValues(alpha: 0.12),
           disabledForegroundColor: cs.onSurface.withValues(alpha: 0.50),
           minimumSize: const Size(64, AppSizes.buttonHeight),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.sm,
+          ),
           textStyle: text.labelLarge,
           shape: const StadiumBorder(),
         ),
@@ -269,7 +272,10 @@ abstract final class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: cs.primary,
           minimumSize: const Size(64, AppSizes.buttonHeight),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.sm,
+          ),
           textStyle: text.labelLarge,
           side: BorderSide(color: cs.outline),
           shape: const StadiumBorder(),

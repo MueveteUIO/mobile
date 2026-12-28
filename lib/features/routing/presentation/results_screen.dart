@@ -14,6 +14,7 @@ import '../../profile/application/settings_controller.dart';
 import '../application/learning.dart';
 import '../application/route_query.dart';
 import '../domain/routing.dart';
+import 'widgets/no_routes.dart';
 import 'widgets/route_card.dart';
 
 /// How the buses run on the holiday [day], after "Hoy es feriado: ".
@@ -195,38 +196,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
             ...options.when(
               data: (list) {
                 if (list.isEmpty) {
-                  final lines = ref.watch(transitNetworkProvider).value?.lines;
-                  final status = lines == null
-                      ? null
-                      : ServiceStatus.at(lines, travelDay);
-                  final resume = status?.resumesAt;
-                  if (resume != null) {
-                    final hhmm =
-                        '${resume.hour.toString().padLeft(2, '0')}:'
-                        '${resume.minute.toString().padLeft(2, '0')}';
-                    return [
-                      EmptyState(
-                        icon: Icons.bedtime_outlined,
-                        title: 'Ya no pasan buses a esta hora',
-                        message:
-                            'Casi toda la red de Quito descansa de noche. '
-                            'El servicio vuelve hacia las $hhmm.',
-                        actionLabel: 'Ver rutas para las $hhmm',
-                        onAction: () => context.pushReplacement(
-                          query.withSort(_sort).leavingAt(resume).location(),
-                        ),
-                      ),
-                    ];
-                  }
-                  return [
-                    EmptyState(
-                      message:
-                          'No encontramos rutas entre estos puntos. Prueba '
-                          'mover el destino o elegir una parada cercana.',
-                      actionLabel: 'Editar búsqueda',
-                      onAction: () => context.pop(),
-                    ),
-                  ];
+                  return [NoRoutes(query: query.withSort(_sort))];
                 }
                 final live = ref.watch(
                   lineStatusesProvider(
@@ -313,18 +283,19 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                AppSpacing.md,
-                AppSpacing.gutter,
-                0,
+            if (options.value?.isEmpty != true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter,
+                  AppSpacing.md,
+                  AppSpacing.gutter,
+                  0,
+                ),
+                child: Text(
+                  'Tiempos estimados: ningún bus de Quito comparte su GPS.',
+                  style: tt.bodySmall,
+                ),
               ),
-              child: Text(
-                'Tiempos estimados: ningún bus de Quito comparte su GPS.',
-                style: tt.bodySmall,
-              ),
-            ),
           ],
         ),
       ),

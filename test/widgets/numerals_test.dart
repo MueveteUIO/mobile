@@ -48,6 +48,7 @@ void main() {
     expect(runs('Toma Ecovía E1 y espera ~6 min'), ['E1', '~6']);
     expect(runs('Las líneas 044A, E1R y Q017'), ['044A', 'E1R', 'Q017']);
     expect(runs('De 05:30 a 21:00. Son 4.'), ['05:30', '21:00', '4']);
+    expect(runs('S31c y Oe13g, a 4,3 km'), ['S31c', 'Oe13g', '4,3']);
   });
 
   final screens = <String, String?>{
