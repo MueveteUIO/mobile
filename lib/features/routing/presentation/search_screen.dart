@@ -400,6 +400,14 @@ class _Suggestions extends ConsumerWidget {
                 place: p,
                 icon: Icons.history,
                 onTap: () => onSelect(p),
+                onLongPress: () => confirmDelete(
+                  context,
+                  title: '¿Quitar «${p.name}»?',
+                  message: 'Ya no saldrá entre tus búsquedas recientes.',
+                  toast: 'Búsqueda eliminada',
+                  onDelete: () =>
+                      ref.read(recentPlacesProvider.notifier).remove(p),
+                ),
               ),
           ],
           // Ideas for the first search only.
@@ -497,6 +505,7 @@ class _PlaceTile extends StatelessWidget {
   const _PlaceTile({
     required this.place,
     required this.onTap,
+    this.onLongPress,
     this.icon,
     this.from,
   });
@@ -504,6 +513,7 @@ class _PlaceTile extends StatelessWidget {
   final Place place;
   final IconData? icon;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// Rider position: shows how far each result is.
   final LatLng? from;
@@ -531,6 +541,7 @@ class _PlaceTile extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
       onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 }

@@ -198,6 +198,18 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 if (list.isEmpty) {
                   return [NoRoutes(query: query.withSort(_sort))];
                 }
+                // The same place twice, or two sides of the same block.
+                if (list.every((it) => it.isWalkOnly && it.walkMeters < 40)) {
+                  return [
+                    EmptyState(
+                      icon: Icons.place_outlined,
+                      title: 'Ya estás ahí',
+                      message: 'La salida y el destino son el mismo lugar.',
+                      actionLabel: 'Cambiar la búsqueda',
+                      onAction: () => context.pop(),
+                    ),
+                  ];
+                }
                 final live = ref.watch(
                   lineStatusesProvider(
                     statusKey([for (final it in list) ...it.lines]),

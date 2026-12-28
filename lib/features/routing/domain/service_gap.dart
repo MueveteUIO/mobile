@@ -18,8 +18,8 @@ class ServiceGap {
   /// From when one can leave again; null when no bus joins the two places.
   final DateTime? next;
 
-  /// The stop nearest to the end that no bus gets near of, if that is why.
-  final FarStop? far;
+  /// The end that no bus gets near of, if that is why.
+  final FarEnd? far;
 
   /// What stops a trip from [origin] to [destination] at [from], for which no
   /// way was found. [day] is the day whose service was running then.
@@ -39,7 +39,7 @@ class ServiceGap {
           .accessStops(end, arriving: arriving, config: further)
           .stops
           .isEmpty) {
-        return ServiceGap(far: FarStop._nearest(graph, end, arriving));
+        return ServiceGap(far: FarEnd._of(graph, end, arriving));
       }
     }
 
@@ -85,27 +85,30 @@ class ServiceGap {
   }
 }
 
-/// A stop too far to walk to.
+/// An end of the trip too far from every stop to walk.
 @immutable
-class FarStop {
-  const FarStop(this.stop, this.meters, {required this.arriving});
+class FarEnd {
+  const FarEnd({required this.arriving, this.stop, this.meters = 0});
 
-  static FarStop? _nearest(NetworkGraph graph, LatLng p, bool arriving) {
+  factory FarEnd._of(NetworkGraph graph, LatLng p, bool arriving) {
     final hit = graph.index
         .nearest(p, k: 1, maxRadiusMeters: 40000)
         .firstOrNull;
-    return hit == null
-        ? null
-        : FarStop(graph.stops[hit.item], hit.distance, arriving: arriving);
+    return FarEnd(
+      arriving: arriving,
+      stop: hit == null ? null : graph.stops[hit.item],
+      meters: hit?.distance ?? 0,
+    );
   }
 
-  final Stop stop;
-
-  /// In a straight line.
-  final double meters;
-
-  /// Whether it is the nearest one to the destination, not to the origin.
+  /// Whether it is the destination, not the origin.
   final bool arriving;
+
+  /// The nearest stop; null when it is in another city.
+  final Stop? stop;
+
+  /// To [stop], in a straight line.
+  final double meters;
 }
 
 /// The next five minutes after [at], with some to spare: a line met just as it

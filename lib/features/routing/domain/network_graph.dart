@@ -65,6 +65,9 @@ class RoutingConfig {
   /// A walk-only option is offered when origin–destination is shorter.
   final double walkOnlyMaxMeters;
 
+  /// Up to here it is offered too, if no bus gets there sooner.
+  double get quickWalkMaxMeters => walkOnlyMaxMeters * 1.5;
+
   /// Extra seconds added to every walking transfer (orientation, stairs).
   final int transferPenaltySeconds;
 

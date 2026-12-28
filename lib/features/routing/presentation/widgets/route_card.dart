@@ -48,7 +48,8 @@ class ItineraryBadges extends StatelessWidget {
                 mode: TransitMode.busUrbano,
                 walk: true,
                 code: "${Fmt.minutes(l.duration)}'",
-                semanticsLabel: 'Camina ${Fmt.minutes(l.duration)} minutos',
+                semanticsLabel:
+                    'Camina ${Fmt.plural(Fmt.minutes(l.duration), 'minuto', 'minutos')}',
               )
             : ModeBadge.line(l.line!),
       );
@@ -108,7 +109,7 @@ class RouteCard extends StatelessWidget {
     ].join(', luego ');
     return [
       'Ruta $position de $total',
-      '${Fmt.minutes(it.duration)} minutos',
+      Fmt.plural(Fmt.minutes(it.duration), 'minuto', 'minutos'),
       Fmt.moneySpoken(it.cost),
       it.transfers == 0
           ? 'sin transbordos'
@@ -117,7 +118,8 @@ class RouteCard extends StatelessWidget {
       'sale a las ${Fmt.time(it.departAt)}, llega a las ${Fmt.eta(it.arriveAt)}',
       ?warning,
       ...labels,
-      if (reportCount > 0) '$reportCount reportes en la ruta',
+      if (reportCount > 0)
+        '${Fmt.plural(reportCount, 'reporte', 'reportes')} en la ruta',
     ].join('. ');
   }
 

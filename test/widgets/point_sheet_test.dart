@@ -92,6 +92,33 @@ void main() {
     await tearDownApp(tester);
   });
 
+  testWidgets('holding a recent search takes only that one away', (
+    tester,
+  ) async {
+    final c = await pumpApp(
+      tester,
+      prefs: {
+        'search.recents': jsonEncode([
+          Place.point(epn, name: 'EPN').toJson(),
+          Place.point(ccElRecreo, name: 'El Recreo').toJson(),
+        ]),
+      },
+    );
+    await pushTo(tester, c, '/search');
+    await tester.longPress(find.text('EPN'));
+    await settle(tester);
+    expect(find.text('¿Quitar «EPN»?'), findsOneWidget);
+    await tester.tap(find.text('Eliminar'));
+    await settle(tester);
+    expect(find.text('EPN'), findsNothing);
+    expect(find.text('El Recreo'), findsOneWidget);
+    expect(
+      c.read(sharedPreferencesProvider).getString('search.recents'),
+      isNot(contains('EPN')),
+    );
+    await tearDownApp(tester);
+  });
+
   test('a name without a proper noun goes in lower case', () {
     expect(Place.point(epn).spoken, 'un punto en el mapa');
     expect(Place.current(epn).spoken, 'tu ubicación');
