@@ -57,6 +57,38 @@ List<LatLng> lineOf(Iterable<WalkPiece> pieces) {
   return out;
 }
 
+/// Up to here a bump is an error of the terrain model, not a climb. The same
+/// ten metres Strava asks for where there is no barometer.
+const double _bump = 10;
+
+/// Metres climbed along [pieces], what goes down not subtracted. Going up
+/// counts from [_bump] on, and so does going down in between: added up one by
+/// one, the errors of every corner turn a flat walk into a hill.
+double climbOf(Iterable<WalkPiece> pieces) {
+  var climb = 0.0, at = 0.0;
+  var low = 0.0, top = 0.0;
+  var climbing = false;
+  for (final piece in pieces) {
+    at += piece.rise;
+    if (climbing) {
+      if (at > top) {
+        climb += at - top;
+        top = at;
+      } else if (at < top - _bump) {
+        climbing = false;
+        low = at;
+      }
+    } else if (at < low) {
+      low = at;
+    } else if (at >= low + _bump) {
+      climb += at - low;
+      climbing = true;
+      top = at;
+    }
+  }
+  return climb;
+}
+
 /// Which way to go at the start of a [WalkStep].
 enum WalkTurn {
   /// Nowhere yet: the walk starts here.

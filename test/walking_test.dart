@@ -138,7 +138,7 @@ void main() {
       final walk = from.walk(spot(200, 0))!;
       expect(walk.meters, closeTo(222.6 + 221.1 + 222.6, 1));
       expect(walk.seconds, closeTo(walk.meters / (5 / 3.6), 1));
-      expect(walk.climb, 0);
+      expect(climbOf(from.pieces(spot(200, 0))), 0);
       final path = from.path(spot(200, 0));
       expect(path.first, spot(0, 0));
       expect(path.last, spot(200, 0));
@@ -156,17 +156,18 @@ void main() {
     test('take longer uphill than back down', () {
       final router = StreetWalks(_block(east: 22));
       final foot = spot(0, 0), top = spot(200, 0);
-      final up = router.from(foot, reach: 2000).walk(top)!;
-      final down = router.from(top, reach: 2000).walk(foot)!;
-      expect(up.climb, closeTo(22, .1));
-      expect(down.climb, 0);
+      final rising = router.from(foot, reach: 2000);
+      final falling = router.from(top, reach: 2000);
+      final up = rising.walk(top)!, down = falling.walk(foot)!;
+      expect(climbOf(rising.pieces(top)), closeTo(22, .1));
+      expect(climbOf(falling.pieces(foot)), 0);
       expect(up.meters, closeTo(down.meters, .01));
       expect(up.seconds, greaterThan(down.seconds + 30));
 
       // Looked at from where it ends, the walk is the same.
       final into = router.into(top, reach: 2000);
       expect(into.walk(foot)!.seconds, closeTo(up.seconds, .01));
-      expect(into.walk(foot)!.climb, closeTo(22, .1));
+      expect(climbOf(into.pieces(foot)), closeTo(22, .1));
       expect(into.path(foot).first, foot);
       expect(into.path(foot).last, top);
     });
@@ -265,9 +266,10 @@ void main() {
       const plaza = LatLng(-0.2202, -78.5123),
           sanJuan = LatLng(-0.2142, -78.5113);
       final walks = graph.walks;
-      final up = walks.from(plaza, reach: 2500).walk(sanJuan)!;
+      final rising = walks.from(plaza, reach: 2500);
+      final up = rising.walk(sanJuan)!;
       final down = walks.from(sanJuan, reach: 2500).walk(plaza)!;
-      expect(up.climb, inInclusiveRange(40, 160));
+      expect(climbOf(rising.pieces(sanJuan)), inInclusiveRange(40, 160));
       expect(up.seconds, greaterThan(down.seconds * 1.1));
     });
 

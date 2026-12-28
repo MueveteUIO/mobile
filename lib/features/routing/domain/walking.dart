@@ -58,16 +58,13 @@ class WalkPace {
 /// A walk between two points.
 class Walk {
   /// Creates a walk.
-  const Walk({required this.seconds, required this.meters, this.climb = 0});
+  const Walk({required this.seconds, required this.meters});
 
   /// Time on foot.
   final double seconds;
 
   /// Metres of street.
   final double meters;
-
-  /// Metres climbed on the way (what goes down is not subtracted).
-  final double climb;
 
   /// [seconds] as a duration.
   Duration get duration => Duration(seconds: seconds.round());
@@ -185,13 +182,13 @@ class _StreetTree implements Walks {
   // One slot per junction reached.
   final Map<int, int> _slot = {};
   final List<int> _node = [];
-  final List<double> _cost = [], _seconds = [], _meters = [], _climb = [];
+  final List<double> _cost = [], _seconds = [], _meters = [];
   final List<int> _parent = []; // slot walked from, or -1
   final List<int> _edge = [];
 
-  /// Seconds, cost and climb over the share [part] of [edge], entered by its
+  /// Seconds and cost over the share [part] of [edge], entered by its
   /// first end or, with [flipped], by its second.
-  ({double seconds, double cost, double meters, double climb}) _over(
+  ({double seconds, double cost, double meters}) _over(
     int edge,
     double part, {
     required bool flipped,
@@ -206,7 +203,6 @@ class _StreetTree implements Walks {
       seconds: seconds,
       cost: seconds * WalkPace.dislike(kind),
       meters: meters,
-      climb: math.max(0, rise),
     );
   }
 
@@ -218,7 +214,6 @@ class _StreetTree implements Walks {
       double cost,
       double seconds,
       double meters,
-      double climb,
       int parent,
       int edge,
     ) {
@@ -229,7 +224,6 @@ class _StreetTree implements Walks {
         _cost[known] = cost;
         _seconds[known] = seconds;
         _meters[known] = meters;
-        _climb[known] = climb;
         _parent[known] = parent;
         _edge[known] = edge;
         heap.push(cost, known);
@@ -241,7 +235,6 @@ class _StreetTree implements Walks {
       _cost.add(cost);
       _seconds.add(seconds);
       _meters.add(meters);
-      _climb.add(climb);
       _parent.add(parent);
       _edge.add(edge);
       heap.push(cost, slot);
@@ -255,7 +248,6 @@ class _StreetTree implements Walks {
       off + toFirst.cost,
       off + toFirst.seconds,
       start.offset + toFirst.meters,
-      toFirst.climb,
       -1,
       start.edge,
     );
@@ -264,7 +256,6 @@ class _StreetTree implements Walks {
       off + toSecond.cost,
       off + toSecond.seconds,
       start.offset + toSecond.meters,
-      toSecond.climb,
       -1,
       start.edge,
     );
@@ -281,7 +272,6 @@ class _StreetTree implements Walks {
           cost + o.cost,
           _seconds[slot] + o.seconds,
           _meters[slot] + o.meters,
-          _climb[slot] + o.climb,
           slot,
           edge,
         );
@@ -296,10 +286,7 @@ class _StreetTree implements Walks {
     var least = double.infinity;
     final off = at.offset / router.pace.flatMs;
 
-    void offer(
-      int? slot,
-      ({double seconds, double cost, double meters, double climb}) last,
-    ) {
+    void offer(int? slot, ({double seconds, double cost, double meters}) last) {
       final cost = (slot == null ? 0 : _cost[slot]) + last.cost;
       if (cost >= least) return;
       // From a junction the way to the street is already counted.
@@ -317,7 +304,6 @@ class _StreetTree implements Walks {
               before +
               last.meters +
               at.offset,
-          climb: (slot == null ? 0 : _climb[slot]) + last.climb,
         ),
         at: at,
         slot: slot,

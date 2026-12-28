@@ -31,7 +31,34 @@ List<String> _words(List<WalkPiece> pieces) => [
   for (final step in walkSteps(pieces)) walkWords(step),
 ];
 
+/// Metres climbed where the ground goes up and down by [rises].
+double _climb(List<double> rises) => climbOf([
+  for (final (i, rise) in rises.indexed)
+    _piece((i * 20, 0), (i * 20 + 20, 0), rise: rise),
+]);
+
 void main() {
+  group('climb', () {
+    test('ups and downs of a flat street are not a hill', () {
+      expect(_climb([4, -3, 5, -6, 7, -5, 4, -4]), 0);
+      expect(_climb([]), 0);
+    });
+
+    test('a hill counts whole, also in small pieces', () {
+      expect(_climb([3, 3, 3, 3, 3, 3]), closeTo(18, .01));
+      expect(_climb([-8, 3, 4, -2, 6, 5]), closeTo(16, .01));
+    });
+
+    test('a dip on the way up is not climbed twice', () {
+      expect(_climb([12, -6, 6, 10]), closeTo(22, .01));
+    });
+
+    test('two hills count both, going down counts nothing', () {
+      expect(_climb([20, -15, 18]), closeTo(38, .01));
+      expect(_climb([-30, -12]), 0);
+    });
+  });
+
   group('corners', () {
     test('a turn is told by the street it goes into', () {
       final steps = walkSteps([

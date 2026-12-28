@@ -739,7 +739,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       duration: Duration(seconds: walk.seconds.round()),
       startTime: depart,
       distanceMeters: walk.meters,
-      climbMeters: walk.climb,
+      climbMeters: climbOf(pieces),
       steps: walkSteps(pieces),
     );
     return Itinerary(
@@ -760,7 +760,6 @@ class RaptorRoutePlanner implements RoutePlanner {
     // A walk goes through the stops of its path, one at a time.
     Leg traced(Leg leg) {
       final pieces = <WalkPiece>[];
-      var climb = 0.0;
       for (var i = 0; i + 1 < leg.path.length; i++) {
         final a = leg.path[i], b = leg.path[i + 1];
         final starts = leg.from.id == 'origin' && i == 0;
@@ -775,11 +774,10 @@ class RaptorRoutePlanner implements RoutePlanner {
               );
         final other = ends && !starts ? a : b;
         pieces.addAll(walks.pieces(other));
-        climb += walks.walk(other)?.climb ?? 0;
       }
       return leg.copyWith(
         path: lineOf(pieces),
-        climbMeters: climb,
+        climbMeters: climbOf(pieces),
         steps: walkSteps(pieces),
       );
     }
