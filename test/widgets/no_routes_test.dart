@@ -111,4 +111,19 @@ void main() {
     expect(find.byType(OutlinedButton), findsOneWidget);
     await tearDownApp(tester);
   });
+
+  testWidgets('a link to nowhere says so, and leads back to the map', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester);
+    await pushTo(tester, c, '/paradas/la-que-no-existe');
+    expect(find.text('Esta pantalla no existe'), findsOneWidget);
+    expect(find.textContaining('Page'), findsNothing);
+    expectNoLayoutErrors(tester);
+    await tester.tap(find.text('Ir al mapa'));
+    await settle(tester);
+    expect(find.text('Esta pantalla no existe'), findsNothing);
+    expect(find.text('¿A dónde vas?'), findsWidgets);
+    await tearDownApp(tester);
+  });
 }

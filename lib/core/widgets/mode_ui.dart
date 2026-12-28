@@ -121,7 +121,7 @@ class ApproxDataChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Semantics(
-      label: 'Dato aproximado: aún no lo verificamos en campo.',
+      label: '$text: aún no lo verificamos en campo.',
       excludeSemantics: true,
       child: Container(
         constraints: const BoxConstraints(minHeight: 24),

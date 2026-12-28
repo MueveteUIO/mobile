@@ -70,6 +70,25 @@ void main() {
     });
   });
 
+  test('the quickest of the same minutes is the simplest', () {
+    // Twenty seconds nobody sees do not pay for another bus.
+    final plain = _option(ride: 50);
+    final dear = _option(ride: 50, transfers: 1, cost: 0.9);
+    final hasty = Itinerary(
+      legs: dear.legs,
+      duration: dear.duration - const Duration(seconds: 20),
+      cost: dear.cost,
+      transfers: dear.transfers,
+      walkMeters: dear.walkMeters,
+      departAt: dear.departAt,
+    );
+    for (final criterion in [RouteCriterion.fastest, RouteCriterion.cheapest]) {
+      final items = [hasty, plain];
+      sortItineraries(items, criterion);
+      expect(items.first, same(plain), reason: criterion.name);
+    }
+  });
+
   group('expected wait', () {
     test('irregular service waits longer than half the headway', () {
       const times = TimetableTimes();

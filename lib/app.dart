@@ -10,6 +10,7 @@ import 'core/notifications.dart';
 import 'core/platform/home_widget.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/adaptive.dart';
+import 'core/widgets/state_views.dart';
 import 'features/lines/presentation/line_detail_screen.dart';
 import 'features/lines/presentation/line_map_screen.dart';
 import 'features/lines/presentation/lines_screen.dart';
@@ -45,6 +46,17 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     navigatorKey: _rootKey,
     initialLocation: onboarded ? '/' : '/onboarding',
+    // A link from outside the app, or an old one.
+    errorBuilder: (context, _) => Scaffold(
+      appBar: AppBar(automaticallyImplyLeading: false),
+      body: EmptyState(
+        icon: Icons.wrong_location_outlined,
+        title: 'Esta pantalla no existe',
+        message: 'El enlace está incompleto o es de otra versión de la app.',
+        actionLabel: 'Ir al mapa',
+        onAction: () => context.go('/'),
+      ),
+    ),
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),

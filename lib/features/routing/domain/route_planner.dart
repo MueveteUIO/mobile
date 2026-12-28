@@ -33,8 +33,11 @@ abstract class RoutePlanner {
 }
 
 /// Sorts [items] in place by [criterion] (ties: duration, transfers, cost).
+/// Two trips of the same minutes, as they are shown, last the same: nobody
+/// changes buses or pays more for twenty seconds.
 void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
-  int byDuration(Itinerary a, Itinerary b) => a.duration.compareTo(b.duration);
+  int minutes(Itinerary i) => (i.duration.inSeconds / 60).round();
+  int byDuration(Itinerary a, Itinerary b) => minutes(a).compareTo(minutes(b));
   int byCost(Itinerary a, Itinerary b) =>
       (a.cost * 100).round().compareTo((b.cost * 100).round());
   int byTransfers(Itinerary a, Itinerary b) =>
@@ -49,7 +52,8 @@ void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
       final c = cmp(a, b);
       if (c != 0) return c;
     }
-    return a.walkMeters.compareTo(b.walkMeters);
+    final walk = a.walkMeters.compareTo(b.walkMeters);
+    return walk != 0 ? walk : a.duration.compareTo(b.duration);
   });
 }
 

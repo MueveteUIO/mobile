@@ -24,6 +24,13 @@ Por eso aparece la opción de caminar hasta la parada donde empieza el tramo bar
 Si dos opciones se hacen igual (cada tramo, con la misma línea o con otra que ya aparece como
 «la que pase primero»), se enseña solo la que no es más lenta ni más cara.
 
+Los horarios son estimados, así que ganar un par de minutos no es ganar. Una opción con un bus más, o
+más cara, se enseña solo si llega más de 3 minutos antes (o el 3 % del viaje, si es más) o si ahorra
+más de 300 m a pie. Si usa otras líneas se queda como plan B: «Si no pasa…».
+
+Ir a pie se ofrece hasta 2 km en línea recta, y hasta 3 km cuando ningún bus llega antes. Un bus que
+no gana tiempo ni ahorra 500 m a pie no se enseña.
+
 Al bus se camina hasta 1 km. Si así no sale ninguna ruta, se busca otra vez hasta 2 km: a las
 diez de la noche la parada de la esquina puede estar vacía y la avenida todavía no.
 
@@ -316,6 +323,17 @@ Lo decide la API con Bayes y dos testigos
 ([`database`](https://github.com/MueveteUIO/database)). La app pregunta «¿No
 pasa?» cuando esperas el doble de lo normal, entre 8 y 60 minutos, y ofrece otra
 ruta sin esa línea.
+
+## Buscar un lugar
+
+Quien escribe un nombre quiere ese lugar; quien escribe «farmacia» quiere la de al lado. Si lo escrito
+es un tipo de lugar, en singular o en plural, la cercanía pesa más que el nombre (`_nearestOfKind`, en
+`place_index.dart`), y los lugares que todo el mundo conoce siguen teniendo ventaja. Un lugar guardado
+que se llame así va primero.
+
+«10 de Agosto y Colón» es el punto donde se tocan las dos calles en la misma red por la que se camina.
+Si hay varias esquinas con esos nombres, y cada pueblo tiene su Bolívar y su Sucre, gana la que tiene
+más calle de las dos alrededor. Entre parecidas, la más cercana.
 
 ## Fuentes
 

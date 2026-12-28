@@ -16,6 +16,7 @@ import '../../planner/application/saved_places.dart';
 import '../application/places.dart';
 import '../application/point_names.dart';
 import '../application/route_query.dart';
+import '../domain/routing.dart' show streetsProvider;
 import 'widgets/depart_time_button.dart';
 
 enum _Field { origin, destination }
@@ -434,6 +435,7 @@ class _Suggestions extends ConsumerWidget {
       saved: [for (final s in saved) s.asPlace],
       pois: ref.watch(placeIndexProvider).value,
       roads: ref.watch(roadNetworkProvider).value,
+      streets: ref.watch(streetsProvider),
       near: near,
     );
     final network = net.value;

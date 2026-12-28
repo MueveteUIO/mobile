@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/widgets/formatters.dart';
 import '../../map/traffic/road_network.dart';
+import '../domain/routing.dart' show StreetGraph;
 import 'place_index.dart';
 import 'place_words.dart';
 import 'places.dart';
@@ -11,6 +13,7 @@ import 'places.dart';
 final _cornerRe = RegExp(r'^(.+?)\s+(?:y|e|con|esq|esquina|&)\s+(.+)$');
 
 final _roadNames = Expando<Map<String, List<String>>>();
+final _streetNames = Expando<List<List<String>>>();
 
 bool _covers(List<String> query, List<String> name) =>
     query.every((q) => name.any((n) => n.startsWith(q)));
@@ -32,7 +35,7 @@ String _pretty(String raw) {
 String cornerName(String a, String b) => '${_street(a)} y ${_street(b)}';
 
 String _street(String name) {
-  final short = name.replaceFirst(RegExp('^(?:Avenida|Calle) '), '');
+  final short = name.replaceFirst(RegExp(r'^(?:Avenida|Av\.|Calle) '), '');
   return short[0].toUpperCase() + short.substring(1);
 }
 
@@ -88,15 +91,137 @@ String _street(String name) {
   return best == null ? null : (best, at!);
 }
 
-/// Parses "A y B" (also "A con B", "A esquina B") and places the corner:
-/// first on the road network (exact crossing of the two streets), else as
-/// the consensus of business addresses that name both streets.
-Place? findIntersection(String query, {RoadNetwork? roads, PlaceIndex? pois}) {
+/// The corner of the streets called [a] and [b], from [streets], or null when
+/// they do not meet.
+///
+/// Every town has its Bolívar and its Sucre. A corner counts by how much of
+/// both streets there is around it, so that of two avenues comes before that
+/// of two lanes; between corners alike, the one nearest to [near].
+({LatLng at, String a, String b})? cornerOf(
+  List<String> a,
+  List<String> b,
+  StreetGraph streets, {
+  LatLng? near,
+}) {
+  final names = _streetNames[streets] ??= [
+    for (final n in streets.names) searchTokens(n),
+  ];
+  // Which of the two each name is: 1, 2, or 0 for neither (or for both).
+  final side = Uint8List(names.length);
+  for (final (i, name) in names.indexed) {
+    final inA = _covers(a, name), inB = _covers(b, name);
+    if (inA != inB) side[i] = inA ? 1 : 2;
+  }
+  int sideOf(int edge) => switch (streets.nameAt(edge)) {
+    -1 => 0,
+    final n => side[n],
+  };
+  final edges = [
+    for (var e = 0; e < streets.edges; e++)
+      if (sideOf(e) != 0) e,
+  ];
+  final ends = [<int>{}, <int>{}];
+  for (final e in edges) {
+    ends[sideOf(e) - 1].addAll([streets.firstOf(e), streets.secondOf(e)]);
+  }
+  LatLng at(int node) {
+    final (lat, lng) = streets.positionOf(node);
+    return LatLng(lat / 1e5, lng / 1e5);
+  }
+
+  double apart(LatLng p, LatLng q) =>
+      quickMeters(p.latitude, p.longitude, q.latitude, q.longitude);
+
+  // They share a corner or, with a lane for each way or a roundabout between
+  // them, come this close.
+  const reach = 40.0;
+  var corners = [for (final n in ends[0].intersection(ends[1])) at(n)];
+  if (corners.isEmpty) {
+    final others = [for (final n in ends[1]) at(n)];
+    corners = [
+      for (final p in ends[0].map(at))
+        for (final q in others)
+          if (apart(p, q) < reach)
+            LatLng(
+              (p.latitude + q.latitude) / 2,
+              (p.longitude + q.longitude) / 2,
+            ),
+    ];
+  }
+  if (corners.isEmpty) return null;
+
+  // An avenue crosses another at up to four points: they are one corner.
+  final groups = <List<LatLng>>[];
+  for (final c in corners) {
+    final group = groups.where((g) => apart(g.first, c) < 120).firstOrNull;
+    group == null ? groups.add([c]) : group.add(c);
+  }
+  double middle(Iterable<double> xs) => xs.reduce((x, y) => x + y) / xs.length;
+  final spots = [
+    for (final g in groups)
+      LatLng(
+        middle(g.map((p) => p.latitude)),
+        middle(g.map((p) => p.longitude)),
+      ),
+  ];
+  final around = [
+    for (final s in spots)
+      edges.fold(
+        0.0,
+        (sum, e) => apart(s, at(streets.firstOf(e))) < 1000
+            ? sum + streets.metersOf(e)
+            : sum,
+      ),
+  ];
+  final most = around.reduce(math.max);
+  var best = around.indexOf(most);
+  if (near != null) {
+    for (final (i, s) in spots.indexed) {
+      if (around[i] > most / 2 && apart(s, near) < apart(spots[best], near)) {
+        best = i;
+      }
+    }
+  }
+  String called(int which) {
+    final here = edges.where((e) => sideOf(e) == which).toList()
+      ..sort(
+        (x, y) => apart(
+          spots[best],
+          at(streets.firstOf(x)),
+        ).compareTo(apart(spots[best], at(streets.firstOf(y)))),
+      );
+    return streets.nameOf(here.first)!;
+  }
+
+  return (at: spots[best], a: called(1), b: called(2));
+}
+
+/// Parses "A y B" (also "A con B", "A esquina B") and places the corner: on
+/// [streets], which has them all, or on [roads] while those load; else as the
+/// consensus of business addresses that name both streets.
+Place? findIntersection(
+  String query, {
+  StreetGraph? streets,
+  RoadNetwork? roads,
+  PlaceIndex? pois,
+  LatLng? near,
+}) {
   final m = _cornerRe.firstMatch(normalizeForSearch(query));
   if (m == null) return null;
   final a = searchTokens(m.group(1)!);
   final b = searchTokens(m.group(2)!);
   if (a.isEmpty || b.isEmpty) return null;
+
+  if (streets != null) {
+    if (cornerOf(a, b, streets, near: near) case final c?) {
+      return Place(
+        name: cornerName(c.a, c.b),
+        subtitle: 'Intersección',
+        position: c.at,
+        kind: PlaceKind.intersection,
+      );
+    }
+  }
 
   if (roads != null) {
     final names = _roadNames[roads] ??= {

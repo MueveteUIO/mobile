@@ -47,7 +47,8 @@ class _Word {
 /// other word against the candidate's tokens. Name tokens count fully, what
 /// it is ("Colegio") almost, subtitle/address tokens at 0.6. Score adds the
 /// place's prior
-/// (popularity/confidence) and a proximity decay exp(-d / 4 km).
+/// (popularity/confidence) and a proximity decay exp(-d / 4 km). Whoever
+/// writes just "farmacia" wants the one next door: see [_nearestOfKind].
 class PlaceIndex {
   PlaceIndex._(
     this.places,
@@ -59,10 +60,12 @@ class PlaceIndex {
     this._docTok,
     this._nameCount,
     this._otherNames,
+    this._ofKind,
   );
 
   /// Indexes [places]; [priors] (0-100), [aliases] (extra names) and [kinds]
-  /// (what each one is) are parallel to it when given.
+  /// (what each one is, "Panadería / Cafetería" when it is two things) are
+  /// parallel to it when given.
   factory PlaceIndex.build(
     List<Place> places, {
     List<int>? priors,
@@ -73,6 +76,7 @@ class PlaceIndex {
     final perDoc = <List<int>>[];
     final others = <int, List<List<int>>>{};
     final nameCount = Uint8List(places.length);
+    final ofKind = <String, List<int>>{};
     for (var d = 0; d < places.length; d++) {
       final p = places[d];
       final toks = <int>[];
@@ -95,8 +99,13 @@ class PlaceIndex {
         }
         (others[d] ??= []).add([for (final x in t) ids[x]!]);
       }
-      for (final t in searchTokens(kinds?[d] ?? '')) {
-        add(t, _inKind);
+      for (final kind in (kinds?[d] ?? '').split('/')) {
+        final said = searchTokens(kind);
+        if (said.isEmpty) continue;
+        (ofKind[said.join(' ')] ??= []).add(d);
+        for (final t in said) {
+          add(t, _inKind);
+        }
       }
       for (final t in searchTokens(p.subtitle ?? '')) {
         add(t, _inAddress);
@@ -163,6 +172,7 @@ class PlaceIndex {
             for (final n in value) [for (final t in n) remap[t]],
           ],
       },
+      ofKind,
     );
   }
 
@@ -186,6 +196,9 @@ class PlaceIndex {
 
   /// Vocabulary ids of each other name of a place, by place.
   final Map<int, List<List<int>>> _otherNames;
+
+  /// The places of each kind, by the words for it.
+  final Map<String, List<int>> _ofKind;
 
   int get length => places.length;
 
@@ -338,8 +351,15 @@ class PlaceIndex {
       if (!beside && text >= 1) last = math.min(last, score);
     }
 
+    final nearest = near == null
+        ? const <int, double>{}
+        : _nearestOfKind(tokens, words, near, knownBias);
     for (final d in _seeds(words)) {
+      if (nearest.containsKey(d)) continue;
       if (_text(d, words) case final text?) offer(d, text);
+    }
+    for (final MapEntry(key: d, value: score) in nearest.entries) {
+      scores[d] = score + bias;
     }
     if (words.length > 1) {
       _nearNamed(words, (d, text) => offer(d, text, beside: true));
@@ -350,6 +370,42 @@ class PlaceIndex {
         PlaceHit(places[d], score),
     ]..sort((x, y) => y.score.compareTo(x.score));
     return hits.length > limit ? hits.sublist(0, limit) : hits;
+  }
+
+  /// "Farmacia", "bancos", "centro comercial": what is asked for is any of
+  /// them, so how near it is counts for more than its name. What everybody
+  /// knows still goes before what nobody does. Empty when [tokens] are not
+  /// the words for a kind of place.
+  Map<int, double> _nearestOfKind(
+    List<String> tokens,
+    List<_Word> words,
+    LatLng near,
+    double knownBias,
+  ) {
+    final ofKind = {for (final kind in oneAndMany(tokens)) ...?_ofKind[kind]};
+    // A kind of three places is more of a name ("Golf").
+    if (ofKind.length < 5) return const {};
+    bool named(int d) => words.every((w) {
+      for (var k = _docOff[d]; k < _docOff[d] + _nameCount[d]; k++) {
+        if (w.weight(_docTok[k] >> 2, _vocab) == 1) return true;
+      }
+      return false;
+    });
+    return {
+      for (final d in {...ofKind, ..._seeds(words).where(named)})
+        d: () {
+          final far = _far(d, near);
+          final known = places[d].kind == PlaceKind.landmark;
+          return 1.2 +
+              (named(d) ? 0.1 : 0) +
+              (known ? knownBias : 0) +
+              // "Junto al hospital" is not a hospital.
+              (ofKind.contains(d) ? 0 : -0.6) +
+              _prior[d] / 100 * (known ? 0.35 : 0.1) +
+              0.4 * math.exp(-far / 4000) +
+              0.5 * math.exp(-far / 800);
+        }(),
+    };
   }
 
   double _far(int d, LatLng from) {
