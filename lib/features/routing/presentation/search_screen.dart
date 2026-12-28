@@ -234,16 +234,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           title: const Text('Usar mi ubicación'),
                           onTap: _useMyLocation,
                         ),
-                      ListTile(
-                        leading: const Icon(Icons.map_outlined),
-                        title: const Text('Elegir en el mapa'),
-                        onTap: _pickOnMap,
-                      ),
+                      _PickOnMapTile(onTap: _pickOnMap),
                     ],
                     _Suggestions(
                       query: _ctrl.text,
                       field: _active,
                       onSelect: _select,
+                      onPickOnMap: _pickOnMap,
                     ),
                   ],
                 ),
@@ -367,11 +364,13 @@ class _Suggestions extends ConsumerWidget {
     required this.query,
     required this.field,
     required this.onSelect,
+    required this.onPickOnMap,
   });
 
   final String query;
   final _Field field;
   final ValueChanged<Place> onSelect;
+  final VoidCallback onPickOnMap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -458,9 +457,24 @@ class _Suggestions extends ConsumerWidget {
         else
           for (final p in results)
             _PlaceTile(place: p, from: near, onTap: () => onSelect(p)),
+        // A place we do not have is still somewhere on the map.
+        _PickOnMapTile(onTap: onPickOnMap),
       ],
     );
   }
+}
+
+class _PickOnMapTile extends StatelessWidget {
+  const _PickOnMapTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.map_outlined),
+    title: const Text('Elegir en el mapa'),
+    onTap: onTap,
+  );
 }
 
 /// A bus among the places: same shape as [_PlaceTile], so the names line up.

@@ -116,8 +116,72 @@ void main() {
       expect(i.search(queryTokens('la y')).single.place.name, 'La Y');
     });
 
-    test('every word must match', () {
-      expect(index.search(queryTokens('hornero farmacia')), isEmpty);
+    test('a word too many does not hide the place', () {
+      final r = index.search(queryTokens('hornero quitumbe sucursal'));
+      expect(r.first.place.name, 'El Hornero Quitumbe');
+      // Whoever has every word leaves no room for whoever lacks one.
+      final all = index.search(queryTokens('hornero quitumbe'));
+      expect(all.single.place.name, 'El Hornero Quitumbe');
+    });
+
+    test('nothing in common finds nothing', () {
+      expect(index.search(queryTokens('zapateria quitasueño')), isEmpty);
+    });
+
+    test('a word that starts the kind counts less than the name', () {
+      final index = PlaceIndex.build(
+        [
+          poi('Urbanización Plaza del Sol', -0.20, -78.49),
+          poi('Edificio Urban Plaza', -0.21, -78.48),
+          poi('Conjunto Plaza Norte', -0.10, -78.47),
+        ],
+        kinds: const ['Urbanización', 'Edificio', 'Urbanización'],
+      );
+      // "Edificio", not said, does not push it down either.
+      expect(
+        index.search(queryTokens('urban plaza')).first.place.name,
+        'Edificio Urban Plaza',
+      );
+      expect(
+        index.search(queryTokens('urbanizacion plaza')).first.place.name,
+        'Urbanización Plaza del Sol',
+      );
+    });
+
+    test('says bulevar, boulevard or blvd', () {
+      final index = PlaceIndex.build([
+        poi('Bulevar de las Naciones Unidas', -0.176, -78.48),
+        poi('Naciones', -0.18, -78.48),
+      ]);
+      for (final said in ['bulevar', 'boulevard', 'blvd']) {
+        expect(
+          index.search(queryTokens('$said naciones')).first.place.name,
+          startsWith('Bulevar'),
+          reason: said,
+        );
+      }
+    });
+
+    test('a business near a place named after it', () {
+      final i = PlaceIndex.build(
+        [
+          Place(
+            name: 'El Condado Shopping',
+            subtitle: 'Centro comercial, norte de Quito',
+            position: const LatLng(-0.1030, -78.4900),
+            kind: PlaceKind.landmark,
+          ),
+          poi('Ferretería Clavito', -0.1085, -78.4925),
+          poi('Ferretería Clavito', -0.2900, -78.5400),
+          poi('Clavito Condado', -0.2000, -78.5000),
+        ],
+        priors: [90, 50, 50, 50],
+      );
+      final r = i.search(queryTokens('clavito condado'));
+      // The one called so goes first, wherever it is; then the one nearby.
+      expect(r.first.place.name, 'Clavito Condado');
+      expect(r[1].place.position.latitude, closeTo(-0.1085, 1e-6));
+      expect(r, hasLength(2));
     });
   });
 
@@ -180,13 +244,16 @@ void main() {
 
     test('leaves out a business that repeats a known place', () {
       final index = buildPoiIndex((
-        pois:
-            '{"categories":["Universidad"],"groups":["educacion"],"places":['
-            '["EPN",0,-21020,-7848900,"",80],["EPN",0,-30000,-7855000,"",80]]}',
-        curated: null,
-        known:
-            '{"kinds":[["Universidad","educacion"]],"places":['
-            '["Escuela Politécnica Nacional",0,-21000,-7848900,100,"centro de Quito","EPN"]]}',
+        lists: (
+          pois:
+              '{"categories":["Universidad"],"groups":["educacion"],"places":['
+              '["EPN",0,-21020,-7848900,"",80],["EPN",0,-30000,-7855000,"",80]]}',
+          curated: null,
+          known:
+              '{"kinds":[["Universidad","educacion"]],"places":['
+              '["Escuela Politécnica Nacional",0,-21000,-7848900,100,"centro de Quito","EPN"]]}',
+          sites: null,
+        ),
         now: DateTime(2026, 12, 22),
       ));
       final r = index.search(queryTokens('epn'));
@@ -196,11 +263,34 @@ void main() {
       expect(r.map((h) => h.place.position.latitude), [-0.21, -0.3]);
     });
 
+    test('buildings: once each, by their initials and in two words', () {
+      final index = buildPoiIndex((
+        lists: (
+          pois:
+              '{"categories":["Oficina","Ferretería"],"groups":["servicios","compras"],"places":['
+              '["Edificio Los Capulíes",0,-18000,-7848000,"",60],'
+              '["MegaClavo",1,-19000,-7849000,"Av. Colón",60]]}',
+          curated: null,
+          known: null,
+          sites:
+              '{"kinds":[["Edificio","servicios"],["Oficina pública","gobierno"]],"places":['
+              '["Los Capulíes",0,-18010,-7848010,48,"Av. de los Shyris"],'
+              '["Instituto Nacional de Meteorología",1,-17000,-7848500,46,"","Inamhi"]]}',
+        ),
+        now: DateTime(2026, 12),
+      ));
+      Place first(String q) => index.search(queryTokens(q)).first.place;
+      final one = index.search(queryTokens('edificio los capulies'));
+      expect(one.single.place.subtitle, 'Edificio, Av. de los Shyris');
+      expect(first('inamhi').name, 'Instituto Nacional de Meteorología');
+      expect(first('INM').name, 'Instituto Nacional de Meteorología');
+      expect(first('inamhi').subtitle, 'Oficina pública');
+      expect(first('mega clavo').name, 'MegaClavo');
+    });
+
     test('parses the compact asset and the curated openings', () {
       final index = buildPoiIndex((
-        pois: pois,
-        curated: curated,
-        known: null,
+        lists: (pois: pois, curated: curated, known: null, sites: null),
         now: DateTime(2026, 11, 19),
       ));
       expect(index.length, 2);
@@ -237,9 +327,13 @@ void main() {
     late RoadNetwork roads;
     setUpAll(() {
       index = buildPoiIndex((
-        pois: File('assets/data/places_uio.json').readAsStringSync(),
-        curated: File('assets/data/places_curated_uio.json').readAsStringSync(),
-        known: File('assets/data/known_uio.json').readAsStringSync(),
+        lists: (
+          pois: File('assets/data/places_uio.json').readAsStringSync(),
+          curated: File('assets/data/places_curated_uio.json')
+              .readAsStringSync(),
+          known: File('assets/data/known_uio.json').readAsStringSync(),
+          sites: File('assets/data/sites_uio.json').readAsStringSync(),
+        ),
         now: DateTime(2026, 11, 19),
       ));
       roads = RoadNetwork.parse(
@@ -297,12 +391,75 @@ void main() {
         'la marin': 'Playón de La Marín',
         'rio coca': 'Terminal Río Coca',
         'mercado central': 'Mercado Central',
+        'la y': 'La Y',
+        'calle la ronda': 'La Ronda',
+        'toctiuco': 'Toctiuco',
+        'pisuli': 'Pisulí',
+        'la colmena': 'La Colmena',
+        'la lucha de los pobres': 'Lucha de los Pobres',
+        'carcelen bajo': 'Carcelén Bajo',
+        'quitumbe': 'Quitumbe',
       };
       const centre = LatLng(-0.19, -78.49);
       expect({
         for (final q in wanted.keys)
           q: searchPlaces(q, near: centre, pois: index).firstOrNull?.name,
       }, wanted);
+    });
+
+    test('of two neighbourhoods called the same, the one with buses', () {
+      // Each name is also a hamlet in Calacalí, Lloa or the valleys.
+      const wanted = {
+        'la magdalena': LatLng(-0.244, -78.526),
+        'san blas': LatLng(-0.219, -78.506),
+        'rumipamba': LatLng(-0.181, -78.497),
+        'san juan': LatLng(-0.216, -78.511),
+        'santa clara': LatLng(-0.201, -78.500),
+      };
+      for (final MapEntry(:key, :value) in wanted.entries) {
+        final found = searchPlaces(key, pois: index).first;
+        final off = const Distance().as(
+          LengthUnit.Kilometer,
+          found.position,
+          value,
+        );
+        expect(off, lessThan(1.5), reason: '$key: ${found.position}');
+      }
+    });
+
+    test('concrete places, as people write them', () {
+      const wanted = {
+        'centro comercial atahualpa': 'Centro Comercial Atahualpa',
+        'cc atahualpa': 'Centro Comercial Atahualpa',
+        'placita de kirk': 'La Placita de Kirk',
+        'edificio cuarzo': 'Edificio Cuarzo',
+        'torre 1492': 'Torre 1492',
+        'colegio mejia': 'Colegio Mejía',
+        'cne': 'CNE - Consejo Nacional Electoral',
+        'cancilleria': 'Cancillería',
+        'prefectura': 'Prefectura de Pichincha',
+        'teatro nacional': 'Casa de la Cultura Ecuatoriana',
+        'el ciclista': 'Redondel del Ciclista',
+        'universidad amawtay wasi': 'Universidad Amawtay Wasi',
+        'uiniaw': 'Universidad Amawtay Wasi',
+        'sendero escondido': 'Parque El Sendero Escondido',
+        'administracion zonal quitumbe': 'Administración Zonal Quitumbe',
+        'mercado mayorista': 'Mercado Mayorista',
+        'banco central': 'Banco Central del Ecuador',
+        'solca': 'Hospital de Solca',
+        'aeropuerto viejo': 'Parque Bicentenario',
+      };
+      const centre = LatLng(-0.19, -78.49);
+      expect({
+        for (final q in wanted.keys)
+          q: searchPlaces(q, near: centre, pois: index).firstOrNull?.name,
+      }, wanted);
+    });
+
+    test('La Y is where 10 de Agosto, América and La Prensa meet', () {
+      final p = searchPlaces('la y', pois: index).first;
+      expect(p.subtitle, 'Sector, norte de Quito');
+      expect(p.position.latitude, closeTo(-0.1675, 0.003));
     });
 
     test('the name on the sign comes before an old name', () {

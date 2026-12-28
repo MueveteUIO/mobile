@@ -231,6 +231,7 @@ void main() {
       await tester.enterText(fields.last, 'zzzxq');
       await settle(tester, 5);
       expect(find.textContaining('No encontramos'), findsOneWidget);
+      expect(find.text('Elegir en el mapa'), findsOneWidget);
       // The name of a bus leads to its line.
       final line = c
           .read(transitNetworkProvider)
