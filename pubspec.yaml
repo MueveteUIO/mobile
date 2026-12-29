@@ -46,7 +46,7 @@ dependencies:
   flutter_rotation_sensor: ^0.4.1
   maplibre_gl: 0.28.1
   http: ^1.7.0
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
 
