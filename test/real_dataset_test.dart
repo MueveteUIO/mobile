@@ -236,7 +236,8 @@ void main() {
 
   test('a path nobody has mapped is rare, and its line says so', () {
     final guessed = network.lines.where((l) => l.shapeInferred).toList();
-    expect(guessed.length, lessThan(network.lines.length * 0.05));
+    // Five of them run on Simón Bolívar: the city prices them, nobody maps them.
+    expect(guessed.length, lessThan(network.lines.length * 0.07));
     for (final line in guessed) {
       expect(line.verified, isFalse, reason: line.id);
       expect(line.notes, contains('ha mapeado'), reason: line.id);

@@ -750,6 +750,35 @@ void main() {
       }
     });
 
+    testWidgets('a price by stretch says who set it and who to tell', (
+      tester,
+    ) async {
+      final json = _ruralJson();
+      for (final l in json['lines'] as List) {
+        ((l as Map)['sections'] as Map?)
+          ?..['source'] = 'https://example.org/anexo'
+          ..['sourceName'] = 'anexo de la ordenanza';
+      }
+      for (final (day, now) in [
+        // A guess is nothing to complain over.
+        (DateTime(2026, 12, 31), findsNothing),
+        (DateTime(2027), findsOneWidget),
+      ]) {
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => day,
+          size: const Size(360, 1600),
+        );
+        await goTo(tester, c, _ruralLine);
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        expect(find.text('Precios del anexo de la ordenanza.'), now);
+        expect(find.text('Ver los precios publicados'), now);
+        await tearDownApp(tester);
+      }
+    });
+
     testWidgets('the prices by stretch are whole with larger text', (
       tester,
     ) async {
