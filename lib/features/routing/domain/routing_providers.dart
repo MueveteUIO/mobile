@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/clock.dart';
 import '../../../data/providers.dart';
+import '../../reports/application/corrections.dart';
 import '../application/learning.dart';
 import 'fare_policy.dart';
 import 'itinerary.dart';
@@ -51,6 +52,8 @@ final networkGraphProvider = FutureProvider<NetworkGraph>((ref) async {
     network,
     config: config,
     streets: streets?.$1,
+    // Read, not watched: a trip in progress must not be planned again.
+    refused: refusedStops(ref.read(correctionsProvider)),
     transfers: streets?.$2,
   );
 });
@@ -82,6 +85,7 @@ class PlanRequest {
     this.criterion = RouteCriterion.fastest,
     this.reducedFare = false,
     this.avoid = '',
+    this.further = false,
   });
 
   /// Origin.
@@ -103,6 +107,9 @@ class PlanRequest {
   /// part of the key).
   final String avoid;
 
+  /// Walk up to [RoutingConfig.longWalk] to a bus.
+  final bool further;
+
   /// Copy with changes.
   PlanRequest copyWith({
     LatLng? origin,
@@ -117,6 +124,7 @@ class PlanRequest {
     criterion: criterion ?? this.criterion,
     reducedFare: reducedFare ?? this.reducedFare,
     avoid: avoid,
+    further: further,
   );
 
   @override
@@ -127,11 +135,19 @@ class PlanRequest {
       other.departAt == departAt &&
       other.criterion == criterion &&
       other.reducedFare == reducedFare &&
-      other.avoid == avoid;
+      other.avoid == avoid &&
+      other.further == further;
 
   @override
-  int get hashCode =>
-      Object.hash(origin, destination, departAt, criterion, reducedFare, avoid);
+  int get hashCode => Object.hash(
+    origin,
+    destination,
+    departAt,
+    criterion,
+    reducedFare,
+    avoid,
+    further,
+  );
 }
 
 /// Every street with its name, once the graph is ready; null without them.
@@ -152,6 +168,7 @@ final itinerariesProvider = FutureProvider.autoDispose
         departAt: request.departAt ?? wholeMinute(ref.read(clockProvider)()),
         criterion: request.criterion,
         reducedFare: request.reducedFare,
+        further: request.further,
         avoid: {
           for (final id in request.avoid.split(','))
             if (id.isNotEmpty) id,

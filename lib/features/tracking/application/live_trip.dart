@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/clock.dart';
+import '../../../core/geo/geo.dart';
 import '../../../core/widgets/formatters.dart';
 import '../../../data/providers.dart';
 import '../../map/application/location_controller.dart';
@@ -17,6 +18,7 @@ import '../../reports/application/reports_controller.dart';
 import '../../routing/application/learning.dart';
 import '../../routing/application/route_query.dart';
 import '../../routing/application/trip_progress.dart';
+import '../../routing/application/whereabouts.dart';
 import '../../routing/domain/routing.dart';
 import '../domain/ride_finder.dart';
 import '../domain/trip_tracker.dart';
@@ -74,17 +76,19 @@ class LiveTrip extends ChangeNotifier {
     _lastFix = _leftAt = _movedOn = _now;
     _tick = Timer.periodic(const Duration(seconds: 5), (_) => _onTick());
     _watchWait();
-    // Starting a trip is the choice that says what this rider values.
-    _ref
-        .read(routeOptionsProvider(query.base))
-        .whenData((shown) => _learning.tripChosen(_chosen, shown));
-    _ref
-        .read(habitsProvider.notifier)
-        .goesTo(
-          query.destination,
-          from: query.origin.position,
-          arriveAt: _chosen.arriveAt,
-        );
+    if (_teaches) {
+      // Starting a trip is the choice that says what this rider values.
+      _ref
+          .read(routeOptionsProvider(query.base))
+          .whenData((shown) => _learning.tripChosen(_chosen, shown));
+      _ref
+          .read(habitsProvider.notifier)
+          .goesTo(
+            query.destination,
+            from: query.origin.position,
+            arriveAt: _chosen.arriveAt,
+          );
+    }
     if (_ref.read(locationControllerProvider).granted) _track();
     // Through the container: what a provider listens to rests while nobody
     // shows that provider, and a trip goes on behind any screen.
@@ -118,6 +122,9 @@ class LiveTrip extends ChangeNotifier {
 
   /// Where it is shown.
   static const link = '/trip';
+
+  /// The trips of a demo are nobody's.
+  static const _teaches = !bool.fromEnvironment('MUEVETE_DEMO');
 
   final Ref _ref;
   final RouteQuery query;
@@ -173,8 +180,8 @@ class LiveTrip extends ChangeNotifier {
   bool get noWay => _noWay && !done;
   bool _noWay = false;
 
-  /// The stop left behind that was already warned about.
-  Stop? _missed;
+  /// The cues of this ride already told, each once.
+  final Set<(TripCue, String, bool)> _told = {};
 
   /// The corners already heard: a GPS that steps back does not repeat them.
   final Set<WalkStep> _heard = Set.identity();
@@ -210,6 +217,29 @@ class LiveTrip extends ChangeNotifier {
           (underground && follower.current!.kind == TripStepKind.board) ||
           _now.difference(_lastFix) > const Duration(seconds: 45));
 
+  /// Opened before its hour and away from where it begins: there is nothing to
+  /// follow yet, and its first corner is not one near the rider.
+  bool get early {
+    final here = gps.value;
+    return step == 0 &&
+        !simulated &&
+        here != null &&
+        itinerary.departAt.difference(_now) > TripFollower.soon &&
+        whereabouts(itinerary, here) != Whereabouts.onTheWay;
+  }
+
+  /// When it leaves, for a trip of another day or of much later, to whoever is
+  /// already where it begins and until they get on.
+  String? get leavesLater =>
+      !early &&
+          !simulated &&
+          itinerary.departAt.difference(_now) > const Duration(hours: 1) &&
+          !plan.steps.take(step + 1).any((s) => s.kind == TripStepKind.ride)
+      ? 'Sale ${_leaves()}'
+      : null;
+
+  String _leaves() => Fmt.when(itinerary.departAt, _now);
+
   /// Why there is a button to press, and what it is for.
   String get whyManual => switch (follower.current?.kind) {
     TripStepKind.board when underground =>
@@ -222,14 +252,24 @@ class LiveTrip extends ChangeNotifier {
 
   /// What to do now.
   TripInstruction get instruction {
+    if (early) {
+      final start = itinerary.legs.first.from.position;
+      return TripInstruction(
+        title: 'Este viaje sale ${_leaves()}',
+        subtitle:
+            'Empieza a ${Fmt.distance(GeoUtils.haversine(gps.value!, start))} de ti',
+        actionLabel: 'Ya estoy ahí',
+      );
+    }
     final now = live;
     final here = now != null && now.legIndex == follower.current?.legIndex;
     final next = plan.instruction(
       step,
       along: here && !manual ? now.alongLeg : null,
       metersLeft: here ? now.metersLeftInLeg : null,
-      timeLeft: here ? now.timeLeftInLeg : null,
-      estimated: follower.stepEstimated,
+      timeLeft: follower.toStop ?? (here ? now.timeLeftInLeg : null),
+      estimated: follower.stopEstimated,
+      near: follower.getOffNext,
     );
     final missed = follower.missed, wrong = follower.wrongBus;
     // A new plan already says where.
@@ -282,11 +322,13 @@ class LiveTrip extends ChangeNotifier {
       _location.startTracking(holder: this, keepAlive: true);
     });
     // A no-op outside QA builds.
-    _qa.start(
-      this,
-      title: '${query.origin.name} a ${query.destination.name}',
-      trip: _chosen,
-    );
+    if (_teaches) {
+      _qa.start(
+        this,
+        title: '${query.origin.name} a ${query.destination.name}',
+        trip: _chosen,
+      );
+    }
   }
 
   /// Starts or stops counting the wait, after any change of step.
@@ -303,6 +345,7 @@ class LiveTrip extends ChangeNotifier {
     final passed = follower.tick(_now);
     _snap();
     if (passed.isNotEmpty) _arrived(StepBy.clock);
+    _alert();
     notifyListeners();
   }
 
@@ -310,6 +353,7 @@ class LiveTrip extends ChangeNotifier {
   static const _withoutMoving = Duration(hours: 2);
 
   void _onGps(LatLng p) {
+    if (simulated) return;
     final fix = _ref.read(locationControllerProvider);
     if (TripFollower.tooVague(fix.accuracy)) return;
     gps.value = p;
@@ -325,10 +369,7 @@ class LiveTrip extends ChangeNotifier {
     }
     if (passed.isNotEmpty) _arrived(StepBy.gps);
     _tellCorner();
-    if (follower.missed?.id != _missed?.id) {
-      _missed = follower.missed;
-      if (_missed != null) _alert();
-    }
+    _alert();
     if (follower.lost) {
       unawaited(_reroute(p));
     } else if (!_rerouting) {
@@ -341,6 +382,7 @@ class LiveTrip extends ChangeNotifier {
     final now = live;
     snapped.value =
         !done &&
+            !simulated &&
             now != null &&
             now.onRoute &&
             itinerary.legs[now.legIndex].type == LegType.ride
@@ -362,21 +404,26 @@ class LiveTrip extends ChangeNotifier {
     _planAgainAt = now.add(const Duration(minutes: 1));
     try {
       final planner = await _ref.read(routePlannerProvider.future);
-      Future<List<Itinerary>> plan({Aboard? aboard}) => planner.plan(
-        origin: here,
-        destination: query.destination.position,
-        departAt: now,
-        reducedFare: _ref.read(settingsProvider).reducedFare,
-        avoid: {
-          for (final id in query.avoid.split(','))
-            if (id.isNotEmpty) id,
-        },
-        aboard: aboard,
-      );
+      Future<List<Itinerary>> plan({Aboard? aboard, bool further = false}) =>
+          planner.plan(
+            origin: here,
+            destination: query.destination.position,
+            departAt: now,
+            reducedFare: _ref.read(settingsProvider).reducedFare,
+            avoid: {
+              for (final id in query.avoid.split(','))
+                if (id.isNotEmpty) id,
+            },
+            aboard: aboard,
+            further: further,
+          );
       final bus = follower.aboardAt(here);
       final unknown = bus == null && follower.onWheels;
+      var found = await plan(aboard: bus);
+      // Half way, a long walk is better than being left there.
+      if (found.isEmpty) found = await plan(aboard: bus, further: true);
       final options = [
-        for (final o in await plan(aboard: bus))
+        for (final o in found)
           if (!unknown || o.isWalkOnly && o.walkMeters <= _closeBy) o,
       ];
       if (unknown && options.isEmpty) {
@@ -415,6 +462,8 @@ class LiveTrip extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Meanwhile the phone's own place does not count: whoever shows a trip
+  /// across the city is not on it.
   void simulate(bool on) {
     _sim?.cancel();
     _sim = on
@@ -423,6 +472,7 @@ class LiveTrip extends ChangeNotifier {
             (_) => advance(StepBy.demo),
           )
         : null;
+    if (on) gps.value = snapped.value = null;
     notifyListeners();
   }
 
@@ -462,15 +512,19 @@ class LiveTrip extends ChangeNotifier {
   }
 
   /// Two cues before getting off, so nobody misses the stop with the phone
-  /// in a pocket: a nudge at two stops, a stronger double buzz at the
-  /// last one. With the trip out of sight (the screen off, another app, or
-  /// another screen of this one) they are notifications: the system ignores
-  /// the haptics of an app nobody sees. The instruction card is a live region,
-  /// so TalkBack and VoiceOver read the new text on their own, and nobody
-  /// needs to hear it twice.
+  /// in a pocket: a nudge to get ready, a stronger double buzz to stand up.
+  /// With the trip out of sight (the screen off, another app, or another
+  /// screen of this one) they are notifications: the system ignores the
+  /// haptics of an app nobody sees. The instruction card is a live region, so
+  /// TalkBack and VoiceOver read the new text on their own, and nobody needs
+  /// to hear it twice.
   void _alert() {
     final alert = follower.alert;
-    if (alert == null) return;
+    if (alert == null) {
+      if (follower.current?.kind != TripStepKind.ride) _told.clear();
+      return;
+    }
+    if (!_told.add((alert.cue, alert.stop.id, alert.estimated))) return;
     final vibrate = _ref.read(settingsProvider).vibration;
     if (_speaks) _alerts.say(alert);
     if (_hidden) {
@@ -494,11 +548,12 @@ class LiveTrip extends ChangeNotifier {
     if (turn != null && aloud != null && _heard.add(turn)) _alerts.tell(aloud);
   }
 
-  /// The bus to take, at its stop, and the end of the trip.
+  /// The bus to take and its route, at its stop, and the end of the trip.
   void _tellStep() {
     if (!_speaks) return;
     if (done || follower.current?.kind == TripStepKind.board) {
-      _alerts.tell(instruction.title);
+      final TripInstruction(:title, :route) = instruction;
+      _alerts.tell(route == null ? title : '$title. Ruta $route');
     }
   }
 
@@ -537,8 +592,10 @@ class LiveTrip extends ChangeNotifier {
     _release();
     _alerts.clear();
     _qa.stop(this);
-    for (final (:trip, :rides) in follower.finish()) {
-      _learning.ridesFinished(trip, rides);
+    if (_teaches) {
+      for (final (:trip, :rides) in follower.finish()) {
+        _learning.ridesFinished(trip, rides);
+      }
     }
     _location.stopTracking(holder: this);
   }

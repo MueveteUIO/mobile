@@ -68,8 +68,6 @@ void main() {
             origin: from,
             destination: to,
             day: day,
-            // Who leaves too early for the stop nearby is sent further.
-            config: graph.config.walkingFurther,
           )!;
           printOnFailure('$first');
           expect(byBus(from, to, first.add(const Duration(minutes: 3))), true);

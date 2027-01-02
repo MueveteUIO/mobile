@@ -9,6 +9,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../routing/domain/contours.dart';
 import '../widgets/map_credits.dart';
 import 'map_style.dart';
+import 'map_touch.dart';
 import 'vector_map.dart';
 
 /// The first [shown] of [bands], the widest first: each one is drawn over the
@@ -165,18 +166,7 @@ class _ReachVectorMapState extends State<ReachVectorMap>
       ),
       enableInteraction: false,
     );
-    await map.addImage(
-      'pin',
-      await markerPng(
-        icon: Icons.location_on,
-        color: cs.secondary,
-        size: 48,
-        iconSize: 44,
-        shadow: true,
-      ),
-      false,
-      imageScale,
-    );
+    await map.addImage('pin', await pinPng(cs.secondary), false, imageScale);
     await map.addGeoJsonSource('reach-points', Geo.collection(const []));
     await map.addCircleLayer(
       'reach-points',
@@ -304,25 +294,27 @@ class _ReachVectorMapState extends State<ReachVectorMap>
         AppSpacing.md,
         AppSpacing.md,
       ),
-      map: ml.MapLibreMap(
-        androidView: androidMapView,
-        annotationOrder: noAnnotations,
-        styleString: VectorStyle.of(context),
-        initialCameraPosition: ml.CameraPosition(
-          target: toMl(widget.from),
-          zoom: 12,
+      map: MapTouch(
+        child: ml.MapLibreMap(
+          androidView: androidMapView,
+          annotationOrder: noAnnotations,
+          styleString: VectorStyle.of(context),
+          initialCameraPosition: ml.CameraPosition(
+            target: toMl(widget.from),
+            zoom: 12,
+          ),
+          onMapCreated: (c) {
+            _map = c;
+            restWhenCovered(c);
+          },
+          onStyleLoadedCallback: _onStyle,
+          onMapClick: (_, p) => widget.onTap(LatLng(p.latitude, p.longitude)),
+          compassEnabled: false,
+          tiltGesturesEnabled: false,
+          attributionButtonMargins: noCreditsButton,
+          cameraTargetBounds: cityBounds,
+          minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
         ),
-        onMapCreated: (c) {
-          _map = c;
-          restWhenCovered(c);
-        },
-        onStyleLoadedCallback: _onStyle,
-        onMapClick: (_, p) => widget.onTap(LatLng(p.latitude, p.longitude)),
-        compassEnabled: false,
-        tiltGesturesEnabled: false,
-        attributionButtonMargins: noCreditsButton,
-        cameraTargetBounds: cityBounds,
-        minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
       ),
     );
   }

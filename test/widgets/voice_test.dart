@@ -237,8 +237,11 @@ void main() {
     ]);
   });
 
-  (String, String) words(TripCue cue, {bool estimated = false}) =>
-      cueWords((cue: cue, stop: _stop, estimated: estimated));
+  (String, String) words(
+    TripCue cue, {
+    bool estimated = false,
+    Duration? left,
+  }) => cueWords((cue: cue, stop: _stop, estimated: estimated, left: left));
 
   test('when something goes wrong, first what to do', () {
     expect(words(TripCue.here), ('Bájate aquí', 'Av. 6 de Diciembre'));
@@ -267,6 +270,21 @@ void main() {
     expect(
       words(TripCue.getOff, estimated: true).$1,
       'La próxima puede ser la tuya',
+    );
+  });
+
+  test('where the stops cannot be counted, how long is left', () {
+    expect(words(TripCue.prepare, left: const Duration(seconds: 290)), (
+      'Prepárate para bajar',
+      'Av. 6 de Diciembre, en unos 5 minutos',
+    ));
+    expect(words(TripCue.getOff, left: const Duration(seconds: 110)), (
+      'Bájate en unos 2 minutos',
+      'Av. 6 de Diciembre',
+    ));
+    expect(
+      words(TripCue.getOff, left: const Duration(seconds: 40)).$1,
+      'Bájate en un minuto',
     );
   });
 }

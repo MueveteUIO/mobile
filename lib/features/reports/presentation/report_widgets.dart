@@ -362,6 +362,28 @@ Future<void> showReportSheet(
   );
 }
 
+/// The width of the longest word under the report buttons.
+double _widestWord(BuildContext context, Iterable<ReportType> types) {
+  final painter = TextPainter(
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+  );
+  var widest = 0.0;
+  for (final t in types) {
+    for (final word in t.style(context).label.split(' ')) {
+      painter
+        ..text = TextSpan(
+          text: word,
+          style: Theme.of(context).textTheme.labelMedium,
+        )
+        ..layout();
+      if (painter.width > widest) widest = painter.width;
+    }
+  }
+  painter.dispose();
+  return widest.ceilToDouble();
+}
+
 class _ReportSheet extends ConsumerStatefulWidget {
   const _ReportSheet({required this.position, this.initialLineId});
 
@@ -457,11 +479,17 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
           const SizedBox(height: AppSpacing.lg),
           LayoutBuilder(
             builder: (context, c) {
-              // 4 per row on phones, 3 when text is large.
-              final cols = MediaQuery.textScalerOf(context).scale(1) > 1.4
-                  ? 3
-                  : 4;
-              final w = (c.maxWidth - AppSpacing.sm * (cols - 1)) / cols;
+              // 4 per row, or fewer so that no word is cut in two.
+              double widthOf(int cols) =>
+                  (c.maxWidth - AppSpacing.sm * (cols - 1)) / cols;
+              final word = _widestWord(context, kinds);
+              final w = widthOf(
+                [
+                  4,
+                  3,
+                  2,
+                ].firstWhere((cols) => widthOf(cols) >= word, orElse: () => 1),
+              );
               return Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.md,

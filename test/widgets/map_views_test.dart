@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show CameraMoveReason;
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/lines/presentation/line_map_screen.dart';
+import 'package:muevete_uio/features/map/application/location_controller.dart';
 import 'package:muevete_uio/features/map/vector/map_style.dart';
 import 'package:muevete_uio/features/planner/application/saved_places.dart';
 import 'package:muevete_uio/features/routing/application/other_ways.dart';
@@ -176,6 +181,112 @@ void main() {
     await tearDownApp(tester);
   });
 
+  group('The map of a trip under way', () {
+    /// Opens the trip of the tests on its map, with its marks drawn.
+    Future<(FakeMapEngine, ProviderContainer)> trip(WidgetTester tester) async {
+      final maps = FakeMapEngine.installEach();
+      final c = await pumpApp(tester, vectorMaps: true);
+      await startTrip(tester, c);
+      await _draw(tester, () => maps.last.featuresOf('trip-signs').isNotEmpty);
+      return (maps.last, c);
+    }
+
+    bool placed(FakeMapEngine map) => map
+        .featuresOf('trip-stops')
+        .any((f) => (f['properties'] as Map)['anchor'] != null);
+
+    /// The clear places of the walks, which only the engine needs.
+    bool cleared(FakeMapEngine map) =>
+        !map.hidden.any((l) => l.contains('clear-walks'));
+
+    testWidgets('seen whole, the names have their place', (tester) async {
+      final (map, _) = await trip(tester);
+      expect(placed(map), isFalse, reason: 'it turns with the rider');
+      expect(cleared(map), isTrue);
+
+      await tester.tap(find.byTooltip('Ver todo el viaje'));
+      await _draw(tester, () => placed(map));
+      expect(map.featuresOf('trip-stops'), isNotEmpty);
+      expect(cleared(map), isFalse);
+
+      await settle(tester);
+      await tester.tap(find.byTooltip('Volver a donde estoy'));
+      await _draw(tester, () => !placed(map));
+      expect(cleared(map), isTrue);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('fits again in what the sheet leaves', (tester) async {
+      final (map, _) = await trip(tester);
+      await tester.tap(find.byTooltip('Ver todo el viaje'));
+      await _draw(tester, () => placed(map));
+      int whole() => map.cameras
+          .where((c) => c is List && c.first == 'newLatLngBounds')
+          .length;
+      final before = whole();
+      expect(before, greaterThan(0));
+      await tester.tap(find.bySemanticsLabel('Expandir detalles'));
+      await settle(tester);
+      expect(whole(), greaterThan(before));
+      await tearDownApp(tester);
+    });
+
+    testWidgets('stays where a finger left it', (tester) async {
+      final (map, _) = await trip(tester);
+      await tester.tap(find.byTooltip('Ver todo el viaje'));
+      await _draw(tester, () => placed(map));
+      map.onCameraMoveStartedPlatform(CameraMoveReason.gesture);
+      final before = map.cameras.length;
+      await tester.tap(find.bySemanticsLabel('Expandir detalles'));
+      await settle(tester);
+      expect(map.cameras, hasLength(before));
+      await tearDownApp(tester);
+    });
+
+    testWidgets('before it begins, it is seen whole', (tester) async {
+      final maps = FakeMapEngine.installEach();
+      var now = monday(10);
+      final fixes = StreamController<LocationFix>();
+      addTearDown(fixes.close);
+      final c = await pumpApp(
+        tester,
+        vectorMaps: true,
+        locationService: FakeLocationService(
+          current_: LocationStatus.granted,
+          position: epn,
+          fixes: fixes.stream,
+        ),
+        clock: () => now,
+      );
+      Future<void> at(LatLng p) async {
+        for (var i = 0; i < 4; i++) {
+          now = now.add(const Duration(minutes: 1));
+          fixes.add(LocationFix(p, accuracy: 5, time: now));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await settle(tester);
+      }
+
+      final q = RouteQuery.fromParams(
+        Uri.parse(routesLocation()).queryParameters,
+      )!;
+      await startTrip(tester, c, q.leavingAt(monday(12)));
+      await at(epn);
+      expect(find.byTooltip('Volver a donde estoy'), findsOneWidget);
+      await _draw(
+        tester,
+        () =>
+            maps.last.featuresOf('trip-stops').isNotEmpty && placed(maps.last),
+      );
+      // It follows whoever gets there.
+      await at(ccElRecreo);
+      expect(find.byTooltip('Ver todo el viaje'), findsOneWidget);
+      await _draw(tester, () => !placed(maps.last));
+      await tearDownApp(tester);
+    });
+  });
+
   group('The map of a line', () {
     testWidgets('small, names only the ends; whole, every station', (
       tester,
@@ -211,12 +322,15 @@ void main() {
         sources: ['route-stops'],
       )).last;
       // Its place is taken before those of the city's names, not before its
-      // own signs; the stretches on foot come before everything. Up close, not
-      // before the names of its streets, which are the city's last ones.
-      final layers = engine.symbols.where((l) => l.startsWith('route-'));
+      // own signs, which already know where they go. Up close, not before the
+      // names of its streets, which are the city's last ones.
+      final layers = engine.symbols.where(
+        // Its arrows neither take a place nor leave theirs.
+        (l) => l.startsWith('route-') && l != 'route-line-way',
+      );
       expect(layers.take(2), ['route-clear-near-route', 'route-clear-route']);
       expect(layers, contains('route-signs'));
-      expect(layers.last, 'route-clear-walks-route');
+      expect(layers.last, 'route-end');
       await tearDownApp(tester);
     });
 

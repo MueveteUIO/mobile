@@ -12,7 +12,9 @@ class RoutingConfig {
   /// Creates a config (defaults follow `docs/ARCHITECTURE.md`).
   const RoutingConfig({
     this.maxAccessMeters = 1000,
-    this.fallbackAccessMeters = 2500,
+    this.maxWalk = const Duration(minutes: 15),
+    this.longWalk = const Duration(minutes: 25),
+    this.fallbackAccessMeters = 2000,
     this.fallbackAccessStops = 3,
     this.maxTransferMeters = 500,
     this.sameCornerMeters = 60,
@@ -24,14 +26,23 @@ class RoutingConfig {
     this.walkOnlyMaxMeters = 2000,
     this.transferPenaltySeconds = 60,
     this.alternativeSlack = 1.5,
+    this.tiringWalk = 900,
+    this.easyWalk = 600,
   });
 
   /// Max straight-line distance origin/destination → stop (meters).
   final double maxAccessMeters;
 
-  /// When no stop can be walked to within [maxAccessMeters], the
-  /// [fallbackAccessStops] quickest ones up to this distance are used instead
-  /// (valleys / sparse areas).
+  /// The longest walk to a bus, or from it. Nobody walks further for one.
+  final Duration maxWalk;
+
+  /// The same where there is no stop nearer, or when the rider asks to walk
+  /// more. Beyond it, the place has no bus.
+  final Duration longWalk;
+
+  /// When no stop can be walked to within [maxAccessMeters] and [maxWalk], the
+  /// [fallbackAccessStops] quickest ones up to this distance and [longWalk]
+  /// are used instead (valleys / sparse areas).
   final double fallbackAccessMeters;
 
   /// How many of those far stops are used.
@@ -76,10 +87,16 @@ class RoutingConfig {
   /// Trole). Set to 0 to return the strict Pareto set only.
   final double alternativeSlack;
 
-  /// The same, but walking further to a stop: for the hours when none of the
-  /// near ones has service.
+  /// From this [Walk.effort] on, a hill to or from a stop is worth a look for
+  /// another way, one that walks no more than [easyWalk] at either end.
+  final double tiringWalk, easyWalk;
+
+  /// The same, but walking up to [longWalk]: for the rider who asks for it,
+  /// when none of the near stops has service.
   RoutingConfig get walkingFurther => RoutingConfig(
-    maxAccessMeters: math.max(maxAccessMeters, walkOnlyMaxMeters),
+    maxAccessMeters: math.max(maxAccessMeters, fallbackAccessMeters),
+    maxWalk: longWalk,
+    longWalk: longWalk,
     fallbackAccessMeters: fallbackAccessMeters,
     fallbackAccessStops: fallbackAccessStops,
     maxTransferMeters: maxTransferMeters,
@@ -92,6 +109,8 @@ class RoutingConfig {
     walkOnlyMaxMeters: walkOnlyMaxMeters,
     transferPenaltySeconds: transferPenaltySeconds,
     alternativeSlack: alternativeSlack,
+    tiringWalk: tiringWalk,
+    easyWalk: easyWalk,
   );
 
   /// How riders walk.
@@ -250,6 +269,7 @@ class NetworkGraph {
     RoutingConfig config = const RoutingConfig(),
     StreetGraph? streets,
     List<List<WalkEdge>>? transfers,
+    Set<(String?, String)> refused = const {},
   }) {
     final stops = network.stops;
     final stopIndex = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
@@ -261,6 +281,7 @@ class NetworkGraph {
       List<int> idx,
       List<LatLng> shape,
       bool rev,
+      List<int>? zones,
     ) {
       if (idx.length < 2) return;
       final pattern = _buildPattern(
@@ -270,6 +291,7 @@ class NetworkGraph {
         stopPos: [for (final i in idx) stops[i].position],
         shape: shape,
         reversed: rev,
+        zones: zones,
       );
       patterns.add(pattern);
       for (var p = 0; p < idx.length; p++) {
@@ -278,16 +300,27 @@ class NetworkGraph {
     }
 
     for (final line in network.lines) {
+      if (line.runsBeforeDawnOnly) continue;
       for (final back in [false, if (!line.oneWay) true]) {
-        final idx = [
-          for (final id in line.stopIdsOf(back: back)) ?stopIndex[id],
-        ];
+        final zones = line.sections?.zonesOf(back: back);
+        final idx = <int>[], charged = <int>[];
+        for (final (i, id) in line.stopIdsOf(back: back).indexed) {
+          final stop = stopIndex[id];
+          if (stop == null ||
+              refused.contains((line.id, id)) ||
+              refused.contains((null, id))) {
+            continue;
+          }
+          idx.add(stop);
+          if (zones != null && i < zones.length) charged.add(zones[i]);
+        }
         final shape = line.shapeOf(back: back);
         addPattern(
           line,
           idx,
           shape.length >= 2 ? shape : [for (final i in idx) stops[i].position],
           back,
+          charged,
         );
       }
     }
@@ -306,12 +339,57 @@ class NetworkGraph {
       stopIndex: stopIndex,
       patterns: patterns,
       patternsAtStop: patternsAtStop,
-      transfers:
-          transfers ??
-          walkingTransfers([for (final s in stops) s.position], walks, config),
+      transfers: _worthWalking(
+        transfers ??
+            walkingTransfers(
+              [for (final s in stops) s.position],
+              walks,
+              config,
+            ),
+        stops,
+        patterns,
+        patternsAtStop,
+        config,
+      ),
       walks: walks,
       index: spatial,
     );
+  }
+
+  /// Of [all] the walks between stops, those to the nearest place to board some
+  /// line: nobody walks past a stop to wait for the same bus at the next one.
+  /// Also the ones to the same corner, where one sees all the buses come.
+  static List<List<WalkEdge>> _worthWalking(
+    List<List<WalkEdge>> all,
+    List<Stop> stops,
+    List<RoutePattern> patterns,
+    List<List<(int, int)>> patternsAtStop,
+    RoutingConfig config,
+  ) {
+    Iterable<int> boards(int stop) => [
+      for (final (p, pos) in patternsAtStop[stop])
+        if (pos < patterns[p].stops.length - 1) p,
+    ];
+    return [
+      for (var s = 0; s < all.length; s++)
+        () {
+          final nearest = {for (final p in boards(s)) p: 0};
+          for (final e in all[s]) {
+            for (final p in boards(e.to)) {
+              if (e.seconds < (nearest[p] ?? e.seconds + 1)) {
+                nearest[p] = e.seconds;
+              }
+            }
+          }
+          return [
+            for (final e in all[s])
+              if (boards(e.to).any((p) => nearest[p] == e.seconds) ||
+                  GeoUtils.haversine(stops[s].position, stops[e.to].position) <=
+                      config.sameCornerMeters)
+                e,
+          ];
+        }(),
+    ];
   }
 
   /// Projects stops on the shape (monotonic). If the shape is unreliable
@@ -323,6 +401,7 @@ class NetworkGraph {
     required List<LatLng> stopPos,
     required List<LatLng> shape,
     required bool reversed,
+    required List<int>? zones,
   }) {
     var geom = shape;
     var cum = GeoUtils.cumulativeDistances(geom);
@@ -332,7 +411,6 @@ class NetworkGraph {
       cum = GeoUtils.cumulativeDistances(geom);
       stopCum = List.of(cum);
     }
-    final zones = line.sections?.zonesOf(back: reversed);
     return RoutePattern(
       index: index,
       line: line,
@@ -396,7 +474,7 @@ class NetworkGraph {
   /// For each stop: (pattern index, position in pattern).
   final List<List<(int, int)>> patternsAtStop;
 
-  /// For each stop: walking transfers to nearby stops.
+  /// For each stop: the walks to other stops that are worth it.
   final List<List<WalkEdge>> transfers;
 
   /// Finds the walks to, from and between stops.
@@ -416,15 +494,23 @@ class NetworkGraph {
     ({Walks walks, Map<int, Walk> stops}) reach(
       List<SpatialHit<int>> hits,
       double straight,
+      Duration longest,
     ) {
-      final reach = straight * limits.walkReachFactor;
+      final reach = math.min(
+        straight * limits.walkReachFactor,
+        // Downhill one walks a little faster than on the flat.
+        limits.walkPace.flatMs * longest.inSeconds * 1.2,
+      );
       final found = arriving
           ? walks.into(p, reach: reach)
           : walks.from(p, reach: reach);
       return (
         walks: found,
         stops: {
-          for (final h in hits) h.item: ?found.walk(stops[h.item].position),
+          for (final h in hits)
+            if (found.walk(stops[h.item].position) case final walk?
+                when walk.seconds <= longest.inSeconds)
+              h.item: walk,
         },
       );
     }
@@ -432,6 +518,7 @@ class NetworkGraph {
     final near = reach(
       index.within(p, limits.maxAccessMeters),
       limits.maxAccessMeters,
+      limits.maxWalk,
     );
     if (near.stops.isNotEmpty) return near;
     // More than are kept: the nearest ones may be across a ravine.
@@ -442,12 +529,49 @@ class NetworkGraph {
         maxRadiusMeters: limits.fallbackAccessMeters,
       ),
       limits.fallbackAccessMeters,
+      limits.longWalk + _across,
     );
     final quickest = far.stops.entries.toList()
       ..sort((a, b) => a.value.seconds.compareTo(b.value.seconds));
+    final first = quickest.firstOrNull?.value.seconds ?? double.infinity;
+    if (first > limits.longWalk.inSeconds) {
+      return (walks: far.walks, stops: const {});
+    }
+    // And the stop across the street from the nearest, or the only way out
+    // would be a bus the wrong way.
     return (
       walks: far.walks,
-      stops: Map.fromEntries(quickest.take(limits.fallbackAccessStops)),
+      stops: {
+        for (final (i, MapEntry(key: stop, value: walk)) in quickest.indexed)
+          if (walk.seconds <= first + _across.inSeconds ||
+              i < limits.fallbackAccessStops &&
+                  walk.seconds <= limits.longWalk.inSeconds)
+            stop: walk,
+      },
+    );
+  }
+
+  /// From a stop to the one of the other direction.
+  static const _across = Duration(minutes: 2);
+
+  /// The walk from stop [from] to stop [to], also when it is none of the
+  /// [transfers]: those to the corner of one that is.
+  WalkEdge walkBetween(int from, int to) {
+    for (final e in transfers[from]) {
+      if (e.to == to) return e;
+    }
+    final a = stops[from].position, b = stops[to].position;
+    final straight = GeoUtils.haversine(a, b);
+    final walk = walks
+        .from(a, reach: straight * config.walkReachFactor)
+        .walk(b);
+    final meters = walk?.meters ?? straight * config.walkReachFactor;
+    return (
+      to: to,
+      seconds:
+          (walk?.seconds ?? meters / config.walkPace.flatMs).round() +
+          config.transferPenaltySeconds,
+      meters: meters,
     );
   }
 

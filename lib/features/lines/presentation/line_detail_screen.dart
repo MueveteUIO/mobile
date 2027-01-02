@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/open_link.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../live/application/live.dart';
@@ -366,6 +367,16 @@ class _ScheduleTab extends StatelessWidget {
           title: const Text('Resto del día'),
           trailing: NumText('cada ${line.headway.offPeakMin.round()} min'),
         ),
+        if (sch.saturday != null && line.headway.saturdayMin != null)
+          ListTile(
+            title: const Text('Sábado'),
+            trailing: NumText('cada ${line.headway.saturdayMin!.round()} min'),
+          ),
+        if (sch.sunday != null && line.headway.sundayMin != null)
+          ListTile(
+            title: const Text('Domingo y feriados'),
+            trailing: NumText('cada ${line.headway.sundayMin!.round()} min'),
+          ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.gutter),
           child: Text(
@@ -438,8 +449,67 @@ class _FaresTab extends ConsumerWidget {
             _SectionPrices(sections!),
           ],
         ],
-        _SourceFooter(line: line),
+        // Only where the price is known: nobody should complain over a guess.
+        if (line.mode != TransitMode.metro &&
+            (bySection || (fare?.confirmed ?? false)))
+          _Overcharged(national: sections?.national ?? false),
+        if (bySection) _PriceSource(sections!) else _SourceFooter(line: line),
       ],
+    );
+  }
+}
+
+/// Who to tell when the bus charges more than the price on this page.
+class _Overcharged extends StatelessWidget {
+  const _Overcharged({required this.national});
+
+  final bool national;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(national ? Icons.mail_outline : Icons.call_outlined),
+    title: const Text('¿Te cobraron de más?'),
+    subtitle: NumText(
+      national
+          ? 'Guarda el boleto, anota la placa y el número de disco, y escribe '
+                'a la ANT: $_antMail.'
+          : 'Anota la placa, el número de disco y la hora, y llama a la AMT: '
+                '1800\u00A0268\u00A0268.',
+    ),
+    onTap: () =>
+        launchUrl(Uri.parse(national ? 'mailto:$_antMail' : 'tel:1800268268')),
+  );
+
+  static const _antMail = 'dircontroltecnico@ant.gob.ec';
+}
+
+/// Who set the prices of a line that charges by the stretch.
+class _PriceSource extends StatelessWidget {
+  const _PriceSource(this.sections);
+
+  final SectionFares sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = sections.source, name = sections.sourceName;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.gutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (name != null)
+            NumText(
+              'Precios: $name.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          if (url != null)
+            TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => openLink(context, url),
+              child: const Text('Ver los precios publicados'),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -553,45 +623,82 @@ class _PriceRow extends StatelessWidget {
   }
 }
 
+/// Who says the line runs, and how sure that is.
 class _SourceFooter extends StatelessWidget {
   const _SourceFooter({required this.line});
 
   final TransitLine line;
 
+  static String? _who(String kind) => switch (kind) {
+    'municipio' => 'El Municipio',
+    'contrato' => 'El contrato con el Municipio',
+    'operadora' => 'La compañía',
+    'tarifa' => 'La tarifa oficial',
+    'prensa' => 'La prensa',
+    'estudio' => 'Un estudio',
+    'mapa' => 'OpenStreetMap',
+    'pasajeros' => 'Pasajeros',
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final checked = DateTime.tryParse(line.lastVerified ?? '');
+    final trust = line.trust;
+    final (icon, title) = switch (trust.level) {
+      TrustLevel.confirmed => (Icons.verified_outlined, 'Línea confirmada'),
+      TrustLevel.backed => (Icons.done_all, 'Varias fuentes la respaldan'),
+      TrustLevel.weak => (Icons.help_outline, 'Pocas fuentes la confirman'),
+    };
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (line.verified)
-            Row(
-              children: [
-                Icon(Icons.verified_outlined, size: 18, color: cs.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: NumText(
-                    checked == null
-                        ? 'Dato verificado'
-                        : 'Dato verificado el ${Fmt.shortDate(checked)}',
-                    style: tt.bodyMedium,
-                  ),
-                ),
-              ],
-            )
-          else
-            const ApproxDataChip(text: 'Dato por verificar'),
-          if (line.operator != null) ...[
-            const SizedBox(height: 4),
-            Text('Operador: ${line.operator}', style: tt.bodySmall),
+          Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: line.isWeak ? cs.onSurfaceVariant : cs.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(title, style: tt.titleMedium)),
+            ],
+          ),
+          if (line.isWeak || trust.doubt != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            NumText(
+              trust.doubt ?? 'Pregunta en la parada antes de esperarla.',
+              style: tt.bodyMedium!,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          for (final w in trust.by)
+            if (_who(w.kind) case final who?)
+              NumText(
+                [who, if (w.month case final m?) Fmt.month(m)].join(', '),
+                style: tt.bodyMedium!,
+              ),
+          Text(switch (trust.hours) {
+            HoursSource.city => 'Horario del Municipio',
+            HoursSource.company => 'Horario de la compañía',
+            HoursSource.estimated => 'Horario estimado por nosotros',
+          }, style: tt.bodyMedium),
+          if (line.operator case final company?) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              company.startsWith('Operadora') ? company : 'Opera: $company',
+              style: tt.bodyMedium,
+            ),
           ],
           if (line.notes case final notes?) ...[
             const SizedBox(height: AppSpacing.sm),
-            NumText(notes, style: tt.bodyMedium),
+            NumText(
+              notes,
+              style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
+            ),
           ],
           if (Uri.tryParse(line.source ?? '') case final uri?
               when uri.hasScheme)

@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../data/models/models.dart';
 import 'walk_steps.dart';
+import 'walking.dart';
 
 /// Criterion used to sort the itineraries returned by a `RoutePlanner`.
 enum RouteCriterion {
@@ -98,6 +99,9 @@ class Leg {
   /// Metres climbed on foot (what goes down is not subtracted).
   final double climbMeters;
 
+  /// Metres of flat street that tire as much as this walk.
+  double get walkEffort => Walk.effortOf(distanceMeters, climbMeters);
+
   /// What to do on foot, corner by corner. Empty when the streets are not
   /// known, or there is nothing to tell.
   final List<WalkStep> steps;
@@ -141,6 +145,16 @@ class Leg {
 
   /// Number of stops travelled (ride legs).
   int get stopCount => type == LegType.ride ? intermediate.length + 1 : 0;
+
+  /// Whether those stops are all there are, and the rider can count them. The
+  /// stations of the Metro and the corridors are; of many other buses the map
+  /// lacks half of them, and they stop where somebody asks.
+  bool get countsStops =>
+      type == LegType.ride &&
+      ((line?.mode.isRapid ?? false) || distanceMeters < _usualGap * stopCount);
+
+  /// Metres between stops above which some must be missing.
+  static const _usualGap = 600.0;
 }
 
 /// A complete door-to-door trip option.
@@ -195,8 +209,20 @@ class Itinerary {
   /// Modes used, in order.
   List<TransitMode> get modes => [for (final l in lines) l.mode];
 
-  /// Whether any line used is flagged as not verified in the dataset.
-  bool get usesUnverifiedData => lines.any((l) => !l.verified);
+  /// The first line it depends on that too few confirm; null when another bus
+  /// that is surer does as well.
+  TransitLine? get weakLine {
+    for (final ride in rides) {
+      if ([?ride.line, ...ride.alternatives].every((l) => l.isWeak)) {
+        return ride.line;
+      }
+    }
+    return null;
+  }
+
+  /// Whether it rides a line whose streets nobody has mapped. Few do, so it is
+  /// worth saying.
+  bool get guessesThePath => lines.any((l) => l.shapeInferred);
 
   /// This trip with the walk of leg [index] done another way. The rides keep
   /// their planned times: they say when the service begins.
@@ -256,6 +282,49 @@ class Itinerary {
         duration.inSeconds <= o.duration.inSeconds + spare;
   }
 
+  /// Metres up from which a walk is a hill.
+  static const double hill = 30;
+
+  /// Whether nobody would climb on foot as [o] asks: this one spares the hill
+  /// for the same money, and takes longer by less than the hill is worth, a
+  /// second for every metre of [walkEffort].
+  bool sparesTheHill(Itinerary o) {
+    final spared = o.walkEffort - walkEffort;
+    return !o.isWalkOnly &&
+        o.steepestWalk >= hill &&
+        steepestWalk < o.steepestWalk &&
+        spared >= 400 &&
+        (cost * 100).round() <= (o.cost * 100).round() &&
+        (duration - o.duration).inSeconds <= spared;
+  }
+
+  /// Whether some would rather take this one than walk as far as [o] asks: for
+  /// the same money, each metre spared costs at most a second. Others like to
+  /// walk, so it is shown beside [o] and not in its place.
+  bool sparesTheWalk(Itinerary o) {
+    final spared = o.walkEffort - walkEffort;
+    return !o.isWalkOnly &&
+        !isWalkOnly &&
+        spared >= 500 &&
+        (cost * 100).round() <= (o.cost * 100).round() &&
+        (duration - o.duration).inSeconds <= spared;
+  }
+
+  Iterable<Leg> get _walks => legs.where((l) => l.type == LegType.walk);
+
+  /// The longest one of its walks.
+  Duration get longestWalk => _walks.fold(
+    Duration.zero,
+    (most, l) => l.duration > most ? l.duration : most,
+  );
+
+  /// The [Walk.effort] of all its walks.
+  double get walkEffort => _walks.fold(0, (sum, l) => sum + l.walkEffort);
+
+  /// Metres up in the walk that goes up the most.
+  double get steepestWalk =>
+      _walks.fold(0, (most, l) => math.max(most, l.climbMeters));
+
   /// Whether this walk makes the bus of [o] pointless: it takes no longer, and
   /// going to the stop and from it is most of the walk anyway.
   bool sparesTheBus(Itinerary o) =>
@@ -285,10 +354,14 @@ class Itinerary {
   }
 
   /// The line whose absence makes this option the good one: set when another
-  /// of [options] beats it in everything but rides something else.
+  /// of [options] beats it in everything, walking included, but rides something
+  /// else.
   TransitLine? backupFor(List<Itinerary> options) {
     for (final o in options) {
-      if (!identical(o, this) && o.rides.isNotEmpty && o.dominates(this)) {
+      if (!identical(o, this) &&
+          o.rides.isNotEmpty &&
+          o.dominates(this) &&
+          !sparesTheWalk(o)) {
         return o.lines.first;
       }
     }

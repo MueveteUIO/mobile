@@ -38,8 +38,8 @@ void main() {
   };
 
   // A: s0 -> s1 (about 3.9 km north). s2 is 333 m beyond s1 and served only
-  // by line B, which heads east. The destination is 1055 m from s1 (outside
-  // the 1000 m egress radius) but 722 m from s2.
+  // by line B, which heads east. The destination is 834 m from s1 (outside
+  // the 700 m egress radius) but 500 m from s2.
   final network = TransitNetwork.parse(
     jsonEncode({
       'fares': [
@@ -57,15 +57,21 @@ void main() {
       ],
     }),
   );
-  final planner = RaptorRoutePlanner(NetworkGraph.build(network));
+  final planner = RaptorRoutePlanner(
+    NetworkGraph.build(
+      network,
+      config: const RoutingConfig(maxAccessMeters: 700),
+    ),
+  );
 
   test('ride + walking transfer + egress walk reaches the destination', () {
     final result = planner.planSync(
       origin: const LatLng(-0.3000, -78.5000),
-      destination: const LatLng(-0.2545, -78.5000),
+      destination: const LatLng(-0.2565, -78.5000),
       departAt: monday(10),
       criterion: RouteCriterion.fastest,
     );
+    expect(result.every((it) => it.longestWalk.inMinutes <= 15), isTrue);
     final rides = result.where(
       (it) => it.legs.any((l) => l.type == LegType.ride),
     );

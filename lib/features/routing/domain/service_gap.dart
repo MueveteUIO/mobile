@@ -32,30 +32,22 @@ class ServiceGap {
     ServiceTimes times = const TimetableTimes(),
     Set<String> avoid = const {},
   }) {
-    final further = graph.config.walkingFurther;
     for (final arriving in [true, false]) {
       final end = arriving ? destination : origin;
-      if (graph
-          .accessStops(end, arriving: arriving, config: further)
-          .stops
-          .isEmpty) {
+      if (graph.accessStops(end, arriving: arriving).stops.isEmpty) {
         return ServiceGap(far: FarEnd._of(graph, end, arriving));
       }
     }
 
-    // Better a bus from the stop nearby than, a little earlier, one that
-    // takes a long walk: that is for when there is no other.
     DateTime? first(int days) {
-      DateTime? search(RoutingConfig config) => firstDeparture(
+      final at = firstDeparture(
         graph,
         origin: origin,
         destination: destination,
         day: DateTime(day.year, day.month, day.day + days),
         times: times,
         avoid: avoid,
-        config: config,
       );
-      final at = search(graph.config) ?? search(further);
       return at == null ? null : _roundUp(at);
     }
 
@@ -66,7 +58,6 @@ class ServiceGap {
       day: day,
       times: times,
       avoid: avoid,
-      config: further,
     );
     if (last != null) {
       final opens = first(0)!;

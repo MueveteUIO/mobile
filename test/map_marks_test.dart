@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -37,6 +39,12 @@ TransitLine _line(String id, TransitMode mode, {String? badge}) => TransitLine(
   stopIds: const [],
 );
 
+/// The [key] of each sign along a line of [mode].
+List<int> _signs(TransitMode mode, String key) => [
+  for (final f in _features(signFeatures([_line('x', mode)], homes: {})))
+    (f['properties'] as Map)[key] as int,
+];
+
 void main() {
   group('Signs along a line', () {
     test('evenly spread, and one shows from any distance', () {
@@ -75,23 +83,33 @@ void main() {
       expect(near, plain);
     });
 
+    test('a neighbourhood line waits for its neighbourhood', () {
+      expect(_signs(TransitMode.alimentador, 'from').reduce(math.min), 13);
+      expect(_signs(TransitMode.interparroquial, 'from').reduce(math.min), 0);
+      expect(alwaysSigned(_line('b', TransitMode.busUrbano)), isFalse);
+      expect(alwaysSigned(_line('v', TransitMode.interparroquial)), isTrue);
+    });
+
+    test('every line says its name before any repeats it', () {
+      final lines = [
+        for (final mode in TransitMode.values) _line(mode.name, mode),
+      ];
+      final homes = {for (final l in lines) l.id: 0.5};
+      final first = <int>[], again = <int>[];
+      for (final f in _features(signFeatures(lines, homes: homes))) {
+        final {'from': int from, 'order': int order} = f['properties'] as Map;
+        // The feeders wait, so theirs is the one with the lowest turn.
+        (order < lines.length ? first : again).add(order);
+        if (order < lines.length) expect(from, anyOf(0, 13));
+      }
+      expect(first.toSet(), hasLength(lines.length));
+      expect(again, isNotEmpty);
+    });
+
     test('nothing on a line that goes nowhere', () {
       expect(signSpots(const []), isEmpty);
       expect(signSpots([_way.first]), isEmpty);
       expect(signSpots([_way.first, _way.first]), isEmpty);
-    });
-
-    test('lines on the same avenue keep theirs apart', () {
-      final anchors = signAnchors([
-        for (final id in ['C1', 'C2', 'C4']) _line(id, TransitMode.trolebus),
-        _line('L1', TransitMode.metro),
-      ]);
-      expect(anchors, {'C1': 0.25, 'C2': 0.5, 'C4': 0.75, 'L1': 0.5});
-      final homes = {
-        for (final a in anchors.values)
-          signSpots(_way, anchor: a).firstWhere((s) => s.$2 == 0).$1,
-      };
-      expect(homes, hasLength(3));
     });
 
     test('a feeder says only where it goes', () {
@@ -100,7 +118,7 @@ void main() {
         TransitMode.alimentador,
         badge: 'Alimentador Calderón',
       );
-      expect(signLabel(feeder), 'Calderón');
+      expect(feeder.signLabel, 'Calderón');
       final bus = _line('b', TransitMode.busUrbano, badge: 'Calderón');
       expect(signImage(bus), isNot(signImage(feeder)));
     });
@@ -131,26 +149,52 @@ void main() {
       );
       expect(of(4, 'name'), isNull);
     });
+
+    test('a corner nobody mapped as a stop does not pass for one', () {
+      final f = _features(
+        stopFeatures([
+          _stop('a', 'Amazonas y Colón', -0.2, [TransitMode.busUrbano]),
+          const Stop(
+            id: 'b',
+            name: 'Amazonas y Patria',
+            position: LatLng(-0.21, -78.5),
+            modes: [TransitMode.busUrbano],
+            approx: true,
+          ),
+        ]),
+      );
+      expect(
+        [for (final s in f) (s['properties'] as Map)['corner']],
+        [null, true],
+      );
+    });
   });
 
   group('A route', () {
     test('its stops keep their place in the list, for the taps', () {
       final f = _features(
         routeStopFeatures(const [
-          RouteStop(LatLng(-0.2, -78.5), Colors.red, name: 'A', main: true),
+          RouteStop(
+            LatLng(-0.2, -78.5),
+            Colors.red,
+            name: 'A',
+            act: 'Sube en',
+            main: true,
+          ),
           RouteStop(LatLng(-0.21, -78.5), Colors.red),
         ]),
       );
       expect([for (final s in f) s['id']], ['0', '1']);
-      expect((f[0]['properties'] as Map)['name'], 'A');
-      expect(f[1]['properties'] as Map, isNot(contains('name')));
+      final [first, second] = [for (final s in f) s['properties'] as Map];
+      expect((first['act'], first['name']), ('Sube en', 'A'));
+      expect(second.keys, isNot(anyOf(contains('act'), contains('name'))));
     });
 
     test('a stretch that is not looked at fades with its signs', () {
       final f = _features(
         routeSignFeatures([
-          (_line('C1', TransitMode.trolebus), _way, false),
-          (_line('L1', TransitMode.metro), _way, true),
+          RouteRide(_line('C1', TransitMode.trolebus), _way),
+          RouteRide(_line('L1', TransitMode.metro), _way, dimmed: true),
         ]),
       );
       final by = {
@@ -160,7 +204,7 @@ void main() {
       expect(by['L1'], lessThan(1));
     });
 
-    test('names where one gets on and off, once for each station', () {
+    test('says where one gets on, changes and gets off, once a station', () {
       final a = _stop('a', 'La Marín', -0.22);
       final b = _stop('b', 'El Ejido', -0.21);
       final c = _stop('c', 'La Y', -0.2);
@@ -200,17 +244,20 @@ void main() {
       );
       final all = itineraryStops(trip, (_) => Colors.red);
       expect(
-        [for (final s in all) (s.name, s.main)],
+        [for (final s in all) (s.act, s.name, s.main)],
         [
-          ('La Marín', true),
-          ('El Ejido', false),
-          ('La Y', true),
-          (null, true),
-          ('La Marín', true),
+          ('Sube en', 'La Marín', true),
+          (null, 'El Ejido', false),
+          ('Cambia en', 'La Y', true),
+          (null, null, true),
+          ('Baja en', 'La Marín', true),
         ],
       );
       final left = itineraryStops(trip, (_) => Colors.red, from: 2);
-      expect([for (final s in left) s.name], ['La Y', 'La Marín']);
+      expect(
+        [for (final s in left) (s.act, s.name)],
+        [('Sube en', 'La Y'), ('Baja en', 'La Marín')],
+      );
     });
   });
 }

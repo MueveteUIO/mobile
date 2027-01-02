@@ -4,6 +4,8 @@ import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/routing/application/trip_progress.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 
+import 'fixtures/straight_trip.dart';
+
 const _a = Stop(id: 'origin', name: 'Tu ubicación', position: LatLng(0, 0));
 const _b = Stop(id: 'b', name: 'Parada B', position: LatLng(0, 0.001));
 const _c = Stop(id: 'c', name: 'Parada C', position: LatLng(0, 0.01));
@@ -63,7 +65,10 @@ void main() {
   test('waiting for the bus, "next" says where to get off', () {
     final p = TripPlan(_trip(lastWalk: 400));
     final board = p.steps.indexWhere((s) => s.kind == TripStepKind.board);
-    expect(p.nextLegHeadline(board), 'Bájate en Parada C, la próxima parada');
+    // In more than a kilometre there must be stops that the map lacks.
+    expect(p.nextLegHeadline(board), 'Bájate en Parada C, a ~5 min');
+    final near = TripPlan(straightTrip());
+    expect(near.nextLegHeadline(0), 'Bájate en s6, a 6 paradas');
   });
 
   test('the bus to take comes with its direction and its stop', () {

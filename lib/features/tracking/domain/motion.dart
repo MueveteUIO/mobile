@@ -31,6 +31,12 @@ class Motion {
   /// bus in Quito goes by standing still.
   bool get onWheels => _odds > 0;
 
+  /// The rider got off, by other signs than their pace.
+  void alight() {
+    _odds = _atFirst;
+    _strollingSince = null;
+  }
+
   void add(LatLng p, DateTime at) {
     final before = last;
     _trail

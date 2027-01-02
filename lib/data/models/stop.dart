@@ -12,6 +12,7 @@ class Stop {
     required this.position,
     this.modes = const [],
     this.parish,
+    this.approx = false,
   });
 
   /// Parses a stop; returns `null` when `id` or coordinates are missing.
@@ -71,6 +72,7 @@ class Stop {
       position: position,
       modes: [for (final m in jsonList(json['modes'])) TransitMode.fromJson(m)],
       parish: jsonString(json['parish']),
+      approx: jsonBool(json['approx']) ?? false,
     );
   }
 
@@ -98,6 +100,10 @@ class Stop {
   /// Parish (parroquia), if known.
   final String? parish;
 
+  /// Nobody has mapped a stop here: it is a corner the bus passes, where it
+  /// takes people on.
+  final bool approx;
+
   /// Serializes to the dataset schema.
   Map<String, Object?> toJson() => {
     'id': id,
@@ -106,6 +112,7 @@ class Stop {
     'lng': position.longitude,
     'modes': [for (final m in modes) m.key],
     if (parish != null) 'parish': parish,
+    if (approx) 'approx': true,
   };
 
   @override

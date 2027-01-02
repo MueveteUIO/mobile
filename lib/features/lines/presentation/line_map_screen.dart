@@ -46,6 +46,7 @@ class _LineMapScreenState extends ConsumerState<LineMapScreen> {
               back: _back,
               interactive: true,
               padding: EdgeInsets.fromLTRB(40, 40, 40, turns ? 128 : 48),
+              covered: EdgeInsets.only(bottom: turns ? 96 : 0),
               rider: ref.watch(
                 locationControllerProvider.select((s) => s.position),
               ),

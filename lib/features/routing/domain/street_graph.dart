@@ -61,7 +61,7 @@ class StreetGraph {
     if (bytes.length < 6 || String.fromCharCodes(bytes, 0, 4) != 'WALK') {
       throw const StreetFormatException('Not a streets file');
     }
-    if (bytes[4] != 3) {
+    if (bytes[4] != 4) {
       throw StreetFormatException('Unknown streets version ${bytes[4]}');
     }
     final r = _Reader(bytes, 5);
@@ -89,7 +89,7 @@ class StreetGraph {
       if (a >= nodes ||
           second[e] < 0 ||
           second[e] >= nodes ||
-          kind[e] > (_footbridge | 3) ||
+          kind[e] > (_footbridge | _avenue | _hidden | 3) ||
           called > names.length) {
         throw StreetFormatException('Street $e makes no sense');
       }
@@ -140,7 +140,7 @@ class StreetGraph {
   final Int32List _lat, _lng; // 1e-5 degrees
   final Int32List _height; // decimetres
   final Int32List _first, _second;
-  final Uint8List _kind; // of StreetKind, plus _footbridge
+  final Uint8List _kind; // of StreetKind, plus the flags below
   final List<String> _names; // the most used first
   final Uint16List _name; // 0, none; 1, the first of _names
   final Int32List _inner, _innerLat, _innerLng;
@@ -148,7 +148,7 @@ class StreetGraph {
   final Uint16List _landmark; // 0, none; 1, the first of _landmarks
   final Float32List _meters;
 
-  static const int _footbridge = 4;
+  static const int _footbridge = 4, _avenue = 8, _hidden = 16;
 
   /// Number of junctions.
   int get nodes => _lat.length;
@@ -167,6 +167,12 @@ class StreetGraph {
 
   /// Whether it goes over an avenue, for people on foot.
   bool isFootbridge(int edge) => _kind[edge] & _footbridge != 0;
+
+  /// Whether there are people and light: an avenue or its pavement.
+  bool isAvenue(int edge) => _kind[edge] & _avenue != 0;
+
+  /// Whether nobody sees who walks it: a trail, an alley or an underpass.
+  bool isHidden(int edge) => _kind[edge] & _hidden != 0;
 
   /// The names of the streets, the most used first.
   List<String> get names => _names;

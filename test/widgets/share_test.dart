@@ -43,8 +43,13 @@ Future<void> waitFor(WidgetTester tester, bool Function() done) async {
 }
 
 void main() {
-  /// What reached the share sheet of Android.
-  List<({String text, Uint8List? picture})> sheet(WidgetTester tester) {
+  /// What reached the share sheet of the phone.
+  ///
+  /// [opens]: what an iPhone answers; Android says nothing.
+  List<({String text, Uint8List? picture})> sheet(
+    WidgetTester tester, {
+    bool? opens,
+  }) {
     final sent = <({String text, Uint8List? picture})>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       nativeChannel,
@@ -56,7 +61,7 @@ void main() {
             picture: sending['picture'] as Uint8List?,
           ));
         }
-        return null;
+        return opens;
       },
     );
     addTearDown(
@@ -68,22 +73,32 @@ void main() {
     return sent;
   }
 
-  testWidgets('a route is shared from its page', (tester) async {
-    final sent = sheet(tester);
-    final c = await pumpApp(tester);
-    await pushTo(tester, c, _query.location('/0'));
-    await tester.tap(find.byTooltip('Compartir la ruta'));
-    await waitFor(tester, () => sent.isNotEmpty);
-    expect(sent.single.text, startsWith('Cómo llegar desde El Recreo a EPN\n'));
-    final (width, height, corner) = (await tester.runAsync(
-      () => _look(sent.single.picture!),
-    ))!;
-    expect(width, 1080);
-    expect(height, greaterThan(width));
-    expect(corner, AppBrandColors.blue);
-    expect(find.byType(SnackBar), findsNothing);
-    await tearDownApp(tester);
-  });
+  testWidgets(
+    'a route is shared from its page',
+    (tester) async {
+      final sent = sheet(tester);
+      final c = await pumpApp(tester);
+      await pushTo(tester, c, _query.location('/0'));
+      await tester.tap(find.byTooltip('Compartir la ruta'));
+      await waitFor(tester, () => sent.isNotEmpty);
+      expect(
+        sent.single.text,
+        startsWith('Cómo llegar desde El Recreo a EPN\n'),
+      );
+      final (width, height, corner) = (await tester.runAsync(
+        () => _look(sent.single.picture!),
+      ))!;
+      expect(width, 1080);
+      expect(height, greaterThan(width));
+      expect(corner, AppBrandColors.blue);
+      expect(find.byType(SnackBar), findsNothing);
+      await tearDownApp(tester);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
 
   testWidgets('a walk is told, not drawn', (tester) async {
     final sent = sheet(tester);
@@ -219,6 +234,7 @@ void main() {
   });
 
   testWidgets('without a share sheet the text is left copied', (tester) async {
+    final sent = sheet(tester, opens: false);
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -238,7 +254,9 @@ void main() {
     final c = await pumpApp(tester);
     await pushTo(tester, c, _query.location('/0'));
     await tester.tap(find.byTooltip('Compartir la ruta'));
+    await waitFor(tester, () => copied != null);
     await settle(tester);
+    expect(sent.single.picture, isNotNull);
     expect(copied, startsWith('Cómo llegar'));
     expect(find.text('Copiado. Pégalo donde quieras.'), findsOneWidget);
     await tearDownApp(tester);

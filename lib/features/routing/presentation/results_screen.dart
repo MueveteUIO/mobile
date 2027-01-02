@@ -228,6 +228,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   ...ranked.where((it) => stopped(it) != null),
                 ];
                 final win = winners(list);
+                final easy = leastWalk(list);
                 return [
                   AnimatedSwitcher(
                     duration: AppMotion.of(context, AppDurations.medium),
@@ -244,13 +245,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             total: sorted.length,
                             reducedFare: reduced,
                             labels: [
-                              if (list.length > 1)
-                                for (final c in const [
-                                  RouteCriterion.fastest,
-                                  RouteCriterion.cheapest,
-                                  RouteCriterion.fewestTransfers,
-                                ])
-                                  if (identical(win[c], sorted[i])) c.uiLabel,
+                              if (list.length > 1) ...winLabels(win, sorted[i]),
+                              if (identical(easy, sorted[i])) 'Menos a pie',
                               if (sorted[i].backupFor(list) case final l?)
                                 'Si no pasa ${l.badgeLabel}',
                             ],
@@ -304,7 +300,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   0,
                 ),
                 child: Text(
-                  'Tiempos estimados: ningún bus de Quito comparte su GPS.',
+                  'Tiempos estimados: la ubicación de los buses aún no es pública.',
                   style: tt.bodySmall,
                 ),
               ),

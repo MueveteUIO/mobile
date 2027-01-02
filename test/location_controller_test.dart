@@ -326,4 +326,15 @@ void main() {
     expect(draft.destination?.name, 'Casa');
     expect(draft.departAt, q.departAt);
   });
+
+  test('a link keeps that the rider accepts to walk further', () {
+    final q = RouteQuery(
+      origin: Place.point(_before, name: 'Aquí'),
+      destination: Place.point(_now, name: 'Allá'),
+    );
+    expect(q.further, isFalse);
+    expect(Uri.parse(q.location()).queryParameters, isNot(contains('walk')));
+    final link = Uri.parse(q.walkingMore().location()).queryParameters;
+    expect(RouteQuery.fromParams(link)!.further, isTrue);
+  });
 }

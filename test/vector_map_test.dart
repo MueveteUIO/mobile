@@ -164,7 +164,7 @@ void main() {
       expect(done, hasLength(2)); // the walk + the traveled part
       final ahead = (g.ahead['features']! as List).single as Map;
       // The badge color of street buses, not the raw color of the dataset.
-      expect((ahead['properties'] as Map)['color'], '#b35c00');
+      expect((ahead['properties'] as Map)['color'], '#ac6122');
       expect((ahead['properties'] as Map)['walk'], isFalse);
       expect(g.bearing!, closeTo(90, 2));
     });

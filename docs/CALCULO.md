@@ -28,11 +28,33 @@ Los horarios son estimados, así que ganar un par de minutos no es ganar. Una op
 más cara, se enseña solo si llega más de 3 minutos antes (o el 3 % del viaje, si es más) o si ahorra
 más de 300 m a pie. Si usa otras líneas se queda como plan B: «Si no pasa…».
 
-Ir a pie se ofrece hasta 2 km en línea recta, y hasta 3 km cuando ningún bus llega antes. Un bus que
-no gana tiempo ni ahorra 500 m a pie no se enseña.
+Nadie se baja de un bus para subir a otro igual que va al mismo sitio. Si el que llevas también para
+donde te dejaría el siguiente, quedarte cuesta menos y cambiar ahorra menos de 10 minutos, la app
+propone quedarte: por la misma calle, esa diferencia es ruido de la estimación. En 150 viajes con
+ritmos aprendidos distintos, las opciones con un cambio así pasaron de 24 a 3.
 
-Al bus se camina hasta 1 km. Si así no sale ninguna ruta, se busca otra vez hasta 2 km: a las
-diez de la noche la parada de la esquina puede estar vacía y la avenida todavía no.
+Un bus que no gana tiempo ni ahorra 500 m a pie no se enseña.
+
+### Cuánto se camina
+
+Se camina para llegar de la casa a la parada y de la parada al destino, no para reemplazar un bus.
+Ninguna caminata pasa de 15 minutos por las calles, con las cuestas contadas. Solo donde no hay
+ninguna parada a 15 minutos se aceptan las tres más cercanas, hasta 25, y la de enfrente de la primera.
+
+Entre las rutas que quedan, cada minuto a pie después de los 10 primeros pesa como tres de viaje:
+una parada a 14 minutos tiene que ahorrar bastante para ganarle a la de la esquina.
+
+Entre un bus y otro se camina a la parada más cercana de cada línea, no a las siguientes: nadie
+pasa de largo una parada para esperar el mismo bus en la otra.
+
+Ir todo a pie se ofrece hasta 15 minutos. Hasta 25, solo si son menos de 2 km en línea recta o si
+llega antes que cualquier bus.
+
+Si a esa hora no hay ningún bus cerca, la app no alarga la caminata por su cuenta: dice desde
+cuándo vuelve a haber y deja un botón para ver el bus que pide caminar más, con sus minutos.
+
+Antes se buscaba solo hasta 2 km. En 860 viajes por 215 barrios, 194 pedían más de 15 minutos a
+pie y el peor 52. Con los límites, ninguno pasa de 24.
 
 ## Qué horario toca
 
@@ -43,8 +65,8 @@ que caduque.
 En feriado casi todas las líneas van con el horario del domingo. El Trolebús, la Ecovía
 y sus alimentadores no: si cae martes o viernes, van con el del sábado. Es lo que tienen
 en común los avisos de los ocho feriados de 2026 que se encontraron; la Empresa de
-Pasajeros no publica la regla. Son supuestos que un feriado en sábado siga igual y que
-cada 1 de enero empiecen a las 08:00, como en 2026.
+Pasajeros no publica la regla. Cada 1 de enero van como un domingo y empiezan a las
+08:00: así fue en 2026 y en 2027. Que un feriado en sábado siga igual es un supuesto.
 
 ## Hasta dónde llegas
 
@@ -58,8 +80,8 @@ cuadrícula de 75 m. Las líneas de 15, 30, 45 y 60 minutos salen de ahí con
 
 El tiempo de un punto se calcula sobre su calle, no sobre la cuadrícula, y coincide
 con el de la mejor ruta. Puede ganarle por unos minutos cuando para llegar hay
-que caminar más de 1 km desde la última parada, porque el planificador solo propone
-esas caminatas cuando no hay otra forma.
+que caminar más de 15 minutos desde la última parada, porque el planificador no propone
+esas caminatas.
 
 ## El último bus
 
@@ -93,7 +115,7 @@ app dice «casi no hay buses» y no «no hay».
 
 `walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
 
-Las 220.797 calles alrededor de las paradas van en la app con su altura
+Las 227.250 calles alrededor de las paradas van en la app con su altura
 ([de dónde salen](https://github.com/MueveteUIO/database/blob/main/docs/INVESTIGACION.md)).
 La velocidad depende de la pendiente $s$ de cada tramo, y en llano son 5 km/h:
 
@@ -104,8 +126,10 @@ Una bajada suave se camina más rápido que el llano; una cuesta del 10 %, a
 
 Tres decisiones, que son criterio y no medición:
 
-- **Elegir no es medir.** Una autopista sin vereda pesa 1,4 veces y una calle
-  privada 4 veces al elegir el camino, pero el tiempo que ves es el real.
+- **Elegir no es medir.** Al elegir por dónde ir, un minuto por una avenida cuenta
+  como uno; por una calle de barrio, 1,15; por gradas, 1,4; por un callejón, un sendero,
+  un paso bajo o una autopista sin vereda, 1,6; por una calle privada, 4. El tiempo
+  que ves es el real. Por eso a veces manda por la avenida aunque sea media cuadra más.
 - **Cruzar la avenida.** El mapa no tiene todos los cruces peatonales. Si el otro
   lado está a menos de 100 m y el mapa manda a dar una vuelta de más del doble,
   se cuenta el cruce directo más un minuto. Nunca por encima de una autopista.
@@ -128,6 +152,43 @@ En 700 caminatas de un lugar a una parada, los avisos pasan de 148 a 109, contan
 también que el relieve ya no trae los techos. Las cuestas conocidas siguen: de la
 Plaza Grande a San Juan, de San Blas a Itchimbía. El tiempo no usa este umbral: la
 velocidad sale de la pendiente de cada tramo.
+
+### Cuando el bus queda arriba de una loma
+
+La ruta más corta en minutos puede empezar trepando una ladera que nadie sube a pie,
+con un alimentador en la puerta. El **esfuerzo** de una caminata son sus metros más ocho
+por cada metro que sube, como la regla de Naismith:
+
+$$E = d + 8\,h$$
+
+Si una opción empieza o termina con una subida de 30 m o más y un esfuerzo de 900 o
+más, se busca otra vez solo con las paradas de esfuerzo 600 o menos en ese extremo.
+Después se quita la de la loma si hay otra que cuesta lo mismo o menos, ahorra 400 de
+esfuerzo y demora, como mucho, un segundo más por cada metro ahorrado. Si el otro bus
+demora demasiado, la loma se queda: para eso está el aviso de cuesta.
+
+En 150 viajes al azar el tiempo medio no cambia y el precio sube medio centavo. Son criterio, no medición.
+
+En llano, una caminata de hasta 15 minutos no se quita, porque a mucha gente le gusta caminar. Pero si otra
+opción ahorra 500 o más de esfuerzo por el mismo dinero, con la misma regla del segundo por
+metro, se muestra al lado con la etiqueta «Menos a pie», aunque demore más. Buscar otra vez
+también en estos casos duplicaba el tiempo (186 a 343 ms en 276 viajes) y no encontraba nada
+nuevo, así que no se hace.
+
+### Cuánto creerle a una línea
+
+Cada línea trae quién la respalda
+([FUENTES.md](https://github.com/MueveteUIO/database/blob/main/docs/FUENTES.md)). Una débil:
+
+- no acorta la espera de otra más segura, aunque vayan al mismo sitio;
+- suma 12 minutos al orden, lo que cuesta más o menos enterarse en la parada de que no pasa.
+  No es un gusto, así que no se aprende;
+- cede el primer puesto de la tarjeta a una confirmada que haga el mismo tramo al
+  mismo precio;
+- lleva el aviso «Línea sin confirmar».
+
+Un servicio especial de madrugada sin horario publicado (la 247) se puede consultar, pero
+ningún viaje cuenta con él: nadie debería esperar a las tres de la mañana por una suposición.
 
 ### Calle por calle
 
@@ -221,6 +282,23 @@ Estar en la parada no es haberse subido. La app te da por embarcado cuando
 avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
 400 m a cualquier velocidad.
 
+## Cuándo avisar que te bajes
+
+Contar paradas solo sirve donde se conocen todas. En OpenStreetMap faltan muchas: de
+4119 tramos entre dos paradas seguidas, 961 pasan de 1 km. Por eso la app cuenta
+paradas en el Metro, el Trole, la Ecovía y los corredores, y en un bus cuando las del
+tramo están en promedio a menos de 600 m. En el resto dice minutos.
+
+- **Prepárate**: a dos paradas en el Metro, el Trole, la Ecovía y los corredores. En
+  un bus, cuando faltan 1500 m o 5 minutos y, si se cuentan, no más de dos paradas.
+- **Bájate en la próxima**: cuando es la siguiente y, en un bus, faltan 600 m o 2
+  minutos. El último tramo a los valles puede durar veinte.
+- Un aviso dado no se retira porque el bus se quede en un trancón.
+- **Sin señal en un bus** manda el reloj: el tiempo que faltaba en la última posición
+  buena, o el del plan si no hubo ninguna. A 2 minutos avisa aunque falten paradas, sin
+  darlo por seguro: «Bájate en unos 2 minutos», «La próxima puede ser la tuya».
+- **Te pasaste**: a más de 250 m de la parada y todavía a bordo.
+
 ## En el Metro
 
 Bajo tierra no hay GPS. Al tocar «Ya me subí», o desde la última posición buena si
@@ -289,6 +367,9 @@ otra calle, o quien sale desde el destino, no la adelantan.
 Antes de salir pasa lo mismo (`whereabouts.dart`). A menos de 300 m del inicio, o a
 150 m del camino, el botón es «Iniciar viaje». Si ya estás a menos de 200 m del
 destino, propone invertirlo, y desde cualquier otro lado, salir desde donde estás.
+Un viaje para más tarde se puede abrir desde cualquier lugar: si faltan más de 10
+minutos y no estás donde empieza, dice cuándo sale y a qué distancia, y no guía ni
+busca otro plan hasta que llegues o sea la hora.
 
 El viaje no depende de su pantalla: sigue mientras miras el mapa o las líneas, y
 acaba cuando lo terminas, media hora después de llegar o tras dos horas sin moverte.

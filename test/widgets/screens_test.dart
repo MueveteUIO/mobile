@@ -27,6 +27,7 @@ import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/presentation/search_screen.dart';
+import 'package:muevete_uio/features/lines/presentation/lines_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
@@ -182,6 +183,27 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('no word under a report button is cut in two', (tester) async {
+      for (final scale in [1.0, 1.25, 1.5, 2.0]) {
+        await pumpApp(tester, size: const Size(360, 1400), textScale: scale);
+        await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
+        await settle(tester, 10);
+        for (final word in ['Accidente', 'Inseguridad']) {
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(word),
+              matching: find.byType(RichText),
+            ),
+          );
+          final lines = text.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: word.length),
+          );
+          expect(lines, hasLength(1), reason: '$word at $scale');
+        }
+        await tearDownApp(tester);
+      }
+    });
+
     testWidgets('locate FAB explains before asking, then falls back', (
       tester,
     ) async {
@@ -253,6 +275,32 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tearDownApp(tester);
+    });
+
+    testWidgets('typing over a chosen place replaces it', (tester) async {
+      final c = await pumpApp(tester);
+      c
+          .read(tripDraftProvider.notifier)
+          .setOrigin(
+            Place(
+              name: 'El Ejido',
+              kind: PlaceKind.values.first,
+              position: const LatLng(-.2, -78.5),
+            ),
+          );
+      await pushTo(tester, c, '/search');
+      final from = find.byType(TextField).first;
+      TextSelection selection() =>
+          tester.widget<TextField>(from).controller!.selection;
+      await tester.tap(from);
+      await settle(tester, 2);
+      expect(selection().textInside('El Ejido'), 'El Ejido');
+      // A second tap leaves the cursor where the finger is.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(from);
+      await settle(tester, 2);
+      expect(selection().isCollapsed, isTrue);
       await tearDownApp(tester);
     });
 
@@ -475,6 +523,62 @@ void main() {
       await show([walk], current: 0, along: 130);
       expect(find.textContaining('Venezuela'), findsNothing);
       expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
+    });
+
+    testWidgets('only a path nobody has mapped is labelled as a guess', (
+      tester,
+    ) async {
+      Future<void> show({required bool mapped}) {
+        final line = TransitLine.fromJson({
+          'id': 'x',
+          'mode': 'interparroquial',
+          'code': 'X',
+          'name': 'X',
+          'stopIds': ['a', 'b'],
+          'shape': [
+            [epn.latitude, epn.longitude],
+            [ccElRecreo.latitude, ccElRecreo.longitude],
+          ],
+          'shapeInferred': !mapped,
+        });
+        final trip = Itinerary(
+          legs: [
+            Leg(
+              type: LegType.ride,
+              line: line,
+              from: const Stop(id: 'a', name: 'A', position: epn),
+              to: const Stop(id: 'b', name: 'B', position: ccElRecreo),
+              path: const [epn, ccElRecreo],
+              duration: const Duration(minutes: 20),
+              startTime: DateTime(2027, 1, 4, 10),
+              cost: .5,
+            ),
+          ],
+          duration: const Duration(minutes: 20),
+          cost: .5,
+          transfers: 0,
+          walkMeters: 0,
+          departAt: DateTime(2027, 1, 4, 10),
+        );
+        return tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: RouteCard(
+                itinerary: trip,
+                position: 1,
+                total: 1,
+                onTap: () {},
+              ),
+            ),
+          ),
+        );
+      }
+
+      await show(mapped: true);
+      expect(find.textContaining('estimado'), findsNothing);
+      await show(mapped: false);
+      expect(find.textContaining('recorrido estimado'), findsOneWidget);
     });
 
     testWidgets('a route says how many other buses will do', (tester) async {
@@ -746,6 +850,77 @@ void main() {
           find.bySemanticsLabel('Conocoto: 65 centavos, reducida 32 centavos'),
           findsOneWidget,
         );
+        await tearDownApp(tester);
+      }
+    });
+
+    testWidgets(
+      'lines called like the search go before those that stop there',
+      (tester) async {
+        final c = await pumpApp(tester, size: const Size(360, 1600));
+        await goTo(tester, c, '/lines');
+        await tester.enterText(find.byType(TextField), 'ejido');
+        await settle(tester, 3);
+        final trolley = find.byWidgetPredicate(
+          (w) => w is LineTile && w.line.mode == TransitMode.trolebus,
+        );
+        final byStop = find.text('Por sus paradas');
+        expect(
+          tester.getTopLeft(trolley).dy,
+          lessThan(tester.getTopLeft(byStop).dy),
+        );
+        expect(find.text('Para en El Ejido'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a price by stretch says who set it and who to tell', (
+      tester,
+    ) async {
+      final json = _ruralJson();
+      for (final l in json['lines'] as List) {
+        ((l as Map)['sections'] as Map?)
+          ?..['source'] = 'https://example.org/anexo'
+          ..['sourceName'] = 'anexo de la ordenanza';
+      }
+      for (final (day, now) in [
+        // A guess is nothing to complain over.
+        (DateTime(2026, 12, 31), findsNothing),
+        (DateTime(2027), findsOneWidget),
+      ]) {
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => day,
+          size: const Size(360, 1600),
+        );
+        await goTo(tester, c, _ruralLine);
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        expect(find.text('Precios: anexo de la ordenanza.'), now);
+        expect(find.text('Ver los precios publicados'), now);
+        await tearDownApp(tester);
+      }
+    });
+
+    testWidgets('an overcharge goes to whoever set the price', (tester) async {
+      for (final (source, where) in const [
+        ('anexo de la ordenanza', 'llama a la AMT'),
+        ('anexo 1 de la Resolución 020-DIR-2026-ANT', 'escribe a la ANT'),
+      ]) {
+        final json = _ruralJson();
+        final line = (json['lines'] as List).first as Map<String, dynamic>;
+        line['mode'] = 'interparroquial';
+        (line['sections'] as Map<String, dynamic>)['sourceName'] = source;
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => DateTime(2027),
+          size: const Size(360, 1600),
+        );
+        await goTo(tester, c, _ruralLine);
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        expect(find.textContaining(where, findRichText: true), findsOneWidget);
         await tearDownApp(tester);
       }
     });

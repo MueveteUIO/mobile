@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../data/models/models.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
+import 'formatters.dart';
+import 'num_text.dart';
 
 /// [TransitMode] → design-system style.
 extension TransitModeUi on TransitMode {
@@ -28,7 +30,7 @@ class ModeBadge extends StatelessWidget {
   factory ModeBadge.line(TransitLine line, {Key? key}) => ModeBadge(
     key: key,
     mode: line.mode,
-    code: line.badgeLabel,
+    code: line.signLabel,
     semanticsLabel: line.displayName,
   );
 
@@ -78,13 +80,52 @@ class ModeBadge extends StatelessWidget {
                 child: Text(
                   label,
                   style: text.copyWith(color: style.onColor),
-                  maxLines: 1,
+                  // A long name needs both: cut short it is no longer the one
+                  // on the windshield.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A bus by its whole name: the placard with the company and, beside it, from
+/// where to where. [others]: how many more take the rider the same way.
+class RideName extends StatelessWidget {
+  const RideName(this.line, {super.key, this.others = 0});
+
+  final TransitLine line;
+  final int others;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Semantics(
+      label: [
+        line.displayName,
+        if (others > 0) 'o ${Fmt.plural(others, 'bus', 'buses')} más',
+      ].join(' '),
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ModeBadge.line(line),
+          if (line.sign case final sign?) NumText(sign, style: tt.bodyLarge!),
+          if (others > 0)
+            NumText(
+              'o $others más',
+              style: tt.bodyMedium!.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -111,9 +152,10 @@ class ModeIconCircle extends StatelessWidget {
   }
 }
 
-/// "Dato aproximado" label for `verified: false` data (DESIGN.md › Do's and Don'ts: rotular lo aproximado).
+/// Says that something is a guess. Only for what is out of the ordinary: on
+/// nearly every line, it would tell nothing (DESIGN.md).
 class ApproxDataChip extends StatelessWidget {
-  const ApproxDataChip({super.key, this.text = 'Dato aproximado'});
+  const ApproxDataChip({required this.text, super.key});
 
   final String text;
 

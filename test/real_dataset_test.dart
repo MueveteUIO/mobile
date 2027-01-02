@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,6 +8,7 @@ import 'package:muevete_uio/core/widgets/formatters.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/domain/service_times.dart';
 
 import 'fixtures/fixtures.dart';
 
@@ -116,7 +118,7 @@ void main() {
     expect(byId['bus_guadalajara_pueblo_blanco']!.badgeLabel, 'Guadalajara');
     expect(
       byId['bus_guadalajara_pueblo_blanco']!.displayName,
-      'Guadalajara, Pueblo Blanco – Asamblea',
+      'Guadalajara: Pueblo Blanco – Asamblea',
     );
     expect(byId['bus_catar_carcelen_marin']!.badgeLabel, 'CATAR Marín');
     expect(byId['metro_l1']!.badgeLabel, 'L1');
@@ -143,7 +145,7 @@ void main() {
     List<String> find(String q) => [
       for (final l in searchLines(q, network)) l.id,
     ];
-    expect(find('guadal'), ['bus_guadalajara_pueblo_blanco']);
+    expect(find('guadal'), hasLength(3));
     expect(find('ALBORADA'), ['bus_alborada_comite_marin']);
     expect(find('c4'), hasLength(1));
     // A neighbourhood on a sign is a place to go, not the name of a bus.
@@ -180,7 +182,9 @@ void main() {
               isFalse,
               reason: '${o.signature} is not worth the difference',
             );
-            final better = options.where((x) => x.dominates(o));
+            final better = options.where(
+              (x) => x.dominates(o) && !o.sparesTheWalk(x),
+            );
             expect(
               better.any((x) => x.sharesLineWith(o)),
               isFalse,
@@ -228,6 +232,88 @@ void main() {
     }
   });
 
+  test('the universities have their own buses to Los Chillos', () {
+    const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
+    const catolica = LatLng(-0.2105, -78.4895);
+    bool direct(LatLng from, LatLng to, String line) => planner
+        .planSync(origin: from, destination: to, departAt: monday(8))
+        .any((o) => o.lines.length == 1 && o.lines.single.id.startsWith(line));
+    expect(direct(central, espe, 'inter_condorvall'), isTrue);
+    expect(direct(espe, central, 'inter_condorvall'), isTrue);
+    expect(direct(catolica, espe, 'inter_vingala'), isTrue);
+    expect(direct(espe, catolica, 'inter_vingala'), isTrue);
+  });
+
+  test('nobody pays twice to go on along the same street', () {
+    // What is learned of each bus differs, and the search would leave one for
+    // the next along the highway to gain five minutes.
+    const conocoto = LatLng(-0.2938, -78.4790);
+    const cotocollao = LatLng(-0.1270, -78.4938),
+        espe = LatLng(-0.3148, -78.4425);
+    const ejido = LatLng(-0.2085, -78.4960);
+    for (var seed = 0; seed < 8; seed++) {
+      final uneven = RaptorRoutePlanner(planner.graph, times: _Uneven(seed));
+      for (final (from, to) in [
+        (conocoto, cotocollao),
+        (cotocollao, espe),
+        (espe, ejido),
+      ]) {
+        final options = uneven.planSync(
+          origin: from,
+          destination: to,
+          departAt: monday(8),
+        );
+        for (final o in options) {
+          final rides = o.rides.toList();
+          for (final (i, ride) in rides.indexed.skip(1)) {
+            final last = rides[i - 1], line = last.line!;
+            if (line.mode != ride.line!.mode) continue;
+            final stays = [false, true].any((back) {
+              final ids = line.stopIdsOf(back: back);
+              final on = ids.indexOf(last.from.id);
+              return on != -1 && ids.indexOf(ride.to.id, on + 1) != -1;
+            });
+            final slower = options.where(
+              (p) =>
+                  p.rides.length < rides.length &&
+                  p.cost < o.cost &&
+                  p.duration - o.duration < const Duration(minutes: 8),
+            );
+            expect(
+              stays && slower.isNotEmpty,
+              isFalse,
+              reason: rides.map((r) => r.line!.shortName).join(' > '),
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('the buses to Sangolquí cost what the ANT sets, not 50 cents', () {
+    const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
+    final trip = planner
+        .planSync(origin: central, destination: espe, departAt: monday(8))
+        .firstWhere((o) => o.lines.first.id.startsWith('inter_condorvall'));
+    expect(trip.cost, closeTo(0.72, 1e-9));
+    for (final line in network.lines) {
+      if (line.badgeLabel.startsWith('Cóndorvall')) {
+        expect(line.sections!.national, isTrue, reason: line.id);
+      }
+    }
+    final own = network.lineById['inter_termas_san_francisco']!;
+    expect(own.sections!.national, isFalse);
+  });
+
+  test('on weekdays by day, three go from Los Chillos up to the Metro', () {
+    for (final id in ['termas', 'libvalle', 'expresantisana']) {
+      final line = network.lineById['inter_${id}_san_francisco']!;
+      expect(line.isOperating(monday(12)), isTrue, reason: id);
+      expect(line.isOperating(monday(20)), isFalse, reason: id);
+      expect(line.isOperating(sunday(12)), isFalse, reason: id);
+    }
+  });
+
   test('every line has a path, and most their own way back', () {
     expect(network.lines.where((l) => !l.hasExplicitShape), isEmpty);
     final own = network.lines.where((l) => l.hasOwnReturn).length;
@@ -236,10 +322,11 @@ void main() {
 
   test('a path nobody has mapped is rare, and its line says so', () {
     final guessed = network.lines.where((l) => l.shapeInferred).toList();
-    expect(guessed.length, lessThan(network.lines.length * 0.05));
+    // The operator lists the streets of its feeders and the city prices lines
+    // on Simón Bolívar and to Los Chillos that nobody maps.
+    expect(guessed.length, lessThan(network.lines.length * 0.2));
     for (final line in guessed) {
-      expect(line.verified, isFalse, reason: line.id);
-      expect(line.notes, contains('ha mapeado'), reason: line.id);
+      expect(line.notes, isNotNull, reason: line.id);
     }
   });
 
@@ -298,7 +385,7 @@ void main() {
   });
 
   // Two lines on one corridor, end to end.
-  test('Comité del Pueblo -> EPN offers the Alborada bus', () async {
+  test('Comité del Pueblo -> La Marín offers a bus with no change', () async {
     // Alborada terminal in Comité del Pueblo (OSM relation 6426000).
     const comite = LatLng(-0.1215, -78.4660);
     final byId = {for (final l in network.lines) l.id: l};
@@ -312,7 +399,7 @@ void main() {
       result.addAll(
         await planner.plan(
           origin: comite,
-          destination: epn,
+          destination: const LatLng(-0.2240, -78.5085),
           departAt: departAt,
           criterion: c,
         ),
@@ -335,15 +422,34 @@ void main() {
       );
     }
     expect(result, isNotEmpty);
-    // Alborada and Quiteño Libre 119 share the corridor: whichever the
-    // planner picks, the other must be offered on the same leg.
-    final lineIds = {
-      for (final l in result.expand((i) => i.legs))
-        if (l.type == LegType.ride) ...[
-          l.line!.id,
-          for (final a in l.alternatives) a.id,
-        ],
-    };
-    expect(lineIds, contains('bus_alborada_comite_marin'));
+    // Alborada and Quiteño Libre 119 share the corridor, and the contract gives
+    // the Alborada a slower round trip.
+    expect(
+      [for (final i in result.where((i) => i.transfers == 0)) ...i.lines]
+          .map((l) => l.id),
+      anyElement(isIn(['bus_alborada_comite_marin', 'bus_quiteno_libre_119'])),
+    );
   });
+}
+
+/// Each line at its own pace, as the app learns it.
+class _Uneven implements ServiceTimes {
+  const _Uneven(this.seed);
+
+  final int seed;
+
+  double _pace(TransitLine line) =>
+      0.8 +
+      0.4 *
+          math.Random(
+            line.id.codeUnits.fold<int>(seed, (a, c) => a * 31 + c & 0xffffff),
+          ).nextDouble();
+
+  @override
+  double waitSeconds(TransitLine line, DateTime at) =>
+      const TimetableTimes().waitSeconds(line, at);
+
+  @override
+  double rideFactor(TransitLine line, DateTime at) =>
+      const TimetableTimes().rideFactor(line, at) * _pace(line);
 }

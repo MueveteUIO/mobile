@@ -25,7 +25,7 @@ Google Maps y Waze resuelven el carro. Aquí el bus es el centro: rutas de barri
 
 ## Capabilities and Constraints
 
-- Red de 205 líneas y 2.059 paradas dentro de la app, de Calacalí a Lloa y Amaguaña, y hasta El Quinche; 17 líneas están verificadas, 181 vienen de OpenStreetMap y 7 de lo que anunció su operadora. Se actualiza sola cuando hay API.
+- Red de 236 líneas y 2.165 paradas dentro de la app, de Calacalí a Lloa y Tambillo, y hasta El Quinche. Cada línea dice quién la respalda y de cuándo es: 91 están confirmadas, 125 respaldadas y 20 débiles, y la app avisa antes de mandar a alguien a esperar una débil. Se actualiza sola cuando hay API.
 - Calcula en el teléfono, sin señal: rutas puerta a puerta por hora de salida, el último bus de vuelta, y hasta dónde se llega en 15, 30, 45 y 60 minutos.
 - Desde el 1 de enero de 2027 el pasaje urbano pasa a USD 0,40 y el rural se cobra por tramos. La tarifa reducida es de escuela, colegio y mayores de 65 años; la universidad paga completo. La de personas con discapacidad está en disputa y la app no la calcula. Lo que aún no tiene fuente (Metro 2027) se muestra «Por confirmar».
 - Sabe qué días son feriado y qué líneas no salen. Los horarios del Metro, el Trolebús, la Ecovía y sus alimentadores son oficiales; los demás, aproximados.

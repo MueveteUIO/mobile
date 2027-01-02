@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/clock.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../reports/presentation/correction_widgets.dart';
 import '../../application/places.dart';
 import '../../application/route_query.dart';
 import '../../application/way_back.dart';
@@ -22,6 +23,12 @@ class NoRoutes extends ConsumerWidget {
     if (gap.isLoading) return const SizedBox(height: 240);
     final now = ref.watch(clockProvider)();
     void open(RouteQuery q) => context.pushReplacement(q.location());
+    // Nobody is sent on a long walk, but who is stranded may want one.
+    final walk = ref.watch(longerWalkProvider(query.base)).value;
+    final other = walk == null
+        ? null
+        : 'Caminar ${walk.inMinutes} min a un bus';
+    void walkMore() => open(query.walkingMore());
 
     switch (gap.value) {
       case ServiceGap(far: FarEnd(stop: null, :final arriving)):
@@ -85,6 +92,17 @@ class NoRoutes extends ConsumerWidget {
               ? 'Salir a $hour'
               : 'Salir ${Fmt.when(offer, now)}',
           onAction: () => open(query.leavingAt(offer)),
+          otherLabel: other,
+          onOther: walkMore,
+        );
+      case _ when other != null:
+        return EmptyState(
+          title: 'Ningún bus te deja cerca',
+          message:
+              'El más conveniente pide una caminata de ${walk!.inMinutes} '
+              'minutos.',
+          actionLabel: 'Ver esa ruta',
+          onAction: walkMore,
         );
       case _:
         return EmptyState(
@@ -94,6 +112,8 @@ class NoRoutes extends ConsumerWidget {
               : 'Sin esa línea no conocemos otra forma de ir.',
           actionLabel: 'Cambiar la búsqueda',
           onAction: () => context.pop(),
+          otherLabel: 'Avisar que falta una ruta',
+          onOther: () => showMissingRouteSheet(context),
         );
     }
   }

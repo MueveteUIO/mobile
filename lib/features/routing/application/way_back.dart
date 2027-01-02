@@ -42,6 +42,18 @@ final lastDepartureProvider = FutureProvider.autoDispose
 DateTime _inTime(DateTime last) =>
     toFiveMinutes(last.subtract(const Duration(minutes: 2)));
 
+/// The longest walk of the best way there is for who accepts one of up to
+/// [RoutingConfig.longWalk]; null when not even so.
+final longerWalkProvider = FutureProvider.autoDispose
+    .family<Duration?, RouteQuery>((ref, query) async {
+      if (query.further) return null;
+      final options = await ref.watch(
+        routeOptionsProvider(query.walkingMore()).future,
+      );
+      if (options.isEmpty) return null;
+      return ref.read(learningProvider).choice.rank(options).first.longestWalk;
+    });
+
 /// Why the trip of a query, for which no way was found, has none, and when it
 /// does.
 final serviceGapProvider = FutureProvider.autoDispose

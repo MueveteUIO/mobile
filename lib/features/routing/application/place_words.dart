@@ -59,6 +59,37 @@ const typeWords = {
   'plaza', 'parque', 'quito', 'terminal', 'terrestre', 'estacion',
 };
 
+/// Everyday words for a kind of place, and the kinds that they mean.
+const kindWords = <String, List<String>>{
+  // Banks have one at the door.
+  'cajero': ['banco'],
+  'cajero automatico': ['cajero', 'banco'],
+  'atm': ['cajero', 'banco'],
+  'bano': ['bano publico'],
+  'bomba': ['gasolinera'],
+  'bomba gasolina': ['gasolinera'],
+  'gasolina': ['gasolinera'],
+  'estacion servicio': ['gasolinera'],
+  'cafe': ['cafeteria'],
+  'comida china': ['chifa'],
+  'doctor': ['centro medico', 'clinica'],
+  'medico': ['centro medico', 'clinica'],
+  'odontologo': ['odontologia', 'dentista'],
+  'dentista': ['odontologia'],
+  'subcentro': ['centro salud'],
+  'subcentro salud': ['centro salud'],
+  'estacionamiento': ['parqueadero'],
+  'garaje': ['parqueadero'],
+  'gym': ['gimnasio'],
+  'mecanico': ['taller automotriz'],
+  'mecanica': ['taller automotriz'],
+  'salon belleza': ['peluqueria'],
+  'super': ['supermercado'],
+  'trole': ['trolebus'],
+  'upc': ['policia'],
+  'veterinario': ['veterinaria'],
+};
+
 /// Index-side tokens: accent-free, lower case, stopwords dropped, synonyms
 /// folded.
 List<String> searchTokens(String s) {
