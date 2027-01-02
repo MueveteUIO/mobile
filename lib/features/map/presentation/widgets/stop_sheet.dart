@@ -8,6 +8,7 @@ import '../../../../core/widgets/widgets.dart';
 import '../../../../data/providers.dart';
 import '../../../lines/presentation/lines_screen.dart';
 import '../../../live/presentation/line_status_view.dart';
+import '../../../reports/application/corrections.dart';
 import '../../../reports/presentation/correction_widgets.dart';
 import '../../../reports/presentation/report_widgets.dart';
 import '../../../routing/application/places.dart';
@@ -62,6 +63,12 @@ class StopSheet extends ConsumerWidget {
     final now = ref.watch(clockProvider)();
     final lines =
         network?.linesToCatchAt(stop.id, now) ?? const <TransitLine>[];
+    ref.watch(correctionsProvider);
+    final refused =
+        ref
+            .read(correctionsProvider.notifier)
+            .stopsAt(stop.id, lines.length == 1 ? lines.first.id : null) ==
+        false;
     final router = GoRouter.of(context);
     return DraggableScrollableSheet(
       expand: false,
@@ -89,8 +96,10 @@ class StopSheet extends ConsumerWidget {
                 if (stop.approx) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Nadie ha mapeado una parada aquí. El bus pasa por esta '
-                    'esquina: hazle señas con tiempo.',
+                    refused
+                        ? 'Nadie ha mapeado una parada aquí.'
+                        : 'Nadie ha mapeado una parada aquí. El bus pasa por '
+                              'esta esquina: hazle señas con tiempo.',
                     style: tt.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),

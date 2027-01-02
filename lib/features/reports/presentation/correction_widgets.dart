@@ -8,8 +8,8 @@ import '../../profile/application/settings_controller.dart';
 import '../application/corrections.dart';
 
 /// Asks whether the bus stops at [stop], where nobody has confirmed it. Once
-/// answered it says what was said, and lets the rider change it.
-class StopQuestion extends ConsumerStatefulWidget {
+/// answered it says what was said, and lets the rider take it back.
+class StopQuestion extends ConsumerWidget {
   const StopQuestion({
     super.key,
     required this.stop,
@@ -28,37 +28,23 @@ class StopQuestion extends ConsumerStatefulWidget {
 
   final VoidCallback? onAnswer;
 
-  @override
-  ConsumerState<StopQuestion> createState() => _StopQuestionState();
-}
-
-class _StopQuestionState extends ConsumerState<StopQuestion> {
-  bool _again = false;
-
-  void _answer(bool stops) {
-    setState(() => _again = false);
+  void _answer(WidgetRef ref, bool stops) {
     ref.read(hapticsProvider).success();
     ref
         .read(correctionsProvider.notifier)
-        .add(
-          Correction.stop(
-            widget.stop.id,
-            stops: stops,
-            lineId: widget.line?.id,
-          ),
-        );
-    widget.onAnswer?.call();
+        .add(Correction.stop(stop.id, stops: stops, lineId: line?.id));
+    onAnswer?.call();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(correctionsProvider);
     final said = ref
         .read(correctionsProvider.notifier)
-        .stopsAt(widget.stop.id, widget.line?.id);
+        .stopsAt(stop.id, line?.id);
     final tt = Theme.of(context).textTheme;
-    final bus = widget.line?.badgeLabel ?? 'el bus';
-    if (said != null && !_again) {
+    final bus = line?.badgeLabel ?? 'el bus';
+    if (said != null) {
       return Row(
         children: [
           Expanded(
@@ -66,22 +52,25 @@ class _StopQuestionState extends ConsumerState<StopQuestion> {
               said
                   ? 'Dijiste que aquí sí para.'
                   : 'Dijiste que aquí no para. Ya no te enviaremos a esta '
-                        'esquina${widget.line == null ? '' : ' por $bus'}.',
+                        'esquina${line == null ? '' : ' por $bus'}.',
               style: tt.bodyMedium,
             ),
           ),
           TextButton(
-            onPressed: () => setState(() => _again = true),
-            child: const Text('Cambiar'),
+            onPressed: () {
+              ref.read(correctionsProvider.notifier).forget(stop.id, line?.id);
+              onAnswer?.call();
+            },
+            child: const Text('Deshacer'),
           ),
         ],
       );
     }
-    if (widget.mapped && !_again) {
+    if (mapped) {
       return Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton(
-          onPressed: () => _answer(false),
+          onPressed: () => _answer(ref, false),
           child: const Text('El bus no para aquí'),
         ),
       );
@@ -96,11 +85,11 @@ class _StopQuestionState extends ConsumerState<StopQuestion> {
           runSpacing: AppSpacing.sm,
           children: [
             OutlinedButton(
-              onPressed: () => _answer(true),
+              onPressed: () => _answer(ref, true),
               child: const Text('Sí para'),
             ),
             OutlinedButton(
-              onPressed: () => _answer(false),
+              onPressed: () => _answer(ref, false),
               child: const Text('No para'),
             ),
           ],
