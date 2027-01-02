@@ -304,6 +304,51 @@ class RaptorRoutePlanner implements RoutePlanner {
     );
   }
 
+  /// The ride itself or, if few sources confirm its line, the quickest one of
+  /// a line that is confirmed, between the same stops and for the same price:
+  /// the doubtful one is no name to look for first.
+  ({RoutePattern p, int board, int alight}) _surest(
+    RoutePattern ridden,
+    int boardPos,
+    int alightPos,
+    DateTime at, {
+    required bool reducedFare,
+    required Set<String> avoid,
+  }) {
+    final own = (p: ridden, board: boardPos, alight: alightPos);
+    if (!ridden.line.isWeak) return own;
+    double fareOf(RoutePattern p, int board, int alight) =>
+        _fareOfRide(p, board, alight, at, reducedFare: reducedFare);
+    double seconds(RoutePattern p, int board, int alight) =>
+        times.waitSeconds(p.line, at) +
+        p.rideSeconds(board, alight) * times.rideFactor(p.line, at);
+    final fare = fareOf(ridden, boardPos, alightPos);
+    // No slower than waiting twice for the one it stands in for.
+    var limit =
+        seconds(ridden, boardPos, alightPos) +
+        times.waitSeconds(ridden.line, at);
+    var best = own;
+    for (final (pi, pos) in graph.patternsAtStop[ridden.stops[alightPos]]) {
+      final p = graph.patterns[pi];
+      if (p.line.isWeak ||
+          p.line.mode != ridden.line.mode ||
+          avoid.contains(p.line.id) ||
+          !p.line.isOperating(at)) {
+        continue;
+      }
+      final i = p.stops.lastIndexOf(ridden.stops[boardPos], pos);
+      if (i < 0 || i >= pos || (fareOf(p, i, pos) - fare).abs() > 1e-9) {
+        continue;
+      }
+      final time = seconds(p, i, pos);
+      if (time <= limit) {
+        limit = time;
+        best = (p: p, board: i, alight: pos);
+      }
+    }
+    return best;
+  }
+
   @override
   Future<List<Itinerary>> plan({
     required LatLng origin,
@@ -1046,39 +1091,56 @@ class RaptorRoutePlanner implements RoutePlanner {
             ),
           );
         case _Kind.ride:
-          final p = graph.patterns[l.pattern];
-          final wait = _whicheverFirst(
-            p,
+          final (:p, :board, :alight) = _surest(
+            graph.patterns[l.pattern],
             l.boardPos,
             l.alightPos,
+            start,
+            reducedFare: reducedFare,
+            avoid: avoid,
+          );
+          final wait = _whicheverFirst(
+            p,
+            board,
+            alight,
             start,
             reducedFare: reducedFare,
             within: config.sameCornerMeters,
             avoid: avoid,
           ).wait.round();
-          final gain = math.max(0, l.wait - wait);
+          // Another line in its place brings its own wait and ride.
+          final gain = p.line.id == graph.patterns[l.pattern].line.id
+              ? math.max(0, l.wait - wait)
+              : l.time -
+                    prevTime -
+                    wait -
+                    (p.rideSeconds(board, alight) *
+                            times.rideFactor(p.line, start))
+                        .round();
           saved += gain;
+          final waited = p.line.id == graph.patterns[l.pattern].line.id
+              ? l.wait - gain
+              : wait;
           legs.add(
             Leg(
               type: LegType.ride,
               line: p.line,
-              from: stops[p.stops[l.boardPos]],
-              to: stops[p.stops[l.alightPos]],
+              from: stops[p.stops[board]],
+              to: stops[p.stops[alight]],
               intermediate: [
-                for (var i = l.boardPos + 1; i < l.alightPos; i++)
-                  stops[p.stops[i]],
+                for (var i = board + 1; i < alight; i++) stops[p.stops[i]],
               ],
-              path: p.pathBetween(l.boardPos, l.alightPos),
+              path: p.pathBetween(board, alight),
               duration: Duration(seconds: l.time - prevTime - gain),
-              wait: Duration(seconds: l.wait - gain),
+              wait: Duration(seconds: waited),
               startTime: start,
-              distanceMeters: p.rideMeters(l.boardPos, l.alightPos),
+              distanceMeters: p.rideMeters(board, alight),
               cost: l.legCost,
               towards: _towards(p),
               alternatives: _whicheverFirst(
                 p,
-                l.boardPos,
-                l.alightPos,
+                board,
+                alight,
                 start,
                 reducedFare: reducedFare,
                 avoid: avoid,
