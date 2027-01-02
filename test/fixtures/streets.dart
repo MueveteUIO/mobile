@@ -28,6 +28,8 @@ Uint8List streetsFile(
   Named names = const {},
   Named landmarks = const {},
   Set<int> footbridges = const {},
+  Set<int> avenues = const {},
+  Set<int> hidden = const {},
 }) {
   final out = BytesBuilder();
   void number(int v) {
@@ -42,7 +44,7 @@ Uint8List streetsFile(
 
   out
     ..add(ascii.encode('WALK'))
-    ..addByte(3);
+    ..addByte(4);
   void text(String s) {
     final bytes = utf8.encode(s);
     number(bytes.length);
@@ -71,7 +73,12 @@ Uint8List streetsFile(
     final p = pieces[i];
     number(p.a - a);
     signed(p.b - p.a);
-    number(p.kind.index + (footbridges.contains(i) ? 4 : 0));
+    number(
+      p.kind.index |
+          (footbridges.contains(i) ? 4 : 0) |
+          (avenues.contains(i) ? 8 : 0) |
+          (hidden.contains(i) ? 16 : 0),
+    );
     number(called.indexOf(names[i] ?? '') + 1);
     number(0);
     a = p.a;
@@ -96,6 +103,8 @@ StreetGraph streets(
   Named names = const {},
   Named landmarks = const {},
   Set<int> footbridges = const {},
+  Set<int> avenues = const {},
+  Set<int> hidden = const {},
 }) => StreetGraph.parse(
   streetsFile(
     corners,
@@ -103,5 +112,7 @@ StreetGraph streets(
     names: names,
     landmarks: landmarks,
     footbridges: footbridges,
+    avenues: avenues,
+    hidden: hidden,
   ),
 );

@@ -24,6 +24,8 @@ class RoutingConfig {
     this.walkOnlyMaxMeters = 2000,
     this.transferPenaltySeconds = 60,
     this.alternativeSlack = 1.5,
+    this.tiringWalk = 900,
+    this.easyWalk = 600,
   });
 
   /// Max straight-line distance origin/destination → stop (meters).
@@ -76,6 +78,10 @@ class RoutingConfig {
   /// Trole). Set to 0 to return the strict Pareto set only.
   final double alternativeSlack;
 
+  /// From this [Walk.effort] on, a hill to or from a stop is worth a look for
+  /// another way, one that walks no more than [easyWalk] at either end.
+  final double tiringWalk, easyWalk;
+
   /// The same, but walking further to a stop: for the hours when none of the
   /// near ones has service.
   RoutingConfig get walkingFurther => RoutingConfig(
@@ -92,6 +98,8 @@ class RoutingConfig {
     walkOnlyMaxMeters: walkOnlyMaxMeters,
     transferPenaltySeconds: transferPenaltySeconds,
     alternativeSlack: alternativeSlack,
+    tiringWalk: tiringWalk,
+    easyWalk: easyWalk,
   );
 
   /// How riders walk.

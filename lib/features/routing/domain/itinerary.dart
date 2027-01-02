@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../data/models/models.dart';
 import 'walk_steps.dart';
+import 'walking.dart';
 
 /// Criterion used to sort the itineraries returned by a `RoutePlanner`.
 enum RouteCriterion {
@@ -97,6 +98,9 @@ class Leg {
 
   /// Metres climbed on foot (what goes down is not subtracted).
   final double climbMeters;
+
+  /// Metres of flat street that tire as much as this walk.
+  double get walkEffort => Walk.effortOf(distanceMeters, climbMeters);
 
   /// What to do on foot, corner by corner. Empty when the streets are not
   /// known, or there is nothing to tell.
@@ -265,6 +269,31 @@ class Itinerary {
         walkMeters <= o.walkMeters + 300 &&
         duration.inSeconds <= o.duration.inSeconds + spare;
   }
+
+  /// Metres up from which a walk is a hill.
+  static const double hill = 30;
+
+  /// Whether nobody would climb on foot as [o] asks: this one spares the hill
+  /// for the same money, and takes longer by less than the hill is worth, a
+  /// second for every metre of [walkEffort].
+  bool sparesTheHill(Itinerary o) {
+    final spared = o.walkEffort - walkEffort;
+    return !o.isWalkOnly &&
+        o.steepestWalk >= hill &&
+        steepestWalk < o.steepestWalk &&
+        spared >= 400 &&
+        (cost * 100).round() <= (o.cost * 100).round() &&
+        (duration - o.duration).inSeconds <= spared;
+  }
+
+  Iterable<Leg> get _walks => legs.where((l) => l.type == LegType.walk);
+
+  /// The [Walk.effort] of all its walks.
+  double get walkEffort => _walks.fold(0, (sum, l) => sum + l.walkEffort);
+
+  /// Metres up in the walk that goes up the most.
+  double get steepestWalk =>
+      _walks.fold(0, (most, l) => math.max(most, l.climbMeters));
 
   /// Whether this walk makes the bus of [o] pointless: it takes no longer, and
   /// going to the stop and from it is most of the walk anyway.

@@ -34,9 +34,15 @@ abstract class RoutePlanner {
 
 /// Sorts [items] in place by [criterion] (ties: duration, transfers, cost).
 /// Two trips of the same minutes, as they are shown, last the same: nobody
-/// changes buses or pays more for twenty seconds.
-void sortItineraries(List<Itinerary> items, RouteCriterion criterion) {
-  int minutes(Itinerary i) => (i.duration.inSeconds / 60).round();
+/// changes buses or pays more for twenty seconds. With [exact] the seconds
+/// count, and nothing goes before what beats it.
+void sortItineraries(
+  List<Itinerary> items,
+  RouteCriterion criterion, {
+  bool exact = false,
+}) {
+  int minutes(Itinerary i) =>
+      exact ? i.duration.inSeconds : (i.duration.inSeconds / 60).round();
   int byDuration(Itinerary a, Itinerary b) => minutes(a).compareTo(minutes(b));
   int byCost(Itinerary a, Itinerary b) =>
       (a.cost * 100).round().compareTo((b.cost * 100).round());
@@ -77,6 +83,7 @@ class _Label {
     this.wait = 0,
     this.legCost = 0,
     this.walkMeters = 0,
+    this.climb = 0,
   });
 
   final _Kind kind;
@@ -94,6 +101,7 @@ class _Label {
   final int wait;
   final double legCost;
   final double walkMeters;
+  final double climb; // metres up on foot
 
   bool dominates(_Label o) =>
       time <= o.time &&
@@ -348,27 +356,86 @@ class RaptorRoutePlanner implements RoutePlanner {
     required Aboard? aboard,
     required RoutingConfig config,
   }) {
-    final n = graph.stops.length;
-    final rounds = config.maxTransfers + 1;
-    final journeys = <_Label>[];
     final access = graph.accessStops(origin, config: config);
     final egress = graph.accessStops(
       destination,
       arriving: true,
       config: config,
     );
+    List<Itinerary> between(Map<int, Walk> access, Map<int, Walk> egress) =>
+        _journeys(
+          origin: origin,
+          destination: destination,
+          departAt: departAt,
+          reducedFare: reducedFare,
+          avoid: avoid,
+          aboard: aboard,
+          config: config,
+          access: access,
+          egress: egress,
+        );
+    final itineraries = between(access.stops, egress.stops);
+    // The soonest stop may be up a hill, and a feeder go past the door.
+    Map<int, Walk> easy(Map<int, Walk> stops) => {
+      for (final MapEntry(key: stop, value: walk) in stops.entries)
+        if (walk.effort <= config.easyWalk) stop: walk,
+    };
+    bool tires(Leg leg) =>
+        leg.type == LegType.walk &&
+        leg.climbMeters >= Itinerary.hill &&
+        leg.walkEffort >= config.tiringWalk;
+    final shown = _select(itineraries, criterion);
+    if (shown.any((it) => tires(it.legs.first))) {
+      final near = easy(access.stops);
+      if (near.isNotEmpty) itineraries.addAll(between(near, egress.stops));
+    }
+    if (shown.any((it) => tires(it.legs.last))) {
+      final near = easy(egress.stops);
+      if (near.isNotEmpty) itineraries.addAll(between(access.stops, near));
+    }
+    final direct = GeoUtils.haversine(origin, destination);
+    if (aboard == null && direct <= config.quickWalkMaxMeters) {
+      final walk = _walkOnly(origin, destination, departAt);
+      if (walk != null &&
+          (direct <= config.walkOnlyMaxMeters ||
+              itineraries.isNotEmpty &&
+                  itineraries.every((it) => walk.duration <= it.duration))) {
+        itineraries.add(walk);
+      }
+    }
+    return [
+      for (final it in _select(itineraries, criterion))
+        _alongStreets(it, access.walks, egress.walks),
+    ];
+  }
+
+  /// Every way worth comparing from the stops of [access] to those of
+  /// [egress], with the walk to or from each.
+  List<Itinerary> _journeys({
+    required LatLng origin,
+    required LatLng destination,
+    required DateTime departAt,
+    required bool reducedFare,
+    required Set<String> avoid,
+    required Aboard? aboard,
+    required RoutingConfig config,
+    required Map<int, Walk> access,
+    required Map<int, Walk> egress,
+  }) {
+    final n = graph.stops.length;
+    final rounds = config.maxTransfers + 1;
+    final journeys = <_Label>[];
     final best = List<List<_Label>?>.filled(n, null);
     var bag = <int, List<_Label>>{};
     var marked = <int>{};
     var bestArrival = double.infinity;
-    final direct = GeoUtils.haversine(origin, destination);
 
     // Upper bound on useful arrival times (prunes hopeless labels).
     bool tooLate(num t) => t > math.min(4 * 3600, bestArrival * 2 + 900);
 
     // Round 0: the stops on foot, or those where the bus leaves the rider.
     final start = aboard == null
-        ? _walkIn(access.stops)
+        ? _walkIn(access)
         : _getOff(aboard, departAt, reducedFare: reducedFare);
     for (final MapEntry(key: stop, value: l) in start.entries) {
       final b = bag[stop] ??= [];
@@ -378,7 +445,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       }
       // From the bus itself to the door.
       if (aboard == null) continue;
-      if (egress.stops[stop] case final walk?) {
+      if (egress[stop] case final walk?) {
         journeys.add(l);
         bestArrival = math.min(bestArrival, l.time + walk.seconds);
       }
@@ -509,7 +576,7 @@ class RaptorRoutePlanner implements RoutePlanner {
       // egress radius and reach the destination via a short walk to a stop
       // inside it (or a walk label may have dominated the ride label there).
       for (final s in {...improved, ...walked}) {
-        final walk = egress.stops[s];
+        final walk = egress[s];
         if (walk == null) continue;
         for (final l in current[s] ?? const <_Label>[]) {
           if (l.kind == _Kind.access) continue;
@@ -529,12 +596,13 @@ class RaptorRoutePlanner implements RoutePlanner {
       final soonest = SoonestRides(
         graph,
         access: aboard == null
-            ? access.stops
+            ? access
             : {
                 for (final l in start.values)
                   l.stop: Walk(
                     seconds: l.time.toDouble(),
                     meters: l.walkMeters,
+                    climb: l.climb,
                   ),
               },
         departAt: departAt,
@@ -543,37 +611,24 @@ class RaptorRoutePlanner implements RoutePlanner {
         maxTransfers: config.maxTransfers,
         avoid: avoid,
       );
-      for (final way in soonest.waysInto(egress.stops)) {
+      for (final way in soonest.waysInto(egress)) {
         final last = _retrace(way, start, departAt, reducedFare: reducedFare);
         if (last != null) journeys.add(last);
       }
     }
 
-    final itineraries = <Itinerary>[
+    return [
       for (final j in journeys)
         _build(
           j,
           origin,
           destination,
-          egress.stops[j.stop]!,
+          egress[j.stop]!,
           departAt,
           avoid,
           reducedFare: reducedFare,
           aboard: aboard,
         ),
-    ];
-    if (aboard == null && direct <= config.quickWalkMaxMeters) {
-      final walk = _walkOnly(origin, destination, departAt);
-      if (walk != null &&
-          (direct <= config.walkOnlyMaxMeters ||
-              itineraries.isNotEmpty &&
-                  itineraries.every((it) => walk.duration <= it.duration))) {
-        itineraries.add(walk);
-      }
-    }
-    return [
-      for (final it in _select(itineraries, criterion))
-        _alongStreets(it, access.walks, egress.walks),
     ];
   }
 
@@ -589,6 +644,7 @@ class RaptorRoutePlanner implements RoutePlanner {
         rides: 0,
         parent: null,
         walkMeters: walk.meters,
+        climb: walk.climb,
       ),
   };
 
@@ -735,6 +791,11 @@ class RaptorRoutePlanner implements RoutePlanner {
     for (final it in unique.values) {
       if (!candidates.any((kept) => kept.covers(it))) candidates.add(it);
     }
+    final hills = [
+      for (final a in candidates)
+        if (candidates.any((b) => b.sparesTheHill(a))) a,
+    ];
+    candidates.removeWhere(hills.contains);
     final result = <Itinerary>[];
     for (final it in [
       for (final a in candidates)
@@ -749,6 +810,7 @@ class RaptorRoutePlanner implements RoutePlanner {
           .map((e) => e.duration.inSeconds)
           .reduce(math.min);
       final limit = fastest * config.alternativeSlack + 600;
+      sortItineraries(candidates, criterion, exact: true);
       for (final it in candidates) {
         if (result.length >= config.maxResults) break;
         if (result.contains(it) || it.duration.inSeconds > limit) continue;
@@ -887,6 +949,7 @@ class RaptorRoutePlanner implements RoutePlanner {
               duration: Duration(seconds: l.time),
               startTime: depart,
               distanceMeters: l.walkMeters,
+              climbMeters: l.climb,
             ),
           );
         case _Kind.aboard:
@@ -990,6 +1053,7 @@ class RaptorRoutePlanner implements RoutePlanner {
             prevWalk?.startTime ??
             depart.add(Duration(seconds: last.time - saved)),
         distanceMeters: egressMeters + (prevWalk?.distanceMeters ?? 0),
+        climbMeters: egress.climb + (prevWalk?.climbMeters ?? 0),
       ),
     );
     return Itinerary(

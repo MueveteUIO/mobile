@@ -7,8 +7,10 @@ import 'package:muevete_uio/features/routing/domain/fare_policy.dart';
 import 'package:muevete_uio/features/routing/domain/itinerary.dart';
 import 'package:muevete_uio/features/routing/domain/network_graph.dart';
 import 'package:muevete_uio/features/routing/domain/route_planner.dart';
+import 'package:muevete_uio/features/routing/domain/street_graph.dart';
 
 import 'fixtures/fixtures.dart';
+import 'fixtures/streets.dart';
 
 void main() {
   final network = miniNetwork();
@@ -266,6 +268,76 @@ void main() {
     print('graph build: $buildMs ms, worst plan: $worst ms, found: $found/10');
     expect(found, greaterThan(5));
     expect(worst, lessThan(300));
+  });
+
+  group('A stop up the hill', () {
+    // One bus passes the door; a quicker one, the top of the hill.
+    Map<String, Object> stop(String id, LatLng at) => {
+      'id': id,
+      'name': id,
+      'lat': at.latitude,
+      'lng': at.longitude,
+      'modes': ['bus_urbano'],
+    };
+    Map<String, Object> bus(String id, String from, String to, int kmh) => {
+      'id': id,
+      'mode': 'bus_urbano',
+      'code': id,
+      'name': id,
+      'stopIds': [from, to],
+      'avgSpeedKmh': kmh,
+    };
+    final home = spot(0, 0), office = spot(700, 5100);
+    List<Itinerary> options({
+      int doorKmh = 20,
+      double top = 2860,
+      RoutingConfig config = const RoutingConfig(),
+    }) {
+      final net = TransitNetwork.fromJson({
+        'stops': [
+          stop('door', spot(0, 100)),
+          stop('top', spot(700, 0)),
+          stop('there', spot(700, 5000)),
+        ],
+        'lines': [
+          bus('low', 'door', 'there', doorKmh),
+          bus('high', 'top', 'there', 40),
+        ],
+      });
+      final ground = streets(
+        [
+          (north: 0, east: 0, height: 2800),
+          (north: 0, east: 100, height: 2800),
+          (north: 700, east: 0, height: top),
+          (north: 700, east: 5000, height: top),
+          (north: 700, east: 5100, height: top),
+        ],
+        [
+          (a: 0, b: 1, kind: StreetKind.street),
+          (a: 0, b: 2, kind: StreetKind.street),
+          (a: 3, b: 4, kind: StreetKind.street),
+        ],
+      );
+      return RaptorRoutePlanner(
+        NetworkGraph.build(net, config: config, streets: ground),
+      ).planSync(origin: home, destination: office, departAt: monday(10));
+    }
+
+    Set<String> lines(List<Itinerary> options) => {
+      for (final o in options) ...o.lines.map((l) => l.id),
+    };
+
+    test('is not offered when a bus passes the door for the same money', () {
+      expect(lines(options()), {'low'});
+    });
+
+    test('stays when the other bus takes far longer', () {
+      expect(lines(options(doorKmh: 6)), contains('high'));
+    });
+
+    test('is no trouble when there is no hill', () {
+      expect(lines(options(top: 2800)), contains('high'));
+    });
   });
 
   group('A line that comes back along other streets', () {

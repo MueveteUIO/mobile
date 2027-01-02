@@ -93,7 +93,7 @@ app dice «casi no hay buses» y no «no hay».
 
 `walking.dart`: Tobler (1993) y Dijkstra sobre las calles de OpenStreetMap.
 
-Las 220.797 calles alrededor de las paradas van en la app con su altura
+Las 227.250 calles alrededor de las paradas van en la app con su altura
 ([de dónde salen](https://github.com/MueveteUIO/database/blob/main/docs/INVESTIGACION.md)).
 La velocidad depende de la pendiente $s$ de cada tramo, y en llano son 5 km/h:
 
@@ -104,8 +104,10 @@ Una bajada suave se camina más rápido que el llano; una cuesta del 10 %, a
 
 Tres decisiones, que son criterio y no medición:
 
-- **Elegir no es medir.** Una autopista sin vereda pesa 1,4 veces y una calle
-  privada 4 veces al elegir el camino, pero el tiempo que ves es el real.
+- **Elegir no es medir.** Al elegir por dónde ir, un minuto por una avenida cuenta
+  como uno; por una calle de barrio, 1,15; por gradas, 1,4; por un callejón, un sendero,
+  un paso bajo o una autopista sin vereda, 1,6; por una calle privada, 4. El tiempo
+  que ves es el real. Por eso a veces manda por la avenida aunque sea media cuadra más.
 - **Cruzar la avenida.** El mapa no tiene todos los cruces peatonales. Si el otro
   lado está a menos de 100 m y el mapa manda a dar una vuelta de más del doble,
   se cuenta el cruce directo más un minuto. Nunca por encima de una autopista.
@@ -128,6 +130,22 @@ En 700 caminatas de un lugar a una parada, los avisos pasan de 148 a 109, contan
 también que el relieve ya no trae los techos. Las cuestas conocidas siguen: de la
 Plaza Grande a San Juan, de San Blas a Itchimbía. El tiempo no usa este umbral: la
 velocidad sale de la pendiente de cada tramo.
+
+### Cuando el bus queda arriba de una loma
+
+La ruta más corta en minutos puede empezar trepando una ladera que nadie sube a pie,
+con un alimentador en la puerta. El **esfuerzo** de una caminata son sus metros más ocho
+por cada metro que sube, como la regla de Naismith:
+
+$$E = d + 8\,h$$
+
+Si una opción empieza o termina con una subida de 30 m o más y un esfuerzo de 900 o
+más, se busca otra vez solo con las paradas de esfuerzo 600 o menos en ese extremo.
+Después se quita la de la loma si hay otra que cuesta lo mismo o menos, ahorra 400 de
+esfuerzo y demora, como mucho, un segundo más por cada metro ahorrado. Si el otro bus
+demora demasiado, la loma se queda: para eso está el aviso de cuesta.
+
+En 150 viajes al azar el tiempo medio no cambia y el precio sube medio centavo. Son criterio, no medición.
 
 ### Calle por calle
 
