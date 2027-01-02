@@ -15,15 +15,16 @@ Future<void> shareText(
   Future<Uint8List> Function()? picture,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (onAPhone) {
     try {
-      await nativeChannel.invokeMethod<void>('share', {
+      final opened = await nativeChannel.invokeMethod<bool>('share', {
         'text': text,
         'picture': await _drawn(picture),
       });
-      return;
+      // Android says nothing: its sheet always opens.
+      if (opened ?? true) return;
     } on MissingPluginException {
-      // Widget tests run without the Android host.
+      // Widget tests run without a phone.
     } on PlatformException catch (e) {
       debugPrint('Share: $e');
     }

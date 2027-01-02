@@ -1,11 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'native_channel.dart';
 
-/// Whether this phone can be asked to speak (see Voice.kt).
-bool get canSayAloud =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+/// Whether this phone can be asked to speak (see Voice.kt and Voice.swift).
+bool get canSayAloud => onAPhone;
 
 /// Says [text] with the voice of the phone. On silent it only sounds through
 /// headphones. False when the phone has no voice in Spanish.
@@ -17,7 +15,7 @@ Future<bool> sayAloud(String text) async {
         }) ??
         false;
   } on MissingPluginException {
-    // Widget tests run without the Android host.
+    // Widget tests run without a phone.
     return false;
   }
 }

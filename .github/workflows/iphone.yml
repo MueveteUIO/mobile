@@ -1,0 +1,46 @@
+name: Capturas en iPhone
+
+# Nobody here has a Mac: this is how the app is seen on an iPhone.
+on:
+  workflow_dispatch:
+  pull_request: { paths: [ios/**, .github/workflows/iphone.yml] }
+
+permissions: {}
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Simulador
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { flutter-version-file: pubspec.yaml, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --simulator --debug
+      - name: Abrir y capturar
+        run: |
+          app=ec.mueveteuio.app
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/ios/iphonesimulator/Runner.app
+          xcrun simctl privacy "$id" grant location "$app"
+          xcrun simctl location "$id" set -0.1865,-78.4850
+          mkdir shots
+          for look in light dark; do
+            xcrun simctl ui "$id" appearance "$look"
+            xcrun simctl launch --terminate-running-process "$id" "$app"
+            sleep 45
+            xcrun simctl io "$id" screenshot "shots/$look.png"
+          done
+          # Still alive: a crash would have left no process.
+          xcrun simctl spawn "$id" launchctl list | grep "$app"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: iphone, path: shots, retention-days: 14 }
