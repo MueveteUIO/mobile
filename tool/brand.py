@@ -231,6 +231,10 @@ def main():
     for image in json.loads((ios / "Contents.json").read_text())["images"]:
         side = float(image["size"].split("x")[0]) * int(image["scale"][0])
         write(ios.relative_to(ROOT) / image["filename"], raster(int(side), 1.35))
+    # On the same blue as LaunchScreen.storyboard, as the splash of Android.
+    launch = "ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage"
+    for name, f in [("", 1), ("@2x", 2), ("@3x", 3)]:
+        write(f"{launch}{name}.png", raster(240 * f))
 
 
 def preview(target):
