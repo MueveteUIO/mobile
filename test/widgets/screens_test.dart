@@ -278,6 +278,32 @@ void main() {
       await tearDownApp(tester);
     });
 
+    testWidgets('typing over a chosen place replaces it', (tester) async {
+      final c = await pumpApp(tester);
+      c
+          .read(tripDraftProvider.notifier)
+          .setOrigin(
+            Place(
+              name: 'El Ejido',
+              kind: PlaceKind.values.first,
+              position: const LatLng(-.2, -78.5),
+            ),
+          );
+      await pushTo(tester, c, '/search');
+      final from = find.byType(TextField).first;
+      TextSelection selection() =>
+          tester.widget<TextField>(from).controller!.selection;
+      await tester.tap(from);
+      await settle(tester, 2);
+      expect(selection().textInside('El Ejido'), 'El Ejido');
+      // A second tap leaves the cursor where the finger is.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(from);
+      await settle(tester, 2);
+      expect(selection().isCollapsed, isTrue);
+      await tearDownApp(tester);
+    });
+
     testWidgets('a place cannot be both ends of the trip', (tester) async {
       final c = await pumpApp(tester);
       await pushTo(tester, c, '/search');
