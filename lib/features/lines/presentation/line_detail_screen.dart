@@ -442,7 +442,7 @@ class _FaresTab extends ConsumerWidget {
         // Only where the price is known: nobody should complain over a guess.
         if (line.mode != TransitMode.metro &&
             (bySection || (fare?.confirmed ?? false)))
-          const _Overcharged(),
+          _Overcharged(national: sections?.national ?? false),
         if (bySection) _PriceSource(sections!) else _SourceFooter(line: line),
       ],
     );
@@ -451,18 +451,26 @@ class _FaresTab extends ConsumerWidget {
 
 /// Who to tell when the bus charges more than the price on this page.
 class _Overcharged extends StatelessWidget {
-  const _Overcharged();
+  const _Overcharged({required this.national});
+
+  final bool national;
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.call_outlined),
+    leading: Icon(national ? Icons.mail_outline : Icons.call_outlined),
     title: const Text('¿Te cobraron de más?'),
-    subtitle: const NumText(
-      'Anota la placa, el número de disco y la hora, y llama a la AMT: '
-      '1800\u00A0268\u00A0268.',
+    subtitle: NumText(
+      national
+          ? 'Guarda el boleto, anota la placa y el número de disco, y escribe '
+                'a la ANT: $_antMail.'
+          : 'Anota la placa, el número de disco y la hora, y llama a la AMT: '
+                '1800\u00A0268\u00A0268.',
     ),
-    onTap: () => launchUrl(Uri.parse('tel:1800268268')),
+    onTap: () =>
+        launchUrl(Uri.parse(national ? 'mailto:$_antMail' : 'tel:1800268268')),
   );
+
+  static const _antMail = 'dircontroltecnico@ant.gob.ec';
 }
 
 /// Who set the prices of a line that charges by the stretch.

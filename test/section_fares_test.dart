@@ -218,7 +218,7 @@ void main() {
                     s.zonesOf(back: back)[ids.indexOf(leg.to.id)],
                   ),
             };
-            if (at.year == 2027) {
+            if (s.appliesOn(at)) {
               expect(prices, contains(leg.cost), reason: '${leg.line!.id} $at');
             } else {
               final fare = net.fareFor(leg.line!.mode, at: at)!;
