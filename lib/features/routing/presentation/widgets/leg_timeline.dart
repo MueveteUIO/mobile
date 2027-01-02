@@ -146,10 +146,15 @@ class LegTimeline extends ConsumerWidget {
                   context,
                   'Toma',
                   // After a walk the stop has just been named.
-                  ' ${line.withArticle}${dir == null ? '' : ' hacia $dir'}'
+                  ' ${line.withArticleBesideSign}${dir == null ? '' : ' hacia $dir'}'
                       '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
                 ),
           children: [
+            if (line.sign case final sign? when !guessed)
+              NumText(
+                'Ruta $sign',
+                style: Theme.of(context).textTheme.bodyLarge!,
+              ),
             // On board, the instruction card counts them down.
             if (left == null)
               NumText(
@@ -171,24 +176,15 @@ class LegTimeline extends ConsumerWidget {
               ),
             if (leg.alternatives.isNotEmpty && !aboard) ...[
               const SizedBox(height: 6),
-              Semantics(
-                label:
-                    'También te sirve: '
-                    '${leg.alternatives.map((l) => l.badgeLabel).join(', ')}',
-                excludeSemantics: true,
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'También te sirve',
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    for (final a in leg.alternatives.take(4)) ModeBadge.line(a),
-                  ],
-                ),
+              Text(
+                'También te sirve',
+                style: Theme.of(context).textTheme.labelMedium,
               ),
+              for (final a in leg.alternatives.take(4))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: RideName(a),
+                ),
             ],
             if (line.shapeInferred) ...[
               const SizedBox(height: 4),

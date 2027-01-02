@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 import 'package:latlong2/latlong.dart';
 
 import 'json_utils.dart';
+import 'line_trust.dart';
 import 'schedule.dart';
 import 'section_fares.dart';
 import 'stop.dart';
@@ -32,6 +33,7 @@ class TransitLine {
     this.headway = const Headway(peakMin: 10, offPeakMin: 15),
     this.schedule = Schedule.always,
     this.verified = false,
+    this._trust,
     this.source,
     this.lastVerified,
     this.notes,
@@ -100,6 +102,7 @@ class TransitLine {
       headway: Headway.fromJson(json['headwayMin'] ?? json['headway']),
       schedule: Schedule.fromJson(json['schedule']),
       verified: jsonBool(json['verified']) ?? false,
+      trust: LineTrust.tryFromJson(jsonMap(json['trust'])),
       source: jsonString(json['source']),
       lastVerified: jsonString(json['lastVerified']),
       notes: jsonString(json['notes']),
@@ -164,24 +167,40 @@ class TransitLine {
   /// already tell it is a feeder, so only where it goes: "Calderón".
   String get signLabel => badgeLabel.replaceFirst('Alimentador ', '');
 
-  /// Rider-facing name: "Guadalajara, Pueblo Blanco – Asamblea",
-  /// "Trole C4, Quitumbe – La Colón"; falls back to mode + code.
-  String get displayName => sign == null ? shortName : '$shortName, $sign';
+  /// The whole name: "Guadalajara: Pueblo Blanco – Asamblea", "Trole C4:
+  /// Quitumbe – La Colón". A company has many routes, and nobody waits for the
+  /// bus by its company alone.
+  String get displayName => sign == null ? shortName : '$_called: $sign';
+
+  /// Before a [sign] the company is enough: what the [badge] adds to tell its
+  /// routes apart is in the sign.
+  String get _called => switch (mode) {
+    TransitMode.busUrbano ||
+    TransitMode.interparroquial => popularName ?? shortName,
+    _ => shortName,
+  };
 
   /// What a rider calls it inside a sentence: "Guadalajara", "Trole C4".
   String get shortName => badge ?? '${popularName ?? mode.label} $code';
 
   /// The same with its article, and what it is when the name does not say so:
   /// "el Metro", "la Ecovía E1", "el bus Guadalajara".
-  String get withArticle => switch (mode) {
+  String get withArticle => _the(shortName);
+
+  /// The same beside its [sign], which tells the routes of a company apart:
+  /// "el bus Disutran" and not "el bus Disutran Khon hacia Khon".
+  String get withArticleBesideSign =>
+      sign == null ? withArticle : _the(_called);
+
+  String _the(String name) => switch (mode) {
     TransitMode.metro => 'el Metro',
-    TransitMode.ecovia => 'la $shortName',
+    TransitMode.ecovia => 'la $name',
     TransitMode.busUrbano ||
     TransitMode.interparroquial ||
-    TransitMode.other => 'el bus $shortName',
+    TransitMode.other => 'el bus $name',
     TransitMode.trolebus ||
     TransitMode.corredor ||
-    TransitMode.alimentador => 'el $shortName',
+    TransitMode.alimentador => 'el $name',
   };
 
   /// ARGB color value.
@@ -246,8 +265,23 @@ class TransitLine {
   /// Weekly operating hours.
   final Schedule schedule;
 
-  /// False when the data is approximate / pending field verification.
+  /// Whether the city or its operator says it runs.
   final bool verified;
+
+  final LineTrust? _trust;
+
+  /// Who says it runs, and how sure it is.
+  LineTrust get trust =>
+      _trust ??
+      (verified
+          ? const LineTrust(
+              level: TrustLevel.confirmed,
+              hours: HoursSource.city,
+            )
+          : const LineTrust());
+
+  /// Too few say it runs to send somebody to wait for it without a warning.
+  bool get isWeak => trust.level == TrustLevel.weak;
 
   /// Source URL.
   final String? source;
@@ -263,6 +297,16 @@ class TransitLine {
 
   /// Line color.
   Color get color => Color(colorValue);
+
+  /// A special service before dawn whose hours nobody publishes. It is listed,
+  /// but no trip counts on it: nobody should wait at three in the morning for
+  /// a guess.
+  bool get runsBeforeDawnOnly {
+    final day = schedule.weekday ?? schedule.saturday ?? schedule.sunday;
+    return trust.hours == HoursSource.estimated &&
+        day != null &&
+        day.endMinute <= 8 * 60;
+  }
 
   /// Whether the line is in service at [time].
   bool isOperating(DateTime time) => schedule.isOperating(time);
@@ -296,6 +340,7 @@ class TransitLine {
     'headwayMin': headway.toJson(),
     'schedule': schedule.toJson(),
     'verified': verified,
+    'trust': ?_trust?.toJson(),
     if (source != null) 'source': source,
     if (lastVerified != null) 'lastVerified': lastVerified,
     'notes': ?notes,

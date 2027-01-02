@@ -19,7 +19,7 @@ String lineEnds(TransitLine line, TransitNetwork network) {
 }
 
 /// The service of [day]: "05:30–23:00, cada 4–8 min", with "~" when nobody
-/// has checked it. Null when the line does not run that day.
+/// publishes it. Null when the line does not run that day.
 String? lineServiceSummary(TransitLine line, DateTime day) {
   final w = line.schedule.windowFor(day);
   if (w == null) return null;
@@ -28,7 +28,7 @@ String? lineServiceSummary(TransitLine line, DateTime day) {
   final rush = dayKind(day) == DayKind.weekday;
   final off = line.headway.offPeakMin;
   final every = Fmt.headway(rush ? line.headway.peakMin : off, off);
-  return '$hours, ${line.verified ? every : every.replaceFirst('cada ', 'cada ~')}';
+  return '$hours, ${line.trust.hours == HoursSource.estimated ? every.replaceFirst('cada ', 'cada ~') : every}';
 }
 
 /// S7: Lines explorer.

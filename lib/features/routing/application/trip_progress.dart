@@ -37,6 +37,7 @@ class TripInstruction {
     required this.subtitle,
     required this.actionLabel,
     this.boardAt,
+    this.route,
     this.nextStop,
     this.counted = true,
     this.alightNext = false,
@@ -52,6 +53,9 @@ class TripInstruction {
 
   /// Stop where the bus to take passes.
   final String? boardAt;
+
+  /// From where to where it goes, as its sign says.
+  final String? route;
   final String? nextStop;
 
   /// Whether [nextStop] is the next one for sure, see [Leg.countsStops].
@@ -144,8 +148,9 @@ class TripPlan {
     return steps[(index - 1).clamp(0, steps.length - 1)].target.position;
   }
 
-  String _take(Leg leg) =>
-      'Toma ${leg.line!.withArticle}'
+  /// [beside] the sign of the bus, its company is enough.
+  String _take(Leg leg, {bool beside = false}) =>
+      'Toma ${beside ? leg.line!.withArticleBesideSign : leg.line!.withArticle}'
       '${leg.towards == null ? '' : ' hacia ${leg.towards}'}';
 
   /// Short description of a leg ("Toma el Trole C4 hacia La Colón", "Camina
@@ -260,8 +265,9 @@ class TripPlan {
       case TripStepKind.board:
         final headway = leg.line!.headway.minutesAt(leg.startTime).round();
         return TripInstruction(
-          title: _take(leg),
+          title: _take(leg, beside: true),
           boardAt: leg.from.name,
+          route: leg.line!.sign,
           subtitle:
               'Pasa cada ~$headway min, espera ~${Fmt.minutes(leg.wait)} min',
           actionLabel: 'Ya me subí',

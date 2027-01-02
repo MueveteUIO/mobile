@@ -152,6 +152,25 @@ demora demasiado, la loma se queda: para eso está el aviso de cuesta.
 
 En 150 viajes al azar el tiempo medio no cambia y el precio sube medio centavo. Son criterio, no medición.
 
+En llano la caminata larga no se quita, porque a mucha gente le gusta caminar. Pero si otra
+opción ahorra 500 o más de esfuerzo por el mismo dinero, con la misma regla del segundo por
+metro, se muestra al lado con la etiqueta «Menos a pie», aunque demore más. Buscar otra vez
+también en estos casos duplicaba el tiempo (186 a 343 ms en 276 viajes) y no encontraba nada
+nuevo, así que no se hace.
+
+### Cuánto creerle a una línea
+
+Cada línea trae quién la respalda
+([FUENTES.md](https://github.com/MueveteUIO/database/blob/main/docs/FUENTES.md)). Una débil:
+
+- no acorta la espera de otra más segura, aunque vayan al mismo sitio;
+- suma 12 minutos al orden, lo que cuesta más o menos enterarse en la parada de que no pasa.
+  No es un gusto, así que no se aprende;
+- lleva el aviso «Línea sin confirmar».
+
+Un servicio especial de madrugada sin horario publicado (la 247) se puede consultar, pero
+ningún viaje cuenta con él: nadie debería esperar a las tres de la mañana por una suposición.
+
 ### Calle por calle
 
 `walk_steps.dart` convierte el camino en lo que diría una persona: por dónde

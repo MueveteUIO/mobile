@@ -896,7 +896,7 @@ void main() {
         await goTo(tester, c, _ruralLine);
         await tester.tap(find.text('Tarifas'));
         await settle(tester, 5);
-        expect(find.text('Precios del anexo de la ordenanza.'), now);
+        expect(find.text('Precios: anexo de la ordenanza.'), now);
         expect(find.text('Ver los precios publicados'), now);
         await tearDownApp(tester);
       }

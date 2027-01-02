@@ -286,6 +286,7 @@ class NetworkGraph {
     }
 
     for (final line in network.lines) {
+      if (line.runsBeforeDawnOnly) continue;
       for (final back in [false, if (!line.oneWay) true]) {
         final idx = [
           for (final id in line.stopIdsOf(back: back)) ?stopIndex[id],

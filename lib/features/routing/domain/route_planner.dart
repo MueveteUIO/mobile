@@ -275,6 +275,8 @@ class RaptorRoutePlanner implements RoutePlanner {
       if (p.line.mode != ridden.line.mode ||
           offers.containsKey(id) ||
           avoid.contains(id) ||
+          // A bus that may not run does not shorten the wait for one that does.
+          p.line.isWeak && !ridden.line.isWeak ||
           !p.line.isOperating(at)) {
         continue;
       }
@@ -375,7 +377,9 @@ class RaptorRoutePlanner implements RoutePlanner {
           egress: egress,
         );
     final itineraries = between(access.stops, egress.stops);
-    // The soonest stop may be up a hill, and a feeder go past the door.
+    // The soonest stop may be up a hill, and a feeder go past the door. A long
+    // flat walk is not worth a second search: it doubled the time and found
+    // nothing new in 276 trips.
     Map<int, Walk> easy(Map<int, Walk> stops) => {
       for (final MapEntry(key: stop, value: walk) in stops.entries)
         if (walk.effort <= config.easyWalk) stop: walk,
@@ -844,7 +848,10 @@ class RaptorRoutePlanner implements RoutePlanner {
     final result = <Itinerary>[];
     for (final it in [
       for (final a in candidates)
-        if (!candidates.any((b) => !identical(a, b) && b.dominates(a))) a,
+        if (!candidates.any(
+          (b) => !identical(a, b) && b.dominates(a) && !a.sparesTheWalk(b),
+        ))
+          a,
     ]..sort(_simplestFirst)) {
       if (!result.any((r) => r.outdoes(it))) result.add(it);
     }
@@ -866,7 +873,10 @@ class RaptorRoutePlanner implements RoutePlanner {
         )) {
           continue;
         }
-        result.add(it);
+        // One let in before may be the worse of the two.
+        result
+          ..removeWhere((r) => it.outdoes(r) && it.sharesLineWith(r))
+          ..add(it);
       }
     }
     sortItineraries(result, criterion);

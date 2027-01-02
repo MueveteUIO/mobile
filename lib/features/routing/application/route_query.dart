@@ -291,6 +291,16 @@ List<String> winLabels(Map<RouteCriterion, Itinerary> win, Itinerary it) {
       : out;
 }
 
+/// The one that walks the least, when it spares a good stretch against the
+/// fastest; null when they all walk about the same.
+Itinerary? leastWalk(List<Itinerary> items) {
+  final rides = items.where((it) => !it.isWalkOnly);
+  if (rides.length < 2) return null;
+  final least = rides.reduce((a, b) => b.walkEffort < a.walkEffort ? b : a);
+  final fastest = sortedBy(items, RouteCriterion.fastest).first;
+  return least.sparesTheWalk(fastest) ? least : null;
+}
+
 /// Live-reports query covering a trip (midpoint, half distance + 1.5 km).
 NearbyQuery routeReportsQuery(RouteQuery q) {
   final a = q.origin.position;

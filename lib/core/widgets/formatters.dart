@@ -37,6 +37,9 @@ abstract final class Fmt {
   static String shortDate(DateTime d) =>
       '${d.day}\u00A0${_months[d.month - 1].substring(0, 3)}\u00A0${d.year}';
 
+  /// "octubre de 2021".
+  static String month(DateTime d) => '${_months[d.month - 1]} de ${d.year}';
+
   static const _weekdays = [
     'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', //
     'domingo',
