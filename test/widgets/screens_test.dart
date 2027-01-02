@@ -499,6 +499,62 @@ void main() {
       expect(find.text('Gira a la izquierda en Carchi'), findsOneWidget);
     });
 
+    testWidgets('only a path nobody has mapped is labelled as a guess', (
+      tester,
+    ) async {
+      Future<void> show({required bool mapped}) {
+        final line = TransitLine.fromJson({
+          'id': 'x',
+          'mode': 'interparroquial',
+          'code': 'X',
+          'name': 'X',
+          'stopIds': ['a', 'b'],
+          'shape': [
+            [epn.latitude, epn.longitude],
+            [ccElRecreo.latitude, ccElRecreo.longitude],
+          ],
+          'shapeInferred': !mapped,
+        });
+        final trip = Itinerary(
+          legs: [
+            Leg(
+              type: LegType.ride,
+              line: line,
+              from: const Stop(id: 'a', name: 'A', position: epn),
+              to: const Stop(id: 'b', name: 'B', position: ccElRecreo),
+              path: const [epn, ccElRecreo],
+              duration: const Duration(minutes: 20),
+              startTime: DateTime(2027, 1, 4, 10),
+              cost: .5,
+            ),
+          ],
+          duration: const Duration(minutes: 20),
+          cost: .5,
+          transfers: 0,
+          walkMeters: 0,
+          departAt: DateTime(2027, 1, 4, 10),
+        );
+        return tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: RouteCard(
+                itinerary: trip,
+                position: 1,
+                total: 1,
+                onTap: () {},
+              ),
+            ),
+          ),
+        );
+      }
+
+      await show(mapped: true);
+      expect(find.textContaining('estimado'), findsNothing);
+      await show(mapped: false);
+      expect(find.textContaining('recorrido estimado'), findsOneWidget);
+    });
+
     testWidgets('a route says how many other buses will do', (tester) async {
       final lines = miniNetwork().lines;
       Future<void> show(List<TransitLine> others) => tester.pumpWidget(

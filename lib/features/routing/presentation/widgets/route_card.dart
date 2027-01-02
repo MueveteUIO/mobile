@@ -176,7 +176,7 @@ class RouteCard extends StatelessWidget {
                   [
                     'Llegas ${Fmt.eta(it.arriveAt)}',
                     '$walkMin min a pie',
-                    if (it.usesUnverifiedData) 'dato aprox.',
+                    if (it.guessesThePath) 'recorrido estimado',
                   ].join(', '),
                   style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                 ),

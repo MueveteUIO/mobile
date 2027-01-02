@@ -212,6 +212,10 @@ class Itinerary {
   /// Whether any line used is flagged as not verified in the dataset.
   bool get usesUnverifiedData => lines.any((l) => !l.verified);
 
+  /// Whether it rides a line whose streets nobody has mapped. Few do, so it is
+  /// worth saying; that some data is approximate is true of nearly every trip.
+  bool get guessesThePath => lines.any((l) => l.shapeInferred);
+
   /// This trip with the walk of leg [index] done another way. The rides keep
   /// their planned times: they say when the service begins.
   Itinerary withWalk(int index, Leg walk) => Itinerary(
