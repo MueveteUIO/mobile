@@ -81,6 +81,10 @@ class SectionFares {
   /// What the source is, to go after "Precios del".
   final String? sourceName;
 
+  /// Whether the national agency set these prices: the city cannot act on a
+  /// bus that leaves the district.
+  bool get national => sourceName?.contains('ANT') ?? false;
+
   /// Whether every trip costs the same.
   bool get isFlat => points.length == 1;
 

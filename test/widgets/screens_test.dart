@@ -876,6 +876,29 @@ void main() {
       }
     });
 
+    testWidgets('an overcharge goes to whoever set the price', (tester) async {
+      for (final (source, where) in const [
+        ('anexo de la ordenanza', 'llama a la AMT'),
+        ('anexo 1 de la Resolución 020-DIR-2026-ANT', 'escribe a la ANT'),
+      ]) {
+        final json = _ruralJson();
+        final line = (json['lines'] as List).first as Map<String, dynamic>;
+        line['mode'] = 'interparroquial';
+        (line['sections'] as Map<String, dynamic>)['sourceName'] = source;
+        final c = await pumpApp(
+          tester,
+          repository: StaticTransitRepository(TransitNetwork.fromJson(json)),
+          clock: () => DateTime(2027),
+          size: const Size(360, 1600),
+        );
+        await goTo(tester, c, _ruralLine);
+        await tester.tap(find.text('Tarifas'));
+        await settle(tester, 5);
+        expect(find.textContaining(where, findRichText: true), findsOneWidget);
+        await tearDownApp(tester);
+      }
+    });
+
     testWidgets('the prices by stretch are whole with larger text', (
       tester,
     ) async {

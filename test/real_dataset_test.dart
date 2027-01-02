@@ -240,6 +240,21 @@ void main() {
     expect(direct(espe, catolica, 'inter_vingala'), isTrue);
   });
 
+  test('the buses to Sangolquí cost what the ANT sets, not 50 cents', () {
+    const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
+    final trip = planner
+        .planSync(origin: central, destination: espe, departAt: monday(8))
+        .firstWhere((o) => o.lines.single.id.startsWith('inter_condorvall'));
+    expect(trip.cost, closeTo(0.72, 1e-9));
+    for (final line in network.lines) {
+      if (line.badgeLabel.startsWith('Cóndorvall')) {
+        expect(line.sections!.national, isTrue, reason: line.id);
+      }
+    }
+    final own = network.lineById['inter_termas_san_francisco']!;
+    expect(own.sections!.national, isFalse);
+  });
+
   test('on weekdays by day, three go from Los Chillos up to the Metro', () {
     for (final id in ['termas', 'libvalle', 'expresantisana']) {
       final line = network.lineById['inter_${id}_san_francisco']!;
