@@ -1,9 +1,11 @@
-name: Capturas en iPhone
+name: iPhone
 
-# Nobody here has a Mac: this is how the app is seen on an iPhone.
+# Nobody here has a Mac: this is how the app is built for an iPhone and seen on
+# one. Apart from CI because at times there is no Mac free for an hour.
 on:
   workflow_dispatch:
-  pull_request: { paths: [ios/**, .github/workflows/iphone.yml] }
+  pull_request:
+    paths: [ios/**, lib/core/platform/**, pubspec.lock, .github/workflows/iphone.yml]
 
 permissions: {}
 
@@ -13,7 +15,7 @@ concurrency:
 
 jobs:
   screens:
-    name: Simulador
+    name: Compilar y capturar
     runs-on: macos-26
     timeout-minutes: 45
     permissions: { contents: read }
@@ -23,6 +25,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with: { flutter-version-file: pubspec.yaml, cache: true }
       - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign
       - run: flutter build ios --simulator --debug
       - name: Abrir y capturar
         run: |
@@ -33,12 +36,17 @@ jobs:
           xcrun simctl privacy "$id" grant location "$app"
           xcrun simctl location "$id" set -0.1865,-78.4850
           mkdir shots
-          for look in light dark; do
-            xcrun simctl ui "$id" appearance "$look"
-            xcrun simctl launch --terminate-running-process "$id" "$app"
+          shot() { # name, route
+            xcrun simctl launch --terminate-running-process "$id" "$app" ${2:+"--route=$2"}
             sleep 45
-            xcrun simctl io "$id" screenshot "shots/$look.png"
-          done
+            xcrun simctl io "$id" screenshot "shots/$1.png"
+          }
+          shot bienvenida
+          xcrun simctl spawn "$id" defaults write "$app" flutter.settings.onboardingDone -bool true
+          shot inicio
+          shot rutas '/routes?from=-0.2529,-78.5226&fromName=El%20Recreo&to=-0.2103,-78.4889&toName=EPN'
+          xcrun simctl ui "$id" appearance dark
+          shot inicio-noche
           # Still alive: a crash would have left no process.
           xcrun simctl spawn "$id" launchctl list | grep "$app"
       - if: always()
