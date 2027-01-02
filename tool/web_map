@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The map of the app, by day and by night, for the site (cloned next to this
+# repository). Run it after changing the map or `map_style.dart`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+site=${1:-../web/public/mapa}
+mkdir -p "$site"
+OUT=$site flutter test --no-pub tool/web_map.dart
+cp -r assets/map/{map_uio.pmtiles,relief_uio.pmtiles,letras,signos*} "$site/"

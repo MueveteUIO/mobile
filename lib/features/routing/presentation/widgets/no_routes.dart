@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/clock.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../reports/presentation/correction_widgets.dart';
 import '../../application/places.dart';
 import '../../application/route_query.dart';
 import '../../application/way_back.dart';
@@ -111,6 +112,8 @@ class NoRoutes extends ConsumerWidget {
               : 'Sin esa línea no conocemos otra forma de ir.',
           actionLabel: 'Cambiar la búsqueda',
           onAction: () => context.pop(),
+          otherLabel: 'Avisar que falta una ruta',
+          onOther: () => showMissingRouteSheet(context),
         );
     }
   }

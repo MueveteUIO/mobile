@@ -174,6 +174,19 @@ class MueveteApi {
     if (r.waitedMin != null) 'waited_min': r.waitedMin!.clamp(1, 240),
   });
 
+  /// What the map has wrong. Never where the rider is.
+  Future<void> correct({
+    required String kind,
+    String? stopId,
+    String? lineId,
+    String? sign,
+  }) => _post('/v1/corrections', {
+    'kind': kind,
+    'stop_id': ?stopId,
+    'line_id': ?lineId,
+    'sign': ?sign,
+  });
+
   Future<List<LineTime>> times() async => [
     for (final j in await _list('/v1/times'))
       (

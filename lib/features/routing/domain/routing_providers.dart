@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/clock.dart';
 import '../../../data/providers.dart';
+import '../../reports/application/corrections.dart';
 import '../application/learning.dart';
 import 'fare_policy.dart';
 import 'itinerary.dart';
@@ -51,6 +52,8 @@ final networkGraphProvider = FutureProvider<NetworkGraph>((ref) async {
     network,
     config: config,
     streets: streets?.$1,
+    // Read, not watched: a trip in progress must not be planned again.
+    refused: refusedStops(ref.read(correctionsProvider)),
     transfers: streets?.$2,
   );
 });

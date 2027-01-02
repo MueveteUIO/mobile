@@ -7,6 +7,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../planner/application/saved_places.dart';
+import '../../reports/presentation/correction_widgets.dart';
 
 /// "Quitumbe – El Labrador" (both ways) or "Quitumbe → El Labrador".
 ///
@@ -179,6 +180,8 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
             _mode = null;
             _search.clear();
           }),
+          otherLabel: 'Avisar que falta',
+          onOther: () => showMissingRouteSheet(context, name: _search.text),
         ),
       );
     } else {

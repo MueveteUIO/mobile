@@ -15,6 +15,7 @@ import '../../planner/application/recurring_trips.dart';
 import '../../planner/application/saved_places.dart';
 import '../../routing/application/learning.dart';
 import '../../qa/application/qa_recorder.dart';
+import '../../reports/application/corrections.dart';
 import '../application/settings_controller.dart';
 
 const String kAppVersion = '0.1.0';
@@ -58,6 +59,7 @@ class ProfileScreen extends ConsumerWidget {
       ..invalidate(habitsProvider)
       ..invalidate(refusedTripsProvider)
       ..invalidate(favoriteLinesProvider)
+      ..invalidate(correctionsProvider)
       ..invalidate(recurringTripsProvider);
     messenger
       ..hideCurrentSnackBar()

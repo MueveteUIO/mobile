@@ -269,6 +269,7 @@ class NetworkGraph {
     RoutingConfig config = const RoutingConfig(),
     StreetGraph? streets,
     List<List<WalkEdge>>? transfers,
+    Set<(String?, String)> refused = const {},
   }) {
     final stops = network.stops;
     final stopIndex = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
@@ -280,6 +281,7 @@ class NetworkGraph {
       List<int> idx,
       List<LatLng> shape,
       bool rev,
+      List<int>? zones,
     ) {
       if (idx.length < 2) return;
       final pattern = _buildPattern(
@@ -289,6 +291,7 @@ class NetworkGraph {
         stopPos: [for (final i in idx) stops[i].position],
         shape: shape,
         reversed: rev,
+        zones: zones,
       );
       patterns.add(pattern);
       for (var p = 0; p < idx.length; p++) {
@@ -299,15 +302,25 @@ class NetworkGraph {
     for (final line in network.lines) {
       if (line.runsBeforeDawnOnly) continue;
       for (final back in [false, if (!line.oneWay) true]) {
-        final idx = [
-          for (final id in line.stopIdsOf(back: back)) ?stopIndex[id],
-        ];
+        final zones = line.sections?.zonesOf(back: back);
+        final idx = <int>[], charged = <int>[];
+        for (final (i, id) in line.stopIdsOf(back: back).indexed) {
+          final stop = stopIndex[id];
+          if (stop == null ||
+              refused.contains((line.id, id)) ||
+              refused.contains((null, id))) {
+            continue;
+          }
+          idx.add(stop);
+          if (zones != null && i < zones.length) charged.add(zones[i]);
+        }
         final shape = line.shapeOf(back: back);
         addPattern(
           line,
           idx,
           shape.length >= 2 ? shape : [for (final i in idx) stops[i].position],
           back,
+          charged,
         );
       }
     }
@@ -388,6 +401,7 @@ class NetworkGraph {
     required List<LatLng> stopPos,
     required List<LatLng> shape,
     required bool reversed,
+    required List<int>? zones,
   }) {
     var geom = shape;
     var cum = GeoUtils.cumulativeDistances(geom);
@@ -397,7 +411,6 @@ class NetworkGraph {
       cum = GeoUtils.cumulativeDistances(geom);
       stopCum = List.of(cum);
     }
-    final zones = line.sections?.zonesOf(back: reversed);
     return RoutePattern(
       index: index,
       line: line,
