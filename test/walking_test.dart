@@ -201,6 +201,47 @@ void main() {
       },
     );
 
+    test('go along the avenue rather than by an alley or a back street', () {
+      // North 200, or round by the east: 283 steps.
+      StreetWalks round({Set<int> avenues = const {}, bool alley = false}) =>
+          StreetWalks(
+            streets(
+              [
+                (north: 0, east: 0, height: 0),
+                (north: 200, east: 0, height: 0),
+                (north: 100, east: 50, height: 0),
+              ],
+              [
+                (a: 0, b: 1, kind: _street),
+                (a: 0, b: 2, kind: _street),
+                (a: 2, b: 1, kind: _street),
+              ],
+              avenues: avenues,
+              hidden: {if (alley) 0},
+            ),
+          );
+      bool turns(StreetWalks walks) => walks
+          .from(spot(0, 0), reach: 2000)
+          .path(spot(200, 0))
+          .contains(spot(100, 50));
+      expect(turns(round()), isFalse);
+      expect(turns(round(avenues: {1, 2})), isTrue);
+      expect(turns(round(alley: true)), isTrue);
+      // What it feels like is not what it takes.
+      final walk = round(alley: true)
+          .from(spot(0, 0), reach: 2000)
+          .walk(spot(200, 0))!;
+      expect(walk.seconds, closeTo(walk.meters / (5 / 3.6), 1));
+    });
+
+    test('tire more uphill', () {
+      final up = StreetWalks(_block(east: 22))
+          .from(spot(0, 0), reach: 2000)
+          .walk(spot(200, 0))!;
+      expect(up.climb, closeTo(22, .1));
+      expect(up.effort, closeTo(up.meters + 8 * 22, 1));
+    });
+
     test('there is none to a place no street reaches in time', () {
       final from = StreetWalks(_block()).from(spot(0, 0), reach: 400);
       expect(from.walk(spot(0, 200)), isNotNull);

@@ -190,9 +190,9 @@ class LegTimeline extends ConsumerWidget {
                 ),
               ),
             ],
-            if (!line.verified) ...[
+            if (line.shapeInferred) ...[
               const SizedBox(height: 4),
-              const ApproxDataChip(),
+              const ApproxDataChip(text: 'Recorrido estimado'),
             ],
             if (reports.isNotEmpty) ...[
               const SizedBox(height: 4),

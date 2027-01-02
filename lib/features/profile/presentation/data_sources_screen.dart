@@ -182,4 +182,4 @@ String _day(String iso) {
 
 /// The site of [url]; the whole address says nothing more to a reader.
 String _site(String url) =>
-    (Uri.tryParse(url)?.host ?? url).replaceFirst(RegExp('^www\\.'), '');
+    (Uri.tryParse(url)?.host ?? url).replaceFirst(RegExp(r'^www\d*\.'), '');

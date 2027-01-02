@@ -113,9 +113,10 @@ class ModeIconCircle extends StatelessWidget {
   }
 }
 
-/// "Dato aproximado" label for `verified: false` data (DESIGN.md › Do's and Don'ts: rotular lo aproximado).
+/// Says that something is a guess. Only for what is out of the ordinary: on
+/// nearly every line, it would tell nothing (DESIGN.md).
 class ApproxDataChip extends StatelessWidget {
-  const ApproxDataChip({super.key, this.text = 'Dato aproximado'});
+  const ApproxDataChip({required this.text, super.key});
 
   final String text;
 

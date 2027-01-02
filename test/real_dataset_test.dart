@@ -228,6 +228,27 @@ void main() {
     }
   });
 
+  test('the universities have their own buses to Los Chillos', () {
+    const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
+    const catolica = LatLng(-0.2105, -78.4895);
+    bool direct(LatLng from, LatLng to, String line) => planner
+        .planSync(origin: from, destination: to, departAt: monday(8))
+        .any((o) => o.lines.length == 1 && o.lines.single.id.startsWith(line));
+    expect(direct(central, espe, 'inter_condorvall'), isTrue);
+    expect(direct(espe, central, 'inter_condorvall'), isTrue);
+    expect(direct(catolica, espe, 'inter_vingala'), isTrue);
+    expect(direct(espe, catolica, 'inter_vingala'), isTrue);
+  });
+
+  test('on weekdays by day, three go from Los Chillos up to the Metro', () {
+    for (final id in ['termas', 'libvalle', 'expresantisana']) {
+      final line = network.lineById['inter_${id}_san_francisco']!;
+      expect(line.isOperating(monday(12)), isTrue, reason: id);
+      expect(line.isOperating(monday(20)), isFalse, reason: id);
+      expect(line.isOperating(sunday(12)), isFalse, reason: id);
+    }
+  });
+
   test('every line has a path, and most their own way back', () {
     expect(network.lines.where((l) => !l.hasExplicitShape), isEmpty);
     final own = network.lines.where((l) => l.hasOwnReturn).length;
@@ -236,8 +257,9 @@ void main() {
 
   test('a path nobody has mapped is rare, and its line says so', () {
     final guessed = network.lines.where((l) => l.shapeInferred).toList();
-    // Five of them run on Simón Bolívar: the city prices them, nobody maps them.
-    expect(guessed.length, lessThan(network.lines.length * 0.07));
+    // Five run on Simón Bolívar and nine to Los Chillos: the city prices or plans
+    // them, and nobody maps them.
+    expect(guessed.length, lessThan(network.lines.length * 0.12));
     for (final line in guessed) {
       expect(line.verified, isFalse, reason: line.id);
       expect(line.notes, contains('ha mapeado'), reason: line.id);
