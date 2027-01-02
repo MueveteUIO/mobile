@@ -298,6 +298,18 @@ class Itinerary {
         (duration - o.duration).inSeconds <= spared;
   }
 
+  /// Whether some would rather take this one than walk as far as [o] asks: for
+  /// the same money, each metre spared costs at most a second. Others like to
+  /// walk, so it is shown beside [o] and not in its place.
+  bool sparesTheWalk(Itinerary o) {
+    final spared = o.walkEffort - walkEffort;
+    return !o.isWalkOnly &&
+        !isWalkOnly &&
+        spared >= 500 &&
+        (cost * 100).round() <= (o.cost * 100).round() &&
+        (duration - o.duration).inSeconds <= spared;
+  }
+
   Iterable<Leg> get _walks => legs.where((l) => l.type == LegType.walk);
 
   /// The [Walk.effort] of all its walks.
@@ -336,10 +348,14 @@ class Itinerary {
   }
 
   /// The line whose absence makes this option the good one: set when another
-  /// of [options] beats it in everything but rides something else.
+  /// of [options] beats it in everything, walking included, but rides something
+  /// else.
   TransitLine? backupFor(List<Itinerary> options) {
     for (final o in options) {
-      if (!identical(o, this) && o.rides.isNotEmpty && o.dominates(this)) {
+      if (!identical(o, this) &&
+          o.rides.isNotEmpty &&
+          o.dominates(this) &&
+          !sparesTheWalk(o)) {
         return o.lines.first;
       }
     }

@@ -182,7 +182,9 @@ void main() {
               isFalse,
               reason: '${o.signature} is not worth the difference',
             );
-            final better = options.where((x) => x.dominates(o));
+            final better = options.where(
+              (x) => x.dominates(o) && !o.sparesTheWalk(x),
+            );
             expect(
               better.any((x) => x.sharesLineWith(o)),
               isFalse,

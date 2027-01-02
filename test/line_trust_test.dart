@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/rider_choice.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:latlong2/latlong.dart';
@@ -82,6 +83,40 @@ void main() {
     expect(choice.rank([_trip(weak), certain]).first, certain);
     final slow = _trip(sure, minutes: 50);
     expect(choice.rank([slow, _trip(weak)]).first.weakLine, weak);
+  });
+
+  test('a trip that walks much less is offered beside the fastest', () {
+    final at = DateTime(2027, 1, 4, 8);
+    Itinerary walking(int meters, int minutes) {
+      final ride = _trip(_line('l$meters'), minutes: 10).legs.single;
+      return Itinerary(
+        legs: [
+          Leg(
+            type: LegType.walk,
+            from: ride.from,
+            to: ride.from,
+            path: const [],
+            duration: Duration(minutes: minutes - 10),
+            startTime: at,
+            distanceMeters: meters.toDouble(),
+          ),
+          ride,
+        ],
+        duration: Duration(minutes: minutes),
+        cost: 0.4,
+        transfers: 0,
+        walkMeters: meters.toDouble(),
+        departAt: at,
+      );
+    }
+
+    final far = walking(1300, 30), near = walking(300, 38);
+    expect(near.sparesTheWalk(far), isTrue);
+    expect(near.backupFor([far, near]), isNull);
+    expect(leastWalk([far, near]), near);
+    // Half an hour more for a kilometre is not a favour.
+    expect(leastWalk([far, walking(300, 60)]), isNull);
+    expect(leastWalk([far]), isNull);
   });
 
   test('every line of the city says who backs it', () {
