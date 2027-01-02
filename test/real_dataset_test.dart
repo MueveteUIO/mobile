@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,6 +8,7 @@ import 'package:muevete_uio/core/widgets/formatters.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
+import 'package:muevete_uio/features/routing/domain/service_times.dart';
 
 import 'fixtures/fixtures.dart';
 
@@ -240,6 +242,52 @@ void main() {
     expect(direct(espe, catolica, 'inter_vingala'), isTrue);
   });
 
+  test('nobody pays twice to go on along the same street', () {
+    // What is learned of each bus differs, and the search would leave one for
+    // the next along the highway to gain five minutes.
+    const conocoto = LatLng(-0.2938, -78.4790);
+    const cotocollao = LatLng(-0.1270, -78.4938),
+        espe = LatLng(-0.3148, -78.4425);
+    const ejido = LatLng(-0.2085, -78.4960);
+    for (var seed = 0; seed < 8; seed++) {
+      final uneven = RaptorRoutePlanner(planner.graph, times: _Uneven(seed));
+      for (final (from, to) in [
+        (conocoto, cotocollao),
+        (cotocollao, espe),
+        (espe, ejido),
+      ]) {
+        final options = uneven.planSync(
+          origin: from,
+          destination: to,
+          departAt: monday(8),
+        );
+        for (final o in options) {
+          final rides = o.rides.toList();
+          for (final (i, ride) in rides.indexed.skip(1)) {
+            final last = rides[i - 1], line = last.line!;
+            if (line.mode != ride.line!.mode) continue;
+            final stays = [false, true].any((back) {
+              final ids = line.stopIdsOf(back: back);
+              final on = ids.indexOf(last.from.id);
+              return on != -1 && ids.indexOf(ride.to.id, on + 1) != -1;
+            });
+            final slower = options.where(
+              (p) =>
+                  p.rides.length < rides.length &&
+                  p.cost < o.cost &&
+                  p.duration - o.duration < const Duration(minutes: 8),
+            );
+            expect(
+              stays && slower.isNotEmpty,
+              isFalse,
+              reason: rides.map((r) => r.line!.shortName).join(' > '),
+            );
+          }
+        }
+      }
+    }
+  });
+
   test('the buses to Sangolquí cost what the ANT sets, not 50 cents', () {
     const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
     final trip = planner
@@ -384,4 +432,26 @@ void main() {
     };
     expect(lineIds, contains('bus_alborada_comite_marin'));
   });
+}
+
+/// Each line at its own pace, as the app learns it.
+class _Uneven implements ServiceTimes {
+  const _Uneven(this.seed);
+
+  final int seed;
+
+  double _pace(TransitLine line) =>
+      0.8 +
+      0.4 *
+          math.Random(
+            line.id.codeUnits.fold<int>(seed, (a, c) => a * 31 + c & 0xffffff),
+          ).nextDouble();
+
+  @override
+  double waitSeconds(TransitLine line, DateTime at) =>
+      const TimetableTimes().waitSeconds(line, at);
+
+  @override
+  double rideFactor(TransitLine line, DateTime at) =>
+      const TimetableTimes().rideFactor(line, at) * _pace(line);
 }

@@ -28,6 +28,11 @@ Los horarios son estimados, así que ganar un par de minutos no es ganar. Una op
 más cara, se enseña solo si llega más de 3 minutos antes (o el 3 % del viaje, si es más) o si ahorra
 más de 300 m a pie. Si usa otras líneas se queda como plan B: «Si no pasa…».
 
+Nadie se baja de un bus para subir a otro igual que va al mismo sitio. Si el que llevas también para
+donde te dejaría el siguiente, quedarte cuesta menos y cambiar ahorra menos de 10 minutos, la app
+propone quedarte: por la misma calle, esa diferencia es ruido de la estimación. En 150 viajes con
+ritmos aprendidos distintos, las opciones con un cambio así pasaron de 24 a 3.
+
 Ir a pie se ofrece hasta 2 km en línea recta, y hasta 3 km cuando ningún bus llega antes. Un bus que
 no gana tiempo ni ahorra 500 m a pie no se enseña.
 

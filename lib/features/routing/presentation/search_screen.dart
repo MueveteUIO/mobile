@@ -97,6 +97,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return chosen == null || chosen.name != _ctrl.text;
   }
 
+  /// Typing over a place already chosen replaces it: nobody edits «Tu
+  /// ubicación» letter by letter. A second tap leaves the cursor there.
+  void _onTap(_Field f) {
+    final origin = f == _Field.origin;
+    final draft = ref.read(tripDraftProvider);
+    final chosen = origin ? draft.origin : draft.destination;
+    final ctrl = origin ? _originCtrl : _destCtrl;
+    if ((origin ? _originFocus : _destFocus).hasFocus) return;
+    if (chosen == null || chosen.name != ctrl.text) return;
+    ctrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: ctrl.text.length,
+    );
+  }
+
   /// Chooses [p] for the active field. With both ends known there is nothing
   /// left to ask: the routes open at once.
   void _select(Place p) {
@@ -224,6 +239,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         originHelp: noGps && draft.origin == null
                             ? 'Escribe desde dónde sales'
                             : null,
+                        onTap: _onTap,
                         onChanged: _onChanged,
                         onSwap: _swap,
                       ),
@@ -277,6 +293,7 @@ class _RouteFields extends StatelessWidget {
     required this.destCtrl,
     required this.originFocus,
     required this.destFocus,
+    required this.onTap,
     required this.onChanged,
     required this.onSwap,
     this.originHelp,
@@ -286,6 +303,7 @@ class _RouteFields extends StatelessWidget {
   final TextEditingController destCtrl;
   final FocusNode originFocus;
   final FocusNode destFocus;
+  final void Function(_Field) onTap;
   final void Function(_Field, String) onChanged;
   final VoidCallback onSwap;
   final String? originHelp;
@@ -302,6 +320,7 @@ class _RouteFields extends StatelessWidget {
                 controller: originCtrl,
                 focusNode: originFocus,
                 textInputAction: TextInputAction.next,
+                onTap: () => onTap(_Field.origin),
                 onChanged: (t) => onChanged(_Field.origin, t),
                 decoration: InputDecoration(
                   labelText: 'Desde',
@@ -322,6 +341,7 @@ class _RouteFields extends StatelessWidget {
                 controller: destCtrl,
                 focusNode: destFocus,
                 textInputAction: TextInputAction.search,
+                onTap: () => onTap(_Field.destination),
                 onChanged: (t) => onChanged(_Field.destination, t),
                 decoration: InputDecoration(
                   labelText: 'Hasta',

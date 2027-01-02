@@ -620,7 +620,7 @@ class RaptorRoutePlanner implements RoutePlanner {
     return [
       for (final j in journeys)
         _build(
-          j,
+          _stayingOn(j, start, departAt, reducedFare: reducedFare),
           origin,
           destination,
           egress[j.stop]!,
@@ -711,6 +711,51 @@ class RaptorRoutePlanner implements RoutePlanner {
       walkMeters: e.meters,
     );
   }
+
+  /// [journey] without the changes that only swap buses: staying on one that
+  /// also goes where a later one of its kind leaves the rider costs less, and
+  /// over the same streets a few minutes are more noise than gain.
+  _Label _stayingOn(
+    _Label journey,
+    Map<int, _Label> start,
+    DateTime depart, {
+    required bool reducedFare,
+  }) {
+    final rides = <RideStep>[];
+    var changes = 0;
+    for (final l in _chain(journey)) {
+      if (l.kind != _Kind.ride) continue;
+      changes++;
+      final mode = graph.patterns[l.pattern].line.mode;
+      var step = (pattern: l.pattern, board: l.boardPos, alight: l.alightPos);
+      for (final (i, r) in rides.indexed) {
+        final p = graph.patterns[r.pattern];
+        final at = p.line.mode == mode
+            ? p.stops.indexOf(l.stop, r.board + 1)
+            : -1;
+        if (at == -1) continue;
+        step = (pattern: r.pattern, board: r.board, alight: at);
+        rides.length = i;
+        break;
+      }
+      rides.add(step);
+    }
+    if (rides.length == changes) return journey;
+    final stays = _retrace(
+      (rides: rides, stop: journey.stop),
+      start,
+      depart,
+      reducedFare: reducedFare,
+    );
+    return stays != null &&
+            stays.cost < journey.cost - 0.005 &&
+            stays.time - journey.time <= _swapGain
+        ? stays
+        : journey;
+  }
+
+  /// Seconds sooner that make it worth to pay another bus of the same kind.
+  static const _swapGain = 600;
 
   /// [way] as the labels of the search from [start]; null when a line follows
   /// itself.
@@ -914,6 +959,15 @@ class RaptorRoutePlanner implements RoutePlanner {
   String _towards(RoutePattern p) =>
       p.line.headingOf(back: p.reversed) ?? graph.stops[p.stops.last].name;
 
+  /// The labels that lead to [last], the first one first.
+  static List<_Label> _chain(_Label last) {
+    final out = <_Label>[];
+    for (_Label? l = last; l != null; l = l.parent) {
+      out.add(l);
+    }
+    return out.reversed.toList();
+  }
+
   Itinerary _build(
     _Label last,
     LatLng origin,
@@ -924,11 +978,7 @@ class RaptorRoutePlanner implements RoutePlanner {
     required bool reducedFare,
     Aboard? aboard,
   }) {
-    final chain = <_Label>[];
-    for (_Label? l = last; l != null; l = l.parent) {
-      chain.add(l);
-    }
-    final labels = chain.reversed.toList();
+    final labels = _chain(last);
     final legs = <Leg>[];
     final originStop = _point('origin', 'Origen', origin);
     final stops = graph.stops;
