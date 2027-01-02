@@ -139,4 +139,34 @@ void main() {
     }
     expect(lines.where((l) => l.isWeak).length, lessThan(lines.length * 0.1));
   });
+
+  test('a doubtful line never heads a ride that a confirmed one makes', () {
+    final net = TransitNetwork.fromJson(
+      jsonDecode(File('assets/data/transit_uio.json').readAsStringSync())
+          as Map<String, Object?>,
+    );
+    final planner = RaptorRoutePlanner(NetworkGraph.build(net));
+    // From La Santiago to La Jota without the company that goes straight.
+    final found = planner.planSync(
+      origin: const LatLng(-0.2505, -78.54),
+      destination: const LatLng(-0.26627, -78.53772),
+      departAt: DateTime(2027, 1, 4, 8),
+      avoid: {
+        for (final l in net.lines)
+          if (l.id.contains('disutran')) l.id,
+      },
+    );
+    expect(found.where((it) => it.rides.isNotEmpty), isNotEmpty);
+    for (final it in found) {
+      var at = it.legs.first.startTime;
+      for (final leg in it.legs) {
+        expect(leg.startTime.difference(at).inSeconds.abs(), lessThan(2));
+        expect(leg.wait.inSeconds, greaterThanOrEqualTo(0));
+        at = leg.startTime.add(leg.duration);
+        if (leg.line?.isWeak ?? false) {
+          expect(leg.alternatives.where((l) => !l.isWeak), isEmpty);
+        }
+      }
+    }
+  });
 }

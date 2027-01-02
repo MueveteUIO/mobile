@@ -166,6 +166,8 @@ Cada línea trae quién la respalda
 - no acorta la espera de otra más segura, aunque vayan al mismo sitio;
 - suma 12 minutos al orden, lo que cuesta más o menos enterarse en la parada de que no pasa.
   No es un gusto, así que no se aprende;
+- cede el primer puesto de la tarjeta a una confirmada que haga el mismo tramo al
+  mismo precio;
 - lleva el aviso «Línea sin confirmar».
 
 Un servicio especial de madrugada sin horario publicado (la 247) se puede consultar, pero
