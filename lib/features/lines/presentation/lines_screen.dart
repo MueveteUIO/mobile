@@ -49,20 +49,20 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
     super.dispose();
   }
 
-  bool _matches(TransitLine l, TransitNetwork n, String q) {
-    if (q.isEmpty) return true;
-    if (normalizeForSearch(l.code).contains(q) ||
-        normalizeForSearch(l.name).contains(q) ||
-        normalizeForSearch(l.popularName ?? '').contains(q) ||
-        normalizeForSearch(l.badge ?? '').contains(q) ||
-        normalizeForSearch(l.sign ?? '').contains(q)) {
-      return true;
-    }
+  bool _isCalled(TransitLine l, TransitNetwork n, String q) =>
+      normalizeForSearch(l.code).contains(q) ||
+      normalizeForSearch(l.name).contains(q) ||
+      normalizeForSearch(l.popularName ?? '').contains(q) ||
+      normalizeForSearch(l.badge ?? '').contains(q) ||
+      normalizeForSearch(l.sign ?? lineEnds(l, n)).contains(q);
+
+  /// The stop of [l] called like [q].
+  String? _stopCalled(TransitLine l, TransitNetwork n, String q) {
     for (final id in l.stopIds.followedBy(l.returnStopIds)) {
       final s = n.stopById[id];
-      if (s != null && normalizeForSearch(s.name).contains(q)) return true;
+      if (s != null && normalizeForSearch(s.name).contains(q)) return s.name;
     }
-    return false;
+    return null;
   }
 
   @override
@@ -94,10 +94,18 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
       for (final m in TransitMode.values)
         if (network.lines.any((l) => l.mode == m)) m,
     ];
-    final filtered = [
-      for (final l in network.lines)
-        if ((_mode == null || l.mode == _mode) && _matches(l, network, q)) l,
-    ];
+    final filtered = <TransitLine>[];
+    // Lines found only by a stop, which goes with them. They come last: who
+    // types "Simón Bolívar" wants the buses with that name first.
+    final byStop = <(TransitLine, String)>[];
+    for (final l in network.lines) {
+      if (_mode != null && l.mode != _mode) continue;
+      if (_isCalled(l, network, q)) {
+        filtered.add(l);
+      } else if (_stopCalled(l, network, q) case final stop?) {
+        byStop.add((l, stop));
+      }
+    }
     final favs = [
       for (final l in filtered)
         if (favorites.contains(l.id)) l,
@@ -158,7 +166,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
         ),
       ),
     ];
-    if (filtered.isEmpty) {
+    if (filtered.isEmpty && byStop.isEmpty) {
       children.add(
         EmptyState(
           message: _mode == null
@@ -187,6 +195,13 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
         children.add(SectionHeader(m.label));
         children.addAll([
           for (final l in group) LineTile(line: l, network: network),
+        ]);
+      }
+      if (byStop.isNotEmpty) {
+        children.add(const SectionHeader('Por sus paradas'));
+        children.addAll([
+          for (final (l, stop) in byStop)
+            LineTile(line: l, network: network, detail: 'Para en $stop'),
         ]);
       }
     }

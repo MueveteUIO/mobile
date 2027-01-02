@@ -27,6 +27,7 @@ import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/presentation/search_screen.dart';
+import 'package:muevete_uio/features/lines/presentation/lines_screen.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/leg_timeline.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/live_trip_bar.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
@@ -180,6 +181,27 @@ void main() {
       await settle(tester, 5);
       expect(c.read(reportsControllerProvider).pending, isEmpty);
       await tearDownApp(tester);
+    });
+
+    testWidgets('no word under a report button is cut in two', (tester) async {
+      for (final scale in [1.0, 1.25, 1.5, 2.0]) {
+        await pumpApp(tester, size: const Size(360, 1400), textScale: scale);
+        await tester.tap(find.byTooltip('Reportar lo que pasa con tu bus'));
+        await settle(tester, 10);
+        for (final word in ['Accidente', 'Inseguridad']) {
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(word),
+              matching: find.byType(RichText),
+            ),
+          );
+          final lines = text.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: word.length),
+          );
+          expect(lines, hasLength(1), reason: '$word at $scale');
+        }
+        await tearDownApp(tester);
+      }
     });
 
     testWidgets('locate FAB explains before asking, then falls back', (
@@ -749,6 +771,25 @@ void main() {
         await tearDownApp(tester);
       }
     });
+
+    testWidgets(
+      'lines called like the search go before those that stop there',
+      (tester) async {
+        final c = await pumpApp(tester, size: const Size(360, 1600));
+        await goTo(tester, c, '/lines');
+        await tester.enterText(find.byType(TextField), 'ejido');
+        await settle(tester, 3);
+        final trolley = find.byWidgetPredicate(
+          (w) => w is LineTile && w.line.mode == TransitMode.trolebus,
+        );
+        final byStop = find.text('Por sus paradas');
+        expect(
+          tester.getTopLeft(trolley).dy,
+          lessThan(tester.getTopLeft(byStop).dy),
+        );
+        expect(find.text('Para en El Ejido'), findsOneWidget);
+      },
+    );
 
     testWidgets('a price by stretch says who set it and who to tell', (
       tester,
