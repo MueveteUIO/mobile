@@ -355,9 +355,14 @@ class _DetailState extends ConsumerState<_Detail> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 ItineraryBadges(itinerary: it),
-                if (it.usesUnverifiedData) ...[
+                if (it.weakLine case final line?) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  const ApproxDataChip(text: 'Incluye datos aproximados'),
+                  NumText(
+                    line.trust.doubt ??
+                        'Pocas fuentes confirman que ${line.withArticle} siga '
+                            'pasando. Pregunta en la parada.',
+                    style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
+                  ),
                 ],
               ],
             ),

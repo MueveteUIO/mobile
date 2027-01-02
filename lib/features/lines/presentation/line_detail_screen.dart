@@ -489,7 +489,7 @@ class _PriceSource extends StatelessWidget {
         children: [
           if (name != null)
             NumText(
-              'Precios del $name.',
+              'Precios: $name.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           if (url != null)
@@ -613,45 +613,78 @@ class _PriceRow extends StatelessWidget {
   }
 }
 
+/// Who says the line runs, and how sure that is.
 class _SourceFooter extends StatelessWidget {
   const _SourceFooter({required this.line});
 
   final TransitLine line;
 
+  static String? _who(String kind) => switch (kind) {
+    'municipio' => 'El Municipio',
+    'operadora' => 'La compañía',
+    'tarifa' => 'La tarifa oficial',
+    'prensa' => 'La prensa',
+    'estudio' => 'Un estudio',
+    'mapa' => 'OpenStreetMap',
+    'pasajeros' => 'Pasajeros',
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final checked = DateTime.tryParse(line.lastVerified ?? '');
+    final trust = line.trust;
+    final (icon, title) = switch (trust.level) {
+      TrustLevel.confirmed => (Icons.verified_outlined, 'Línea confirmada'),
+      TrustLevel.backed => (Icons.done_all, 'Varias fuentes la respaldan'),
+      TrustLevel.weak => (Icons.help_outline, 'Pocas fuentes la confirman'),
+    };
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (line.verified)
-            Row(
-              children: [
-                Icon(Icons.verified_outlined, size: 18, color: cs.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: NumText(
-                    checked == null
-                        ? 'Dato verificado'
-                        : 'Dato verificado el ${Fmt.shortDate(checked)}',
-                    style: tt.bodyMedium,
-                  ),
-                ),
-              ],
-            )
-          else
-            const ApproxDataChip(text: 'Dato por verificar'),
-          if (line.operator != null) ...[
-            const SizedBox(height: 4),
-            Text('Operador: ${line.operator}', style: tt.bodySmall),
+          Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: line.isWeak ? cs.onSurfaceVariant : cs.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(title, style: tt.titleMedium)),
+            ],
+          ),
+          if (line.isWeak || trust.doubt != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            NumText(
+              trust.doubt ?? 'Pregunta en la parada antes de esperarla.',
+              style: tt.bodyMedium!,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          for (final w in trust.by)
+            if (_who(w.kind) case final who?)
+              NumText(
+                [who, if (w.month case final m?) Fmt.month(m)].join(', '),
+                style: tt.bodyMedium!,
+              ),
+          Text(switch (trust.hours) {
+            HoursSource.city => 'Horario del Municipio',
+            HoursSource.company => 'Horario de la compañía',
+            HoursSource.estimated => 'Horario estimado por nosotros',
+          }, style: tt.bodyMedium),
+          if (line.operator case final company?) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text('Opera: $company', style: tt.bodyMedium),
           ],
           if (line.notes case final notes?) ...[
             const SizedBox(height: AppSpacing.sm),
-            NumText(notes, style: tt.bodyMedium),
+            NumText(
+              notes,
+              style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
+            ),
           ],
           if (Uri.tryParse(line.source ?? '') case final uri?
               when uri.hasScheme)

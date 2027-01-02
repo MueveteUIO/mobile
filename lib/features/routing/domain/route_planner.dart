@@ -275,6 +275,8 @@ class RaptorRoutePlanner implements RoutePlanner {
       if (p.line.mode != ridden.line.mode ||
           offers.containsKey(id) ||
           avoid.contains(id) ||
+          // A bus that may not run does not shorten the wait for one that does.
+          p.line.isWeak && !ridden.line.isWeak ||
           !p.line.isOperating(at)) {
         continue;
       }
@@ -866,7 +868,10 @@ class RaptorRoutePlanner implements RoutePlanner {
         )) {
           continue;
         }
-        result.add(it);
+        // One let in before may be the worse of the two.
+        result
+          ..removeWhere((r) => it.outdoes(r) && it.sharesLineWith(r))
+          ..add(it);
       }
     }
     sortItineraries(result, criterion);

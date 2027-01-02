@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/models/models.dart';
-import '../../application/trip_progress.dart';
 import '../../domain/routing.dart';
 
 /// Total walking time of an itinerary.
@@ -73,6 +72,29 @@ class ItineraryBadges extends StatelessWidget {
   }
 }
 
+/// The buses of a trip by their whole name, one under the other: "Guadalajara"
+/// has more than one route, and the sign says which.
+class ItineraryRides extends StatelessWidget {
+  const ItineraryRides({super.key, required this.itinerary});
+
+  final Itinerary itinerary;
+
+  @override
+  Widget build(BuildContext context) {
+    final rides = itinerary.rides.toList();
+    if (rides.isEmpty) return ItineraryBadges(itinerary: itinerary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, l) in rides.indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          RideName(l.line!, others: l.alternatives.length),
+        ],
+      ],
+    );
+  }
+}
+
 /// Result card (DESIGN.md › S3: Resultados de rutas).
 class RouteCard extends StatelessWidget {
   const RouteCard({
@@ -103,7 +125,7 @@ class RouteCard extends StatelessWidget {
     final lines = [
       for (final l in it.rides)
         [
-          lineLabel(l.line!),
+          l.line!.displayName,
           if (l.alternatives.isNotEmpty) _orAnother(l),
         ].join(' '),
     ].join(', luego ');
@@ -117,6 +139,7 @@ class RouteCard extends StatelessWidget {
       if (lines.isNotEmpty) lines else 'sólo a pie',
       'sale a las ${Fmt.time(it.departAt)}, llega a las ${Fmt.eta(it.arriveAt)}',
       ?warning,
+      if (it.weakLine != null) 'línea sin confirmar',
       ...labels,
       if (reportCount > 0)
         '${Fmt.plural(reportCount, 'reporte', 'reportes')} en la ruta',
@@ -170,7 +193,7 @@ class RouteCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                ItineraryBadges(itinerary: it),
+                ItineraryRides(itinerary: it),
                 const SizedBox(height: AppSpacing.sm),
                 NumText(
                   [
@@ -181,6 +204,7 @@ class RouteCard extends StatelessWidget {
                   style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                 ),
                 if (warning != null ||
+                    it.weakLine != null ||
                     labels.isNotEmpty ||
                     reportCount > 0) ...[
                   const SizedBox(height: AppSpacing.sm),
@@ -190,6 +214,11 @@ class RouteCard extends StatelessWidget {
                     children: [
                       if (warning case final w?)
                         _Tag(text: w, icon: Icons.departure_board),
+                      if (it.weakLine != null)
+                        const _Tag(
+                          text: 'Línea sin confirmar',
+                          icon: Icons.help_outline,
+                        ),
                       for (final l in labels) _Tag(text: l, tonal: true),
                       if (reportCount > 0)
                         _Tag(

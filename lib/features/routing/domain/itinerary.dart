@@ -209,11 +209,19 @@ class Itinerary {
   /// Modes used, in order.
   List<TransitMode> get modes => [for (final l in lines) l.mode];
 
-  /// Whether any line used is flagged as not verified in the dataset.
-  bool get usesUnverifiedData => lines.any((l) => !l.verified);
+  /// The first line it depends on that too few confirm; null when another bus
+  /// that is surer does as well.
+  TransitLine? get weakLine {
+    for (final ride in rides) {
+      if ([?ride.line, ...ride.alternatives].every((l) => l.isWeak)) {
+        return ride.line;
+      }
+    }
+    return null;
+  }
 
   /// Whether it rides a line whose streets nobody has mapped. Few do, so it is
-  /// worth saying; that some data is approximate is true of nearly every trip.
+  /// worth saying.
   bool get guessesThePath => lines.any((l) => l.shapeInferred);
 
   /// This trip with the walk of leg [index] done another way. The rides keep

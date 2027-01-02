@@ -118,12 +118,16 @@ class RoutePicture extends StatelessWidget {
     ),
   );
 
-  /// "Ecovía hacia La Marín, 14 min". A bus already says its name in the badge.
+  /// "Ecovía hacia La Marín, 14 min". A bus already says its name in the badge
+  /// and goes by its whole route.
   static String _ride(Leg l) {
     final line = l.line!;
     final what = [
       if (line.badge == null) line.popularName ?? line.mode.label,
-      if (l.towards != null) 'hacia ${l.towards}',
+      if (line.badge != null && line.sign != null)
+        line.sign!
+      else if (l.towards != null)
+        'hacia ${l.towards}',
     ].join(' ');
     return [if (what.isNotEmpty) what, Fmt.duration(l.inMotion)].join(', ');
   }

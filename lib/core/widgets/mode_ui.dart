@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../data/models/models.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
+import 'formatters.dart';
+import 'num_text.dart';
 
 /// [TransitMode] → design-system style.
 extension TransitModeUi on TransitMode {
@@ -87,6 +89,43 @@ class ModeBadge extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A bus by its whole name: the placard with the company and, beside it, from
+/// where to where. [others]: how many more take the rider the same way.
+class RideName extends StatelessWidget {
+  const RideName(this.line, {super.key, this.others = 0});
+
+  final TransitLine line;
+  final int others;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Semantics(
+      label: [
+        line.displayName,
+        if (others > 0) 'o ${Fmt.plural(others, 'bus', 'buses')} más',
+      ].join(' '),
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ModeBadge.line(line),
+          if (line.sign case final sign?) NumText(sign, style: tt.bodyLarge!),
+          if (others > 0)
+            NumText(
+              'o $others más',
+              style: tt.bodyMedium!.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
       ),
     );
   }

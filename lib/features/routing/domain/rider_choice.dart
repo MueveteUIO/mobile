@@ -26,6 +26,10 @@ class RiderChoice {
 
   final List<double> weights;
 
+  /// Minutes a bus that may not run has to save to go first: about what it
+  /// costs to find out at the stop. Not a taste, so it is not learned.
+  static const _doubt = 12.0;
+
   static const _rate = 0.04;
   static const _pull = 0.02;
   static const _scale = 6.0; // generalized minutes per unit of utility
@@ -52,7 +56,7 @@ class RiderChoice {
     for (var i = 0; i < x.length; i++) {
       sum += weights[i] * x[i];
     }
-    return sum;
+    return it.weakLine == null ? sum : sum + _doubt;
   }
 
   /// Best first for this rider.

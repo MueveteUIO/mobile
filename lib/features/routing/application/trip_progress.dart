@@ -37,6 +37,7 @@ class TripInstruction {
     required this.subtitle,
     required this.actionLabel,
     this.boardAt,
+    this.route,
     this.nextStop,
     this.counted = true,
     this.alightNext = false,
@@ -52,6 +53,9 @@ class TripInstruction {
 
   /// Stop where the bus to take passes.
   final String? boardAt;
+
+  /// From where to where it goes, as its sign says.
+  final String? route;
   final String? nextStop;
 
   /// Whether [nextStop] is the next one for sure, see [Leg.countsStops].
@@ -262,6 +266,7 @@ class TripPlan {
         return TripInstruction(
           title: _take(leg),
           boardAt: leg.from.name,
+          route: leg.line!.sign,
           subtitle:
               'Pasa cada ~$headway min, espera ~${Fmt.minutes(leg.wait)} min',
           actionLabel: 'Ya me subí',

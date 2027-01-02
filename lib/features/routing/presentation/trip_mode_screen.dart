@@ -614,6 +614,11 @@ class _InstructionCard extends StatelessWidget {
                       instruction.title,
                       style: tt.titleLarge!.copyWith(color: fg),
                     ),
+                    if (instruction.route case final route?)
+                      NumText(
+                        'Ruta $route',
+                        style: tt.titleMedium!.copyWith(color: fg),
+                      ),
                     if (instruction.boardAt case final stop?)
                       NumText(
                         'En $stop',
