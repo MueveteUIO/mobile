@@ -459,7 +459,7 @@ class _Overcharged extends StatelessWidget {
     title: const Text('¿Te cobraron de más?'),
     subtitle: const NumText(
       'Anota la placa, el número de disco y la hora, y llama a la AMT: '
-      '1800 268 268.',
+      '1800\u00A0268\u00A0268.',
     ),
     onTap: () => launchUrl(Uri.parse('tel:1800268268')),
   );
