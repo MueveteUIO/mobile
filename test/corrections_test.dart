@@ -114,11 +114,16 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Dijiste que aquí no para'), findsOneWidget);
     expect(refusedStops(c.read(correctionsProvider)), {(bus, stop.id)});
-    await tester.tap(find.text('Cambiar'));
+    expect(find.textContaining('hazle señas'), findsNothing);
+    // One tap by mistake is undone with another, without saying the opposite.
+    await tester.tap(find.text('Deshacer'));
     await settle(tester);
+    expect(c.read(correctionsProvider), isEmpty);
+    expect(find.textContaining('hazle señas'), findsOneWidget);
     await tester.tap(find.text('Sí para'));
     await settle(tester);
     expect(refusedStops(c.read(correctionsProvider)), isEmpty);
+    expect(find.text('Dijiste que aquí sí para.'), findsOneWidget);
     expectNoLayoutErrors(tester);
     await tearDownApp(tester);
   });

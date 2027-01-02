@@ -105,6 +105,13 @@ class Corrections extends Notifier<List<Correction>> {
     await _send();
   }
 
+  /// Takes back what was said of [stopId]. A vote that the server already has
+  /// stays there until the rider answers again: one alone decides nothing.
+  void forget(String stopId, String? lineId) => _keep([
+    for (final c in state)
+      if (c.stopId != stopId || (c.lineId != lineId && c.lineId != null)) c,
+  ]);
+
   void _keep(List<Correction> all) {
     state = all;
     ref
