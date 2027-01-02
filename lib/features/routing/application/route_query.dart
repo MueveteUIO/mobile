@@ -275,6 +275,22 @@ Map<RouteCriterion, Itinerary> winners(List<Itinerary> items) {
   return {for (final c in RouteCriterion.values) c: sortedBy(items, c).first};
 }
 
+/// What [it] wins at, in the order of the sort chips. One label says it when
+/// that is everything.
+List<String> winLabels(Map<RouteCriterion, Itinerary> win, Itinerary it) {
+  final out = [
+    for (final c in const [
+      RouteCriterion.fastest,
+      RouteCriterion.cheapest,
+      RouteCriterion.fewestTransfers,
+    ])
+      if (identical(win[c], it)) c.uiLabel,
+  ];
+  return out.length == RouteCriterion.values.length
+      ? const ['La mejor en todo']
+      : out;
+}
+
 /// Live-reports query covering a trip (midpoint, half distance + 1.5 km).
 NearbyQuery routeReportsQuery(RouteQuery q) {
   final a = q.origin.position;

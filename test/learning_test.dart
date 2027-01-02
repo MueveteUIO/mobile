@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 import 'package:muevete_uio/features/routing/domain/rider_choice.dart';
 import 'package:muevete_uio/features/routing/domain/service_times.dart';
@@ -62,6 +63,17 @@ void main() {
       expect(plain.outdoes(_option(ride: 50, transfers: 1)), isFalse);
       expect(plain.outdoes(_option(ride: 58)), isFalse, reason: 'sooner');
       expect(plain.outdoes(_option(ride: 58, cost: 0.2)), isFalse);
+    });
+
+    test('one badge says that a way wins at everything', () {
+      final slow = _option(ride: 60, transfers: 1, cost: 0.8);
+      final all = _option(ride: 50);
+      expect(winLabels(winners([slow, all]), all), ['La mejor en todo']);
+      expect(winLabels(winners([slow, all]), slow), isEmpty);
+      final dear = _option(ride: 30, cost: 1.1);
+      final win = winners([all, dear]);
+      expect(winLabels(win, dear), contains('Más rápida'));
+      expect(winLabels(win, all), contains('Más barata'));
     });
 
     test('nor is it traded for a walk that somebody may not want', () {

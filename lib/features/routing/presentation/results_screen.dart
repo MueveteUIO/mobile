@@ -244,13 +244,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                             total: sorted.length,
                             reducedFare: reduced,
                             labels: [
-                              if (list.length > 1)
-                                for (final c in const [
-                                  RouteCriterion.fastest,
-                                  RouteCriterion.cheapest,
-                                  RouteCriterion.fewestTransfers,
-                                ])
-                                  if (identical(win[c], sorted[i])) c.uiLabel,
+                              if (list.length > 1) ...winLabels(win, sorted[i]),
                               if (sorted[i].backupFor(list) case final l?)
                                 'Si no pasa ${l.badgeLabel}',
                             ],
