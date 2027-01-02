@@ -295,7 +295,7 @@ void main() {
         ('metro', TransitMode.metro, 'El Ejido'),
         ('estación del metro', TransitMode.metro, 'El Ejido'),
         ('trole', TransitMode.trolebus, 'El Ejido'),
-        ('ecovía', TransitMode.ecovia, 'De las Universidades'),
+        ('ecovía', TransitMode.ecovia, 'Las Universidades'),
       ]) {
         final first = searchPlaces(
           query,
