@@ -367,6 +367,16 @@ class _ScheduleTab extends StatelessWidget {
           title: const Text('Resto del día'),
           trailing: NumText('cada ${line.headway.offPeakMin.round()} min'),
         ),
+        if (sch.saturday != null && line.headway.saturdayMin != null)
+          ListTile(
+            title: const Text('Sábado'),
+            trailing: NumText('cada ${line.headway.saturdayMin!.round()} min'),
+          ),
+        if (sch.sunday != null && line.headway.sundayMin != null)
+          ListTile(
+            title: const Text('Domingo y feriados'),
+            trailing: NumText('cada ${line.headway.sundayMin!.round()} min'),
+          ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.gutter),
           child: Text(
@@ -621,6 +631,7 @@ class _SourceFooter extends StatelessWidget {
 
   static String? _who(String kind) => switch (kind) {
     'municipio' => 'El Municipio',
+    'contrato' => 'El contrato con el Municipio',
     'operadora' => 'La compañía',
     'tarifa' => 'La tarifa oficial',
     'prensa' => 'La prensa',

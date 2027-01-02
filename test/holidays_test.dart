@@ -75,6 +75,14 @@ void main() {
     const h = Headway(peakMin: 4, offPeakMin: 8);
     expect(h.minutesAt(at(christmas, 7, 30)), 8);
     expect(h.minutesAt(DateTime(2026, 12, 24, 7, 30)), 4);
+    // The contracts give the weekend its own.
+    final w = Headway.fromJson(
+      const {'peak': 4, 'offPeak': 8},
+      const {'sunday': 20},
+    );
+    expect(w.minutesAt(at(christmas, 7, 30)), 20);
+    expect(w.minutesAt(DateTime(2026, 12, 26, 7, 30)), 8);
+    expect(w.minutesAt(DateTime(2026, 12, 24, 7, 30)), 4);
     final sunday = DateTime(2026, 12, 27, 18);
     expect(timeBucket(at(christmas, 18, 0)), timeBucket(sunday));
     expect(

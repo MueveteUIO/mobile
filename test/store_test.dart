@@ -19,10 +19,9 @@ void main() {
       File('assets/data/transit_uio.json').readAsStringSync(),
     ) as Map<String, dynamic>;
     final lines = (network['lines'] as List).length;
-    final stops = '${(network['stops'] as List).length}'.replaceFirst(
-      RegExp(r'(?=\d{3}$)'),
-      '.',
-    );
+    // Without the corners: those we worked out.
+    final mapped = (network['stops'] as List).where((s) => s['approx'] != true);
+    final stops = '${mapped.length}'.replaceFirst(RegExp(r'(?=\d{3}$)'), '.');
     expect(
       text('full_description'),
       contains('$lines líneas y $stops paradas'),

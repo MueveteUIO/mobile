@@ -13,6 +13,8 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.title,
+    this.otherLabel,
+    this.onOther,
   });
 
   final String? title;
@@ -20,6 +22,10 @@ class EmptyState extends StatelessWidget {
   final IconData icon;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// A second way on, for the few who want it.
+  final String? otherLabel;
+  final VoidCallback? onOther;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +52,13 @@ class EmptyState extends StatelessWidget {
             OutlinedButton(
               onPressed: onAction,
               child: NumText(actionLabel!, textAlign: TextAlign.center),
+            ),
+          ],
+          if (otherLabel != null && onOther != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              onPressed: onOther,
+              child: NumText(otherLabel!, textAlign: TextAlign.center),
             ),
           ],
         ],

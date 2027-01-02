@@ -201,21 +201,40 @@ class Schedule {
   };
 }
 
-/// Headway (minutes between vehicles) at peak and off-peak hours.
+/// Headway (minutes between vehicles) at peak and off-peak hours, and on
+/// weekends when they are known to differ.
 class Headway {
   /// Creates a headway.
-  const Headway({required this.peakMin, required this.offPeakMin});
+  const Headway({
+    required this.peakMin,
+    required this.offPeakMin,
+    this.saturdayMin,
+    this.sundayMin,
+  });
 
   /// Parses `{peak: 4, offPeak: 8}` or a single number; defaults 10/15.
-  factory Headway.fromJson(Object? json) {
+  /// [weekend] is `{saturday: 15, sunday: 20}`, either of them optional.
+  factory Headway.fromJson(Object? json, [Object? weekend]) {
+    final days = jsonMap(weekend) ?? const {};
+    final saturday = jsonDouble(days['saturday']);
+    final sunday = jsonDouble(days['sunday']);
     final single = jsonDouble(json);
-    if (single != null) return Headway(peakMin: single, offPeakMin: single);
+    if (single != null) {
+      return Headway(
+        peakMin: single,
+        offPeakMin: single,
+        saturdayMin: saturday,
+        sundayMin: sunday,
+      );
+    }
     final map = jsonMap(json) ?? const {};
     final peak = jsonDouble(map['peak']);
     final off = jsonDouble(map['offPeak'] ?? map['off_peak']);
     return Headway(
       peakMin: peak ?? off ?? 10,
       offPeakMin: off ?? (peak != null ? peak * 2 : 15),
+      saturdayMin: saturday,
+      sundayMin: sunday,
     );
   }
 
@@ -239,9 +258,25 @@ class Headway {
   /// Off-peak headway in minutes.
   final double offPeakMin;
 
+  /// Headway on a Saturday; null when it is the one of [offPeakMin].
+  final double? saturdayMin;
+
+  /// Headway on Sundays and holidays; null when it is [offPeakMin].
+  final double? sundayMin;
+
   /// Headway in minutes applicable at [time].
-  double minutesAt(DateTime time) => isPeak(time) ? peakMin : offPeakMin;
+  double minutesAt(DateTime time) => switch (dayKind(time)) {
+    DayKind.saturday => saturdayMin ?? offPeakMin,
+    DayKind.sunday => sundayMin ?? offPeakMin,
+    DayKind.weekday => isPeak(time) ? peakMin : offPeakMin,
+  };
 
   /// Serializes to JSON.
   Map<String, Object?> toJson() => {'peak': peakMin, 'offPeak': offPeakMin};
+
+  /// The weekend half of it; null when it says nothing.
+  Map<String, Object?>? weekendToJson() =>
+      saturdayMin == null && sundayMin == null
+      ? null
+      : {'saturday': ?saturdayMin, 'sunday': ?sundayMin};
 }

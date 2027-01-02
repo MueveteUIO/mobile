@@ -92,6 +92,7 @@ class RouteQuery {
     this.departAt,
     this.sort,
     this.avoid = '',
+    this.further = false,
   });
 
   final Place origin;
@@ -103,6 +104,9 @@ class RouteQuery {
 
   /// Line the rider already knows is not coming.
   final String avoid;
+
+  /// Whether the rider accepts a long walk to a bus, when no other is near.
+  final bool further;
 
   /// In the place of coordinates: wherever the rider is when it opens.
   static const _hereParam = 'here';
@@ -137,6 +141,7 @@ class RouteQuery {
     if (departAt != null) 'at': '${departAt!.millisecondsSinceEpoch}',
     'sort': ?sort?.param,
     if (avoid.isNotEmpty) 'avoid': avoid,
+    if (further) 'walk': 'more',
   };
 
   static Place? _parseEnd(
@@ -180,6 +185,7 @@ class RouteQuery {
       departAt: _parseAt(q),
       sort: RouteCriterionUi.fromParam(q['sort']),
       avoid: q['avoid'] ?? '',
+      further: q['walk'] == 'more',
     );
   }
 
@@ -189,6 +195,7 @@ class RouteQuery {
     departAt: departAt,
     sort: sort,
     avoid: avoid,
+    further: further,
   );
 
   RouteQuery leavingAt(DateTime at) => RouteQuery(
@@ -197,6 +204,16 @@ class RouteQuery {
     departAt: at,
     sort: sort,
     avoid: avoid,
+  );
+
+  /// Same trip, walking up to [RoutingConfig.longWalk] to a bus.
+  RouteQuery walkingMore() => RouteQuery(
+    origin: origin,
+    destination: destination,
+    departAt: departAt,
+    sort: sort,
+    avoid: avoid,
+    further: true,
   );
 
   /// Same trip, no sort (cache key for [routeOptionsProvider]).
@@ -230,6 +247,7 @@ class RouteQuery {
     departAt: departAt,
     reducedFare: reducedFare,
     avoid: avoid,
+    further: further,
   );
 
   @override
@@ -239,11 +257,18 @@ class RouteQuery {
       other.destination.position == destination.position &&
       other.departAt == departAt &&
       other.sort == sort &&
-      other.avoid == avoid;
+      other.avoid == avoid &&
+      other.further == further;
 
   @override
-  int get hashCode =>
-      Object.hash(origin.position, destination.position, departAt, sort, avoid);
+  int get hashCode => Object.hash(
+    origin.position,
+    destination.position,
+    departAt,
+    sort,
+    avoid,
+    further,
+  );
 }
 
 /// Itineraries for a query, honoring the reduced-fare preference. The list
@@ -256,6 +281,7 @@ final routeOptionsProvider = FutureProvider.autoDispose
         destination: query.destination,
         departAt: query.departAt,
         avoid: query.avoid,
+        further: query.further,
       );
       return ref.watch(
         itinerariesProvider(base.request(reducedFare: reduced)).future,

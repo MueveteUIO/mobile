@@ -312,6 +312,12 @@ class Itinerary {
 
   Iterable<Leg> get _walks => legs.where((l) => l.type == LegType.walk);
 
+  /// The longest one of its walks.
+  Duration get longestWalk => _walks.fold(
+    Duration.zero,
+    (most, l) => l.duration > most ? l.duration : most,
+  );
+
   /// The [Walk.effort] of all its walks.
   double get walkEffort => _walks.fold(0, (sum, l) => sum + l.walkEffort);
 

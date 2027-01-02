@@ -63,6 +63,14 @@ class StopSheet extends ConsumerWidget {
                     stop.parish!,
                     style: tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant),
                   ),
+                if (stop.approx) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Nadie ha mapeado una parada aquí. El bus pasa por esta '
+                    'esquina: hazle señas con tiempo.',
+                    style: tt.bodyMedium,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.sm,

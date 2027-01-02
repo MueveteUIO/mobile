@@ -103,9 +103,17 @@ DateTime? _edgeOfDay(
   for (final stop in egress.stops.keys) {
     alight[stop] = double.infinity;
   }
-  // The planner also walks between stops at the end of a trip.
+  // The planner also walks between stops at the end of a trip, as long as it
+  // is not too far in all.
+  final longest = egress.stops.values.fold(
+    (config ?? graph.config).maxWalk.inSeconds.toDouble(),
+    (most, walk) => math.max(most, walk.seconds),
+  );
   for (var s = 0; s < n; s++) {
-    if (graph.transfers[s].any((e) => egress.stops.containsKey(e.to))) {
+    if (graph.transfers[s].any((e) {
+      final walk = egress.stops[e.to];
+      return walk != null && e.seconds + walk.seconds <= longest;
+    })) {
       alight[s] = double.infinity;
     }
   }
