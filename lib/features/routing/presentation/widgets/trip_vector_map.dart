@@ -11,7 +11,11 @@ import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/mode_ui.dart';
 import '../../../map/application/puck_gate.dart';
 import '../../../map/vector/map_style.dart';
+import '../../../map/vector/map_touch.dart';
+import '../../../map/vector/label_spots.dart';
 import '../../../map/vector/own_moves.dart';
+import '../../../map/vector/route_labels.dart';
+import '../../../map/vector/route_line.dart';
 import '../../../map/vector/route_marks.dart';
 import '../../../map/vector/transit_layers.dart';
 import '../../../map/vector/vector_map.dart';
@@ -92,6 +96,7 @@ class TripVectorMap extends StatefulWidget {
     required this.covered,
     this.along,
     this.course,
+    this.whole = false,
   });
 
   final Itinerary itinerary;
@@ -107,6 +112,9 @@ class TripVectorMap extends StatefulWidget {
 
   /// Where the rider is heading (degrees from north), when moving.
   final double? Function()? course;
+
+  /// Nothing to follow yet: the trip is shown whole.
+  final bool whole;
 
   /// Fires when [position] changes.
   final Listenable listenable;
@@ -129,24 +137,29 @@ enum _View {
   /// Where the rider dragged it, for a moment.
   free,
 
-  /// The whole trip, until the button says otherwise.
+  /// The whole trip, until the button says otherwise. The rider may look at
+  /// it closer.
   overview,
 }
 
 class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
   ml.MapLibreMapController? _map;
   bool _ready = false;
+  Size _room = Size.zero;
   final _signs = <String>{};
-  _View _view = _View.follow;
+  late _View _view = widget.whole ? _View.overview : _View.follow;
   final _own = OwnMoves();
   double _lastBearing = 0;
   final _gate = PuckGate();
 
   /// Brings the map back to the rider after a look around.
   Timer? _return;
-  static const _lookAround = Duration(seconds: 8);
+  static const _lookAround = Duration(seconds: 15);
 
   Timer? _settle;
+
+  /// The whole trip is no longer as it was framed: a finger moved it.
+  bool _moved = false;
 
   /// What the lines on the map were last cut at.
   ({Itinerary trip, int? leg, LatLng at})? _drawn;
@@ -174,6 +187,14 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         !identical(old.itinerary, widget.itinerary)) {
       _update();
     }
+    // Unless the rider is looking at something else.
+    final (before, now) = widget.whole
+        ? (_View.follow, _View.overview)
+        : (_View.overview, _View.follow);
+    if (old.whole != widget.whole && _view == before) {
+      _view = now;
+      if (_ready) unawaited(_frame());
+    }
   }
 
   @override
@@ -185,7 +206,8 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     super.dispose();
   }
 
-  /// Once the sheet stops: every frame of a drag would be too many.
+  /// Once the sheet stops: every frame of a drag would be too many. The whole
+  /// trip fits again in what is left.
   void _onCovered() {
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 150), () async {
@@ -195,6 +217,7 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
         () => map.updateContentInsets(widget.covered.value, true),
         follow: _track,
       );
+      if (_view == _View.overview && !_moved) await _frame();
     });
   }
 
@@ -217,41 +240,19 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       'trip-done',
       ml.LineLayerProperties(
         lineColor: dark ? '#6B7080' : '#A7ABB3',
-        lineWidth: 6,
+        lineWidth: 7,
         lineCap: 'round',
         lineJoin: 'round',
       ),
       belowLayerId: firstLabelLayer,
     );
-    // White casing under the colored line, so it reads over any street.
-    await map.addLineLayer(
-      'trip-ahead',
-      'trip-ahead-casing',
-      ml.LineLayerProperties(
-        lineColor: cssHex(casing.toARGB32()),
-        lineWidth: 10,
-        lineCap: 'round',
-        lineJoin: 'round',
-      ),
-      filter: [
-        '!',
-        ['get', 'walk'],
-      ],
-      belowLayerId: firstLabelLayer,
-    );
-    await map.addLineLayer(
+    await addRouteLine(
+      map,
       'trip-ahead',
       'trip-ahead',
-      const ml.LineLayerProperties(
-        lineColor: ['get', 'color'],
-        lineWidth: 6,
-        lineCap: 'round',
-        lineJoin: 'round',
-      ),
-      filter: [
-        '!',
-        ['get', 'walk'],
-      ],
+      casing: casing,
+      brightness: brightness,
+      extra: 1,
       belowLayerId: firstLabelLayer,
     );
     await addWalkDots(
@@ -268,44 +269,95 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
       ink: ink,
       casing: casing,
       pin: pin,
-      along: const ['trip-ahead', 'trip-done'],
+      along: _sources,
     );
     if (!mounted) return;
     _ready = true;
     _gate.reset();
     await map.updateContentInsets(widget.covered.value);
     await _update();
-    if (_view == _View.follow) await _startFollow(animate: false);
+    await _frame(animate: false);
   }
 
-  /// Stops, signs and the end of what is left of the trip.
-  Future<void> _mark(
-    ml.MapLibreMapController map,
-    Itinerary trip,
-    int? leg,
-    Brightness brightness,
-  ) async {
-    final from = leg ?? trip.legs.length;
+  /// Points the camera at what the view is about.
+  Future<void> _frame({bool? animate}) async {
+    final map = _map;
+    if (map == null || !mounted) return;
+    animate ??= !MediaQuery.disableAnimationsOf(context);
+    if (_view == _View.follow) {
+      await Future.wait([_startFollow(animate: animate), _mark(map)]);
+    } else if (_view == _View.overview) {
+      _moved = false;
+      await map.updateMyLocationTrackingMode(ml.MyLocationTrackingMode.none);
+      await Future.wait([_overview(animate: animate), _mark(map)]);
+    }
+  }
+
+  static const _sources = ['trip-ahead', 'trip-done'];
+
+  /// The air around the whole trip, on top of what is covered.
+  static const _air = EdgeInsets.symmetric(horizontal: 40, vertical: 32);
+
+  /// Stops, signs and the end of what is left of the trip. Seen whole, each
+  /// one has its place; while the map turns with the rider, the engine finds
+  /// it.
+  Future<void> _mark(ml.MapLibreMapController map) async {
+    if (!_ready || !mounted) return;
+    final brightness = Theme.of(context).brightness;
+    final trip = widget.itinerary;
+    final from = widget.legIndex ?? trip.legs.length;
+    final stops = itineraryStops(
+      trip,
+      (l) => _legColor(l, brightness),
+      from: from,
+    );
+    final end = trip.legs.lastOrNull?.to.position;
+    final whole = _view == _View.overview && !_room.isEmpty;
+    final view = widget.covered.value.deflateRect(Offset.zero & _room);
+    final labels = whole && trip.legs.isNotEmpty
+        ? layOutRoute(
+            frame: MapFrame(_air.deflateRect(view), trip.fullPath),
+            view: view.deflate(6),
+            parts: [
+              for (final (i, l) in trip.legs.indexed)
+                RoutePart(
+                  l.path,
+                  _legColor(l, brightness),
+                  line: i < from ? null : l.line,
+                ),
+            ],
+            stops: stops,
+            destination: end,
+            letters: VectorStyle.lettersOf(context),
+          )
+        : null;
     final rides = [
-      for (final l in trip.legs.skip(from))
-        if (l.line case final line?) (line, l.path, false),
+      for (final (i, l) in trip.legs.indexed)
+        if (l.line case final line? when i >= from)
+          RouteRide(line, l.path, part: i),
     ];
-    await addSignImages(map, [for (final r in rides) r.$1], brightness, _signs);
-    await Future.wait([
-      map.setGeoJsonSource(
-        'trip-stops',
-        routeStopFeatures(
-          itineraryStops(trip, (l) => _legColor(l, brightness), from: from),
+    final lines = [for (final r in rides) r.line];
+    try {
+      await addSignImages(map, lines, brightness, _signs);
+      await addSignImages(map, lines, brightness, _signs, short: true);
+      await Future.wait([
+        clearOfWalks(map, 'trip', along: _sources, on: labels == null),
+        map.setGeoJsonSource(
+          'trip-stops',
+          routeStopFeatures(stops, labels: labels),
         ),
-      ),
-      map.setGeoJsonSource('trip-signs', routeSignFeatures(rides)),
-      map.setGeoJsonSource(
-        'trip-end',
-        Geo.collection([
-          if (trip.legs.lastOrNull case final l?) Geo.point(l.to.position),
-        ]),
-      ),
-    ]);
+        map.setGeoJsonSource(
+          'trip-signs',
+          routeSignFeatures(rides, labels: labels),
+        ),
+        map.setGeoJsonSource(
+          'trip-end',
+          Geo.collection([if (end != null) Geo.point(end)]),
+        ),
+      ]);
+    } catch (e) {
+      debugPrint('TripVectorMap: marks failed ($e)');
+    }
   }
 
   Future<void> _update() async {
@@ -349,7 +401,12 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
           map.setGeoJsonSource('trip-done', g.done),
           map.setGeoJsonSource('trip-ahead', g.ahead),
         ],
-        if (newTrip || last!.leg != leg) _mark(map, trip, leg, brightness),
+        // The first time, they come with the view.
+        if (last != null)
+          if (newTrip && _view == _View.overview && !_moved)
+            _frame()
+          else if (newTrip || last.leg != leg)
+            _mark(map),
         if (_gate.admits(at, heading: _lastBearing, now: now))
           map.updateManualLocation(
             ml.ManualLocationUpdate(
@@ -395,35 +452,29 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
     );
   }
 
-  Future<void> _overview() async {
+  Future<void> _overview({bool animate = true}) async {
     final map = _map;
     final b = boundsOf(widget.itinerary.fullPath);
     if (map == null || b == null) return;
     // Flat and north-up first, so the bounds fit the screen.
     await map.moveCamera(ml.CameraUpdate.tiltTo(0));
     await map.moveCamera(ml.CameraUpdate.bearingTo(0));
-    await map.animateCamera(
-      ml.CameraUpdate.newLatLngBounds(
-        b,
-        // On top of what is covered, which the map already leaves out.
-        left: 40,
-        top: 32,
-        right: 40,
-        bottom: 32,
-      ),
-      duration: const Duration(milliseconds: 600),
+    final cam = ml.CameraUpdate.newLatLngBounds(
+      b,
+      left: _air.left,
+      top: _air.top,
+      right: _air.right,
+      bottom: _air.bottom,
     );
+    await (animate
+        ? map.animateCamera(cam, duration: const Duration(milliseconds: 600))
+        : map.moveCamera(cam));
   }
 
   Future<void> _show(_View view) async {
     _return?.cancel();
     setState(() => _view = view);
-    if (view == _View.follow) {
-      await _startFollow(animate: !MediaQuery.disableAnimationsOf(context));
-    } else {
-      await _map?.updateMyLocationTrackingMode(ml.MyLocationTrackingMode.none);
-      await _overview();
-    }
+    await _frame();
   }
 
   void _waitToReturn() {
@@ -456,40 +507,53 @@ class _TripVectorMapState extends State<TripVectorMap> with RestingMap {
             ),
             map: map!,
           ),
-          child: ml.MapLibreMap(
-            androidView: androidMapView,
-            annotationOrder: noAnnotations,
-            styleString: VectorStyle.of(context, streetsFirst: true),
-            initialCameraPosition: ml.CameraPosition(
-              target: toMl(start),
-              zoom: 16,
-            ),
-            onMapCreated: (c) {
-              _map = c;
-              restWhenCovered(c);
+          child: LayoutBuilder(
+            builder: (context, room) {
+              _room = room.biggest;
+              return MapTouch(
+                child: ml.MapLibreMap(
+                  androidView: androidMapView,
+                  annotationOrder: noAnnotations,
+                  styleString: VectorStyle.of(context, streetsFirst: true),
+                  initialCameraPosition: ml.CameraPosition(
+                    target: toMl(start),
+                    zoom: 16,
+                  ),
+                  onMapCreated: (c) {
+                    _map = c;
+                    restWhenCovered(c);
+                  },
+                  onStyleLoadedCallback: _onStyle,
+                  // A pan ends GPS tracking; a pinch zoom keeps following.
+                  onCameraTrackingDismissed: () {
+                    if (_view != _View.follow || _own.underWay || !mounted) {
+                      return;
+                    }
+                    setState(() => _view = _View.free);
+                    _waitToReturn();
+                  },
+                  // Not while the finger is still on it.
+                  onCameraMoveStarted: (reason) {
+                    _return?.cancel();
+                    if (reason == ml.CameraMoveReason.gesture) _moved = true;
+                  },
+                  onCameraIdle: _waitToReturn,
+                  locationSource: const ml.ManualLocationSource(),
+                  myLocationEnabled: true,
+                  myLocationRenderMode: ml.MyLocationRenderMode.gps,
+                  // No fill tint: on Android it floods the whole navigation icon
+                  // and the arrow disappears into a solid disc.
+                  myLocationStyle: const ml.MyLocationStyle(
+                    accuracyCircleEnabled: false,
+                  ),
+                  tiltGesturesEnabled: false,
+                  compassEnabled: false,
+                  attributionButtonMargins: noCreditsButton,
+                  cameraTargetBounds: cityBounds,
+                  minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
+                ),
+              );
             },
-            onStyleLoadedCallback: _onStyle,
-            // A pan ends GPS tracking; a pinch zoom keeps following.
-            onCameraTrackingDismissed: () {
-              if (_view != _View.follow || _own.underWay || !mounted) return;
-              setState(() => _view = _View.free);
-              _waitToReturn();
-            },
-            // Not while the finger is still on it.
-            onCameraMoveStarted: (_) => _return?.cancel(),
-            onCameraIdle: _waitToReturn,
-            locationSource: const ml.ManualLocationSource(),
-            myLocationEnabled: true,
-            myLocationRenderMode: ml.MyLocationRenderMode.gps,
-            // No fill tint: on Android it floods the whole navigation icon
-            // and the arrow disappears into a solid disc.
-            myLocationStyle: const ml.MyLocationStyle(
-              accuracyCircleEnabled: false,
-            ),
-            compassEnabled: false,
-            attributionButtonMargins: noCreditsButton,
-            cameraTargetBounds: cityBounds,
-            minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
           ),
         ),
         ValueListenableBuilder(

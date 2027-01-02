@@ -2,8 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart' show Color;
 
-/// The basemap of MuéveteUIO: whitewashed blocks, andesite streets, the sun on
-/// the main avenues and the green of Pichincha and the ravines, over real relief.
+/// The basemap of MuéveteUIO: whitewashed blocks, andesite streets, by day
+/// the sun on the main avenues, and the green of Pichincha and the ravines, over
+/// real relief.
 ///
 /// Built here instead of downloaded, so the map opens with its own background
 /// at once (never black), looks the same in every screen and can be tested.
@@ -108,7 +109,8 @@ class MapPalette {
     landmark: Color(0xFF2B3653),
     street: Color(0xFF2C313C),
     streetEdge: Color(0xFF0F1218),
-    avenue: Color(0xFF4A4129),
+    // Gray, not gold: at night a golden avenue looks like the line of a bus.
+    avenue: Color(0xFF3D4454),
     avenueEdge: Color(0xFF0F1218),
     path: Color(0xFF353B47),
     label: Color(0xFFD5D8E0), // 12.6:1 on land

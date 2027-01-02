@@ -12,10 +12,10 @@ import '../domain/trip_tracker.dart';
 
 /// What the rider has to know now, looking at the phone or not.
 enum TripCue {
-  /// Two stops left.
+  /// Two stops left, or a few minutes where stops cannot be counted.
   prepare,
 
-  /// The next stop is the one.
+  /// The next stop is the one, and it is near.
   getOff,
 
   /// This is the stop: the GPS came back (a tunnel) with the bus already at
@@ -33,8 +33,9 @@ enum TripCue {
 }
 
 /// A [TripCue] and the stop to get off at; [estimated] when it comes from the
-/// timetable and not from a fix.
-typedef TripAlert = ({TripCue cue, Stop stop, bool estimated});
+/// timetable and not from a fix. [left] is the time to it, where the stops on
+/// the way cannot be counted (see [Leg.countsStops]).
+typedef TripAlert = ({TripCue cue, Stop stop, bool estimated, Duration? left});
 
 /// What each ride of a trip took.
 typedef TripRides = ({Itinerary trip, List<RideObservation> rides});
@@ -127,6 +128,28 @@ class TripFollower {
   /// now is not that bus.
   bool _gotOff = false;
 
+  /// What is left to the stop to get off at, as of the last fix or tick. Null
+  /// off the ride.
+  Duration? _toStop;
+
+  /// The cue that the ride has come to.
+  TripCue? _due;
+
+  /// When the rider went by the last stop, to know about where they are
+  /// without a fix.
+  ({int leg, int step, DateTime at})? _since;
+
+  /// Whether the stop to get off at is the next one, and near.
+  bool get getOffNext => _due == TripCue.getOff;
+
+  /// Whether where the bus goes is what the plan says and not the GPS.
+  bool get stopEstimated => stepEstimated || (getOffNext && !_nextIsIt);
+
+  bool get _nextIsIt => current?.remainingInLeg == 1;
+
+  /// Time to the stop to get off at.
+  Duration? get toStop => _toStop;
+
   /// Whether the bus goes by another street than its route.
   bool get detour =>
       (live?.beside ?? false) &&
@@ -169,6 +192,9 @@ class TripFollower {
 
   final List<TripRides> _rides = [];
 
+  /// This far from the stop, and still on the bus, it was left behind.
+  static const _missedMeters = 250.0;
+
   /// Faster than this nobody is on foot.
   static const _wheels = 3.5;
 
@@ -186,6 +212,17 @@ class TripFollower {
   /// Without a fix for this long under the ground, the timetable takes over.
   static const _silence = Duration(seconds: 20);
 
+  /// Near enough to the stop to stand up and ask for it. The last stretch to
+  /// the valleys can take twenty minutes: "the next stop" says little there.
+  static const _doorMeters = 600.0, _doorTime = Duration(minutes: 2);
+
+  /// Near enough to get ready, where the stops cannot be counted.
+  static const _readyMeters = 1500.0, _readyTime = Duration(minutes: 5);
+
+  /// Waiting at the stop of the next bus for this long, the rider got off the
+  /// last one: the walk between them was too short to notice.
+  static const _changed = Duration(minutes: 2);
+
   /// Before the ride a vehicle can be a lift to the stop, or to another one of
   /// the same bus.
   static const _farMeters = 600.0;
@@ -193,6 +230,9 @@ class TripFollower {
   /// Someone on foot this far from the route of their bus, for this long, got
   /// off it.
   static const _awayMeters = 150.0;
+
+  /// Before this, a trip that leaves later is only being looked at.
+  static const soon = Duration(minutes: 10);
   static const _awayFor = Duration(seconds: 45);
 
   /// Farther than this from where a bus stops, nobody was waiting for it.
@@ -210,27 +250,104 @@ class TripFollower {
   /// What to tell the rider at the current step.
   TripAlert? get alert {
     if (_here case final stop?) {
-      return (cue: TripCue.here, stop: stop, estimated: false);
+      return (cue: TripCue.here, stop: stop, estimated: false, left: null);
     }
     if (_missed case final stop?) {
-      return (cue: TripCue.missed, stop: stop, estimated: false);
+      return (cue: TripCue.missed, stop: stop, estimated: false, left: null);
     }
     final step = current;
     if (step == null || step.kind != TripStepKind.ride) return null;
     // Said once, with the stop to get off at: the plan begins here.
     if (_why case final why? when _step == 0) {
-      return (cue: why, stop: itinerary.legs.first.to, estimated: false);
+      return (
+        cue: why,
+        stop: itinerary.legs.first.to,
+        estimated: false,
+        left: null,
+      );
     }
-    final cue = switch (step.remainingInLeg) {
-      2 => TripCue.prepare,
-      1 => TripCue.getOff,
-      _ => null,
-    };
+    final cue = _due;
     if (cue == null) return null;
+    final leg = itinerary.legs[step.legIndex];
     return (
       cue: cue,
-      stop: itinerary.legs[step.legIndex].to,
-      estimated: stepEstimated,
+      stop: leg.to,
+      estimated: stopEstimated,
+      left:
+          leg.countsStops &&
+              step.remainingInLeg == (cue == TripCue.getOff ? 1 : 2)
+          ? null
+          : _toStop,
+    );
+  }
+
+  /// Sees how near the stop to get off at is.
+  void _watchStop(DateTime at) {
+    final step = current;
+    if (step?.kind != TripStepKind.ride) {
+      _toStop = _due = null;
+      _since = null;
+      return;
+    }
+    if (_since case final before? when before.leg != step!.legIndex) {
+      _due = null;
+    }
+    if (_since?.step != _step) {
+      _since = (leg: step!.legIndex, step: _step, at: at);
+    }
+    final (:meters, :time) = _stretch(step!, at);
+    _toStop = time;
+    final leg = itinerary.legs[step.legIndex];
+    final mode = leg.line?.mode, rapid = mode?.isRapid ?? false;
+    final door = meters <= _doorMeters || time <= _doorTime;
+    final ready = meters <= _readyMeters || time <= _readyTime;
+    // A bus without GPS passes no stop: only the time tells.
+    final last = _motion.last;
+    final blind =
+        !(mode?.underground ?? false) &&
+        (last == null || at.difference(last) > _silence);
+    _due = switch (step.remainingInLeg) {
+      // Told once: a jam does not take it back.
+      1 when rapid || door || getOffNext => TripCue.getOff,
+      _ when blind && time <= _doorTime => TripCue.getOff,
+      2 when rapid => TripCue.prepare,
+      final n when ready && (n <= 2 || blind || !leg.countsStops) =>
+        TripCue.prepare,
+      _ when getOffNext => TripCue.prepare,
+      _ => _due,
+    };
+  }
+
+  /// What is left of the ride of [step] at [at]: by the last fix or, without
+  /// one, by the plan since the last stop.
+  ({double meters, Duration time}) _stretch(TripStep step, DateTime at) {
+    Duration rest(Duration all, DateTime since) {
+      final left = all - at.difference(since);
+      return left.isNegative ? Duration.zero : left;
+    }
+
+    final now = live, last = _motion.last;
+    if (now != null && now.legIndex == step.legIndex) {
+      return (
+        meters: now.metersLeftInLeg,
+        time: now.estimated || last == null
+            ? now.timeLeftInLeg
+            : rest(now.timeLeftInLeg, last),
+      );
+    }
+    final leg = itinerary.legs[step.legIndex];
+    final before = _step > 0 && plan.steps[_step - 1].legIndex == step.legIndex
+        ? _alongOf(_step - 1)
+        : 0.0;
+    final meters = math.max(0.0, leg.distanceMeters - before);
+    return (
+      meters: meters,
+      time: rest(
+        leg.distanceMeters <= 0
+            ? Duration.zero
+            : leg.inMotion * (meters / leg.distanceMeters),
+        _since!.at,
+      ),
     );
   }
 
@@ -253,27 +370,29 @@ class TripFollower {
     }
     _undoEstimate();
     _watchAhead(at);
-    final from = _step;
+    final from = _step, told = getOffNext;
     if (_thereAnyway(p, at)) _step = plan.length;
     while (!done && _passed(p, at)) {
       _step++;
     }
     final passed = plan.steps.sublist(from, _step);
     if (passed.isNotEmpty) {
-      // The first of them was announced when it became the current one.
-      _here = done
+      final stop = passed
+          .skip(told ? 1 : 0)
+          .where((s) => s.kind == TripStepKind.ride && s.remainingInLeg == 1)
+          .lastOrNull
+          ?.target;
+      // Whoever got off before and walks on by the route is not there.
+      _here =
+          done ||
+              stop == null ||
+              GeoUtils.haversine(p, stop.position) > _missedMeters
           ? null
-          : passed
-                .skip(1)
-                .where(
-                  (s) => s.kind == TripStepKind.ride && s.remainingInLeg == 1,
-                )
-                .lastOrNull
-                ?.target;
+          : stop;
       // On another bus: the first one no longer matters.
       if (passed.any((s) => s.kind == TripStepKind.board)) _forgetLeft();
     }
-    _watchMissed(p);
+    _watchMissed(p, at);
     final tracker = _tracker;
     _keepUp(p, at);
     _watchBus(p, accuracy);
@@ -289,6 +408,7 @@ class TripFollower {
         _anchor = (leg: now.legIndex, along: now.alongLeg, at: at);
       }
     }
+    _watchStop(at);
     return passed;
   }
 
@@ -311,6 +431,12 @@ class TripFollower {
   /// leaves behind, as [add] does. Getting off is for a fix or the rider to
   /// say.
   List<TripStep> tick(DateTime at) {
+    final passed = _byTimetable(at);
+    _watchStop(at);
+    return passed;
+  }
+
+  List<TripStep> _byTimetable(DateTime at) {
     final step = current, anchor = _anchor;
     if (step == null ||
         step.kind != TripStepKind.ride ||
@@ -374,6 +500,7 @@ class TripFollower {
     final why = _wrong ?? (_missed == null ? TripCue.otherBus : null);
     _switchTo(it, 0);
     if (it.startsAboard) _why = why;
+    _watchStop(_motion.last ?? it.departAt);
   }
 
   /// The bus the rider at [p] is on, whichever trip it was for: a new plan
@@ -425,6 +552,8 @@ class TripFollower {
     _aheadSince = _beyondSince = _farSince = null;
     _lost = false;
     _wrong = _why = null;
+    _toStop = _due = null;
+    _since = null;
     live = null;
   }
 
@@ -466,8 +595,14 @@ class TripFollower {
   }
 
   /// Notices the rider going on past the stop where they had to get off.
-  void _watchMissed(LatLng p) {
+  void _watchMissed(LatLng p, DateTime at) {
     final step = current;
+    if (step?.kind == TripStepKind.board &&
+        _motion.onWheels &&
+        GeoUtils.haversine(p, step!.target.position) < _atStop &&
+        _motion.restedFor(at) >= _changed) {
+      _motion.alight();
+    }
     _gotOff = step?.kind != TripStepKind.ride && (_gotOff || !_motion.onWheels);
     if (_gotOff ||
         !_tracker.offRoute ||
@@ -483,7 +618,7 @@ class TripFollower {
     // Buses stop a little after the stop, too.
     if (ridden != null &&
         speed > _wheels &&
-        GeoUtils.haversine(p, ridden.target.position) > 250) {
+        GeoUtils.haversine(p, ridden.target.position) > _missedMeters) {
       _missed = ridden.target;
     }
   }
@@ -573,7 +708,7 @@ class TripFollower {
     if (!_tracker.offRoute) return;
     // Looking at tomorrow's trip from the sofa.
     final early = itinerary.departAt.difference(at);
-    if (early > const Duration(minutes: 10)) return;
+    if (early > soon) return;
     // On a bus that goes round a closed street or stands in a jam: it is the
     // same bus until it goes somewhere else.
     if (_motion.onWheels) {

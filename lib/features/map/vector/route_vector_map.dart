@@ -5,50 +5,17 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../core/geo/geo.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../data/models/models.dart';
 import '../widgets/map_credits.dart';
+import 'label_spots.dart';
 import 'map_style.dart';
+import 'map_touch.dart';
+import 'route_labels.dart';
+import 'route_line.dart';
 import 'route_marks.dart';
 import 'transit_layers.dart';
 import 'vector_map.dart';
 
-export 'route_marks.dart' show RouteStop;
-
-/// One stretch of a route on the map.
-@immutable
-class RoutePart {
-  const RoutePart(this.path, this.color, {this.walk = false, this.line});
-
-  final List<LatLng> path;
-  final Color color;
-
-  /// Dotted instead of solid.
-  final bool walk;
-
-  /// The line ridden, to put its signs along the stretch. Without it, the
-  /// page already says which one it is.
-  final TransitLine? line;
-}
-
-/// Another way to go than the route, gray behind it, with what it changes
-/// written where it goes on its own.
-@immutable
-class RouteWay {
-  const RouteWay(this.legs, {required this.at, required this.label});
-
-  final List<({List<LatLng> path, bool walk})> legs;
-  final LatLng at;
-  final String label;
-
-  bool sameAs(RouteWay other) =>
-      at == other.at &&
-      label == other.label &&
-      legs.length == other.legs.length &&
-      legs.indexed.every((l) {
-        final o = other.legs[l.$1];
-        return l.$2.walk == o.walk && listEquals(l.$2.path, o.path);
-      });
-}
+export 'route_marks.dart' show RoutePart, RouteStop, RouteWay;
 
 /// The parts of a route as they look when [drawn] (0-1) of its length has
 /// been traced, start to end. [highlighted] keeps one part at full strength.
@@ -94,6 +61,7 @@ class RouteVectorMap extends StatefulWidget {
     this.onWayTap,
     this.highlighted,
     this.padding = const EdgeInsets.all(32),
+    this.covered = EdgeInsets.zero,
     this.interactive = true,
     this.creditsMargin = const EdgeInsets.all(AppSpacing.md),
   });
@@ -126,8 +94,12 @@ class RouteVectorMap extends StatefulWidget {
   /// Part to bring forward; the others fade and the camera frames it.
   final ValueListenable<int?>? highlighted;
 
-  /// Space covered by other widgets (sheet, status bar).
+  /// The air around the route once it is seen whole.
   final EdgeInsets padding;
+
+  /// What is under other widgets (sheet, status bar), where nothing can be
+  /// read.
+  final EdgeInsets covered;
   final bool interactive;
 
   /// Keeps the map credits clear of the buttons laid over the map.
@@ -144,6 +116,10 @@ class _RouteVectorMapState extends State<RouteVectorMap>
   final _signs = <String>{};
   final _tags = <String>{};
   Set<String> _touchable = const {};
+  Size _room = Size.zero;
+
+  /// Where everything that is written goes, and the ways it speaks of.
+  ({RouteLabels labels, List<RouteWay> ways})? _laid;
   late final AnimationController _draw = AnimationController(
     vsync: this,
     duration: AppDurations.routeDraw,
@@ -232,8 +208,8 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     ];
     await map.addGeoJsonSource('route-ways', Geo.collection(const []));
     for (final (name, color, width) in [
-      ('route-ways-casing', casing, 7.0),
-      ('route-ways', AppModeColors.notChosen, 4.0),
+      ('route-ways-casing', casing, 6.0),
+      ('route-ways', AppModeColors.notChosen, 3.5),
     ]) {
       await map.addLineLayer(
         'route-ways',
@@ -271,14 +247,18 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     );
   }
 
+  TextStyle get _tagStyle {
+    final theme = Theme.of(context);
+    return theme.textTheme.labelLarge!.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+  }
+
   /// The images of what is written of the other ways, those still missing.
   Future<void> _addTags(ml.MapLibreMapController map) async {
     if (!mounted) return;
-    final theme = Theme.of(context);
-    final fill = theme.colorScheme.surfaceContainerLowest;
-    final style = theme.textTheme.labelLarge!.copyWith(
-      color: theme.colorScheme.onSurface,
-    );
+    final fill = Theme.of(context).colorScheme.surfaceContainerLowest;
+    final style = _tagStyle;
     await addImages(map, {
       for (final w in widget.ways)
         if (_tags.add(w.label))
@@ -297,8 +277,32 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final map = _map;
     if (map == null || !_ready) return;
     await _addTags(map);
+    await _nameStops(map);
     await _push();
     await _frame(_framed, animate: true);
+  }
+
+  /// Uploads the stops, each with its name on the side with room for it.
+  Future<void> _nameStops(ml.MapLibreMapController map) async {
+    if (!mounted) return;
+    final points = _framed, ways = _ways;
+    if (_room.isEmpty || points.isEmpty) return;
+    final screen = Offset.zero & _room;
+    final labels = layOutRoute(
+      frame: MapFrame(widget.padding.deflateRect(screen), points),
+      view: widget.covered.deflateRect(screen).deflate(6),
+      parts: widget.parts,
+      stops: widget.stops,
+      ways: ways,
+      destination: widget.destination,
+      letters: VectorStyle.lettersOf(context),
+      tags: _tagStyle,
+    );
+    _laid = (labels: labels, ways: ways);
+    await map.setGeoJsonSource(
+      'route-stops',
+      routeStopFeatures(widget.stops, labels: labels),
+    );
   }
 
   Future<void> _onStyle() async {
@@ -311,37 +315,16 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     final cs = Theme.of(context).colorScheme;
     final ink = MapInk.of(context);
     final casing = dark ? AppColorsDark.mapCasing : AppColorsLight.mapCasing;
-    const solid = [
-      '!',
-      ['get', 'walk'],
-    ];
     if (widget.onWayTap != null) await _addWays(map, casing);
     await map.addGeoJsonSource('route', Geo.collection(const []));
     // The route runs under the street names, like ink on the paper map.
-    await map.addLineLayer(
-      'route',
-      'route-casing',
-      ml.LineLayerProperties(
-        lineColor: cssHex(casing.toARGB32()),
-        lineOpacity: const ['get', 'a'],
-        lineWidth: 9,
-        lineCap: 'round',
-        lineJoin: 'round',
-      ),
-      filter: solid,
-      belowLayerId: firstLabelLayer,
-    );
-    await map.addLineLayer(
+    await addRouteLine(
+      map,
       'route',
       'route-line',
-      const ml.LineLayerProperties(
-        lineColor: ['get', 'color'],
-        lineOpacity: ['get', 'a'],
-        lineWidth: 5.5,
-        lineCap: 'round',
-        lineJoin: 'round',
-      ),
-      filter: solid,
+      casing: casing,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      opacity: const ['get', 'a'],
       belowLayerId: firstLabelLayer,
     );
     if (widget.parts.where((p) => p.walk).firstOrNull case final walk?) {
@@ -362,6 +345,7 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       casing: casing,
       pin: cs.secondary,
       along: const ['route'],
+      placed: true,
       tappable: widget.onStopTap != null,
     );
     if (widget.onWayTap != null) {
@@ -369,10 +353,9 @@ class _RouteVectorMapState extends State<RouteVectorMap>
       await map.addSymbolLayer(
         'route-ways-tags',
         'route-ways-tags',
-        const ml.SymbolLayerProperties(
-          iconImage: ['get', 'icon'],
-          iconPadding: 4,
-        ),
+        imageBeside(padding: 4),
+        filter: hasPlace,
+        belowLayerId: routeMarks('route'),
       );
     }
     await addRider(map, at: widget.rider);
@@ -404,26 +387,20 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     AppMotion.reduced(context) ? _draw.value = 1 : _draw.forward(from: 0);
     final brightness = Theme.of(context).brightness;
     try {
-      await map.setGeoJsonSource(
-        'route-stops',
-        routeStopFeatures(widget.stops),
-      );
+      await _nameStops(map);
       // They come back once the stroke of the new route is whole.
       await map.setGeoJsonSource('route-signs', Geo.collection(const []));
       if (widget.onWayTap != null) {
-        await _uploadWays(map, const []);
+        await _uploadWays(map, null);
         await _addTags(map);
       }
       await map.setGeoJsonSource(
         'route-end',
         Geo.collection([if (widget.destination case final p?) Geo.point(p)]),
       );
-      await addSignImages(
-        map,
-        [for (final p in widget.parts) ?p.line],
-        brightness,
-        _signs,
-      );
+      final lines = [for (final p in widget.parts) ?p.line];
+      await addSignImages(map, lines, brightness, _signs);
+      await addSignImages(map, lines, brightness, _signs, short: true);
     } catch (e) {
       debugPrint('RouteVectorMap: stops failed ($e)');
     }
@@ -451,15 +428,21 @@ class _RouteVectorMapState extends State<RouteVectorMap>
           ),
         );
         if (!whole) continue;
+        final laid = _laid;
         await map.setGeoJsonSource(
           'route-signs',
           routeSignFeatures([
             for (final (i, p) in widget.parts.indexed)
               if (p.line case final line?)
-                (line, p.path, highlighted != null && highlighted != i),
-          ]),
+                RouteRide(
+                  line,
+                  p.path,
+                  dimmed: highlighted != null && highlighted != i,
+                  part: i,
+                ),
+          ], labels: laid?.labels),
         );
-        if (widget.onWayTap != null) await _uploadWays(map, _ways);
+        if (widget.onWayTap != null) await _uploadWays(map, laid);
       }
     } catch (e) {
       debugPrint('RouteVectorMap: update failed ($e)');
@@ -470,8 +453,9 @@ class _RouteVectorMapState extends State<RouteVectorMap>
 
   Future<void> _uploadWays(
     ml.MapLibreMapController map,
-    List<RouteWay> ways,
+    ({RouteLabels labels, List<RouteWay> ways})? laid,
   ) async {
+    final ways = laid?.ways ?? const <RouteWay>[];
     await map.setGeoJsonSource(
       'route-ways',
       Geo.collection([
@@ -482,15 +466,13 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     );
     await map.setGeoJsonSource(
       'route-ways-tags',
-      Geo.collection([
-        for (final (i, w) in ways.indexed)
-          Geo.point(w.at, {'icon': 'way ${w.label}'}, '$i'),
-      ]),
+      laid == null ? Geo.collection(const []) : routeWayTags(ways, laid.labels),
     );
   }
 
   Future<void> _focus() async {
     _draw.value = 1;
+    if (_map case final map? when _ready) await _nameStops(map);
     await _push();
     await _frame(_framed, animate: true);
   }
@@ -524,33 +506,44 @@ class _RouteVectorMapState extends State<RouteVectorMap>
     return CreditedMap(
       credits: MapSource.streets,
       margin: widget.creditsMargin,
-      map: ml.MapLibreMap(
-        androidView: androidMapView,
-        annotationOrder: noAnnotations,
-        styleString: VectorStyle.of(context, streetsFirst: true),
-        initialCameraPosition: ml.CameraPosition(
-          target: toMl(pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first),
-          zoom: 12,
-        ),
-        onMapCreated: (c) {
-          _map = c;
-          restWhenCovered(c);
-          if (widget.onStopTap != null || widget.onWayTap != null) {
-            c.onFeatureTapped.add(_onTap);
-          }
-          _frame(_framed);
+      map: LayoutBuilder(
+        builder: (context, room) {
+          _room = room.biggest;
+          return MapTouch(
+            child: ml.MapLibreMap(
+              androidView: androidMapView,
+              annotationOrder: noAnnotations,
+              styleString: VectorStyle.of(context, streetsFirst: true),
+              initialCameraPosition: ml.CameraPosition(
+                target: toMl(
+                  pts.isEmpty ? const LatLng(-0.2, -78.49) : pts.first,
+                ),
+                zoom: 12,
+              ),
+              onMapCreated: (c) {
+                _map = c;
+                restWhenCovered(c);
+                if (widget.onStopTap != null || widget.onWayTap != null) {
+                  c.onFeatureTapped.add(_onTap);
+                }
+                _frame(_framed);
+              },
+              onStyleLoadedCallback: _onStyle,
+              onMapClick: widget.onTap == null
+                  ? null
+                  : (_, _) => widget.onTap!(),
+              compassEnabled: false,
+              scrollGesturesEnabled: on,
+              zoomGesturesEnabled: on,
+              rotateGesturesEnabled: on,
+              doubleClickZoomEnabled: on,
+              tiltGesturesEnabled: false,
+              attributionButtonMargins: noCreditsButton,
+              cameraTargetBounds: cityBounds,
+              minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
+            ),
+          );
         },
-        onStyleLoadedCallback: _onStyle,
-        onMapClick: widget.onTap == null ? null : (_, _) => widget.onTap!(),
-        compassEnabled: false,
-        scrollGesturesEnabled: on,
-        zoomGesturesEnabled: on,
-        rotateGesturesEnabled: on,
-        doubleClickZoomEnabled: on,
-        tiltGesturesEnabled: false,
-        attributionButtonMargins: noCreditsButton,
-        cameraTargetBounds: cityBounds,
-        minMaxZoomPreference: const ml.MinMaxZoomPreference(9, 18),
       ),
     );
   }

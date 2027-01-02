@@ -43,8 +43,8 @@ que caduque.
 En feriado casi todas las líneas van con el horario del domingo. El Trolebús, la Ecovía
 y sus alimentadores no: si cae martes o viernes, van con el del sábado. Es lo que tienen
 en común los avisos de los ocho feriados de 2026 que se encontraron; la Empresa de
-Pasajeros no publica la regla. Son supuestos que un feriado en sábado siga igual y que
-cada 1 de enero empiecen a las 08:00, como en 2026.
+Pasajeros no publica la regla. Cada 1 de enero van como un domingo y empiezan a las
+08:00: así fue en 2026 y en 2027. Que un feriado en sábado siga igual es un supuesto.
 
 ## Hasta dónde llegas
 
@@ -221,6 +221,23 @@ Estar en la parada no es haberse subido. La app te da por embarcado cuando
 avanzas 100 m por la ruta más rápido de lo que camina una persona (2,5 m/s), o
 400 m a cualquier velocidad.
 
+## Cuándo avisar que te bajes
+
+Contar paradas solo sirve donde se conocen todas. En OpenStreetMap faltan muchas: de
+4119 tramos entre dos paradas seguidas, 961 pasan de 1 km. Por eso la app cuenta
+paradas en el Metro, el Trole, la Ecovía y los corredores, y en un bus cuando las del
+tramo están en promedio a menos de 600 m. En el resto dice minutos.
+
+- **Prepárate**: a dos paradas en el Metro, el Trole, la Ecovía y los corredores. En
+  un bus, cuando faltan 1500 m o 5 minutos y, si se cuentan, no más de dos paradas.
+- **Bájate en la próxima**: cuando es la siguiente y, en un bus, faltan 600 m o 2
+  minutos. El último tramo a los valles puede durar veinte.
+- Un aviso dado no se retira porque el bus se quede en un trancón.
+- **Sin señal en un bus** manda el reloj: el tiempo que faltaba en la última posición
+  buena, o el del plan si no hubo ninguna. A 2 minutos avisa aunque falten paradas, sin
+  darlo por seguro: «Bájate en unos 2 minutos», «La próxima puede ser la tuya».
+- **Te pasaste**: a más de 250 m de la parada y todavía a bordo.
+
 ## En el Metro
 
 Bajo tierra no hay GPS. Al tocar «Ya me subí», o desde la última posición buena si
@@ -289,6 +306,9 @@ otra calle, o quien sale desde el destino, no la adelantan.
 Antes de salir pasa lo mismo (`whereabouts.dart`). A menos de 300 m del inicio, o a
 150 m del camino, el botón es «Iniciar viaje». Si ya estás a menos de 200 m del
 destino, propone invertirlo, y desde cualquier otro lado, salir desde donde estás.
+Un viaje para más tarde se puede abrir desde cualquier lugar: si faltan más de 10
+minutos y no estás donde empieza, dice cuándo sale y a qué distancia, y no guía ni
+busca otro plan hasta que llegues o sea la hora.
 
 El viaje no depende de su pantalla: sigue mientras miras el mapa o las líneas, y
 acaba cuando lo terminas, media hora después de llegar o tras dos horas sin moverte.

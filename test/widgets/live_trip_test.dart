@@ -49,8 +49,10 @@ void main() {
     WidgetTester tester, {
     Size? size,
     TransitRepository? repository,
+    TextScaler? textScaler,
   }) => pumpApp(
     tester,
+    textScaler: textScaler,
     size: size ?? const Size(360, 800),
     repository: repository,
     locationService: service,
@@ -125,6 +127,112 @@ void main() {
     expect(currentLocation(c), '/lines');
     expect(c.read(liveTripProvider), same(trip));
     await tearDownApp(tester);
+  });
+
+  group('A trip that has not begun', () {
+    /// From El Recreo to the EPN, at [departAt].
+    RouteQuery later(DateTime departAt) =>
+        RouteQuery.fromParams(Uri.parse(routesLocation()).queryParameters)!
+            .leavingAt(departAt);
+
+    testWidgets('says when and how far, and guides once it is time', (
+      tester,
+    ) async {
+      final c = await open(tester);
+      // The rider is still where the trip ends.
+      final trip = await startTrip(tester, c, later(monday(12)));
+      await at(tester, epn);
+      await settle(tester);
+      final leaves = Fmt.when(trip.itinerary.departAt, now);
+      expect(trip.early, isTrue);
+      expect(find.text('Este viaje sale $leaves'), findsOneWidget);
+      expect(find.textContaining('Empieza a '), findsOneWidget);
+      expect(find.text('Ya estoy ahí'), findsNothing, reason: 'the GPS knows');
+      expect(alerts.shown, isEmpty);
+      final chosen = trip.itinerary;
+
+      // The bar says the same.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(
+        find.descendant(
+          of: find.byType(LiveTripBar),
+          matching: find.text('Este viaje sale $leaves'),
+        ),
+        findsOneWidget,
+      );
+      expect(trip.itinerary, same(chosen), reason: 'nothing to plan again');
+
+      // Where it begins, there is something to follow.
+      await at(tester, ccElRecreo);
+      await settle(tester);
+      expect(trip.early, isFalse);
+      expect(find.textContaining('Este viaje sale'), findsNothing);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('shown to somebody, it runs on its own route', (tester) async {
+      final c = await open(tester);
+      final trip = await startTrip(tester, c, later(monday(12)));
+      await at(tester, epn);
+      expect(trip.position, epn);
+
+      trip.simulate(true);
+      expect(trip.early, isFalse);
+      expect(trip.position, trip.itinerary.legs.first.from.position);
+      await at(tester, epn);
+      await tester.pump(const Duration(seconds: 5));
+      expect(trip.step, greaterThan(0));
+      expect(trip.gps.value, isNull, reason: 'the phone is not on this trip');
+      expect(trip.position, trip.plan.steps[trip.step - 1].target.position);
+
+      trip.simulate(false);
+      await at(tester, epn);
+      expect(trip.gps.value, epn);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('without signal, its button begins it', (tester) async {
+      final c = await open(tester);
+      final trip = await startTrip(tester, c, later(monday(12)));
+      await at(tester, epn);
+      await settle(tester);
+      now = now.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.tap(find.text('Ya estoy ahí'));
+      await settle(tester);
+      expect(trip.early, isFalse);
+      expect(find.textContaining('Este viaje sale'), findsNothing);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('who is already there reads when it leaves', (tester) async {
+      final c = await open(tester);
+      final trip = await startTrip(tester, c, later(monday(12)));
+      await at(tester, ccElRecreo);
+      await settle(tester);
+      final leaves = Fmt.when(trip.itinerary.departAt, now);
+      expect(trip.early, isFalse);
+      expect(trip.leavesLater, 'Sale $leaves');
+      expect(find.text('Sale $leaves'), findsOneWidget);
+      await tearDownApp(tester);
+    });
+
+    testWidgets('fits with the largest letters', (tester) async {
+      final c = await open(
+        tester,
+        size: const Size(320, 640),
+        textScaler: const LargestAndroidText(),
+      );
+      await startTrip(tester, c, later(monday(12)));
+      await at(tester, epn);
+      await settle(tester);
+      expectNoLayoutErrors(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expectNoLayoutErrors(tester);
+      await tearDownApp(tester);
+    });
   });
 
   testWidgets('only its button ends it', (tester) async {

@@ -13,6 +13,7 @@ import '../../../data/providers.dart';
 import '../../routing/application/point_names.dart';
 import '../application/location_controller.dart';
 import '../application/map_state.dart';
+import '../vector/map_touch.dart';
 import '../vector/network_map.dart';
 import '../vector/place_layers.dart';
 import '../vector/vector_map.dart';
@@ -91,28 +92,30 @@ class _PickOnMapScreenState extends ConsumerState<PickOnMapScreen>
                 ? CreditedMap(
                     credits: MapSource.streets,
                     margin: const EdgeInsets.all(AppSpacing.md),
-                    map: ml.MapLibreMap(
-                      androidView: androidMapView,
-                      annotationOrder: noAnnotations,
-                      styleString: VectorStyle.of(context),
-                      initialCameraPosition: ml.CameraPosition(
-                        target: toMl(_center),
-                        zoom: 15.5,
-                      ),
-                      trackCameraPosition: true,
-                      onMapCreated: (c) {
-                        _vector = c;
-                        restWhenCovered(c);
-                      },
-                      onStyleLoadedCallback: _onStyle,
-                      onCameraIdle: () => _moved(_chosen),
-                      compassEnabled: false,
-                      tiltGesturesEnabled: false,
-                      attributionButtonMargins: noCreditsButton,
-                      cameraTargetBounds: cityBounds,
-                      minMaxZoomPreference: const ml.MinMaxZoomPreference(
-                        10,
-                        19,
+                    map: MapTouch(
+                      child: ml.MapLibreMap(
+                        androidView: androidMapView,
+                        annotationOrder: noAnnotations,
+                        styleString: VectorStyle.of(context),
+                        initialCameraPosition: ml.CameraPosition(
+                          target: toMl(_center),
+                          zoom: 15.5,
+                        ),
+                        trackCameraPosition: true,
+                        onMapCreated: (c) {
+                          _vector = c;
+                          restWhenCovered(c);
+                        },
+                        onStyleLoadedCallback: _onStyle,
+                        onCameraIdle: () => _moved(_chosen),
+                        compassEnabled: false,
+                        tiltGesturesEnabled: false,
+                        attributionButtonMargins: noCreditsButton,
+                        cameraTargetBounds: cityBounds,
+                        minMaxZoomPreference: const ml.MinMaxZoomPreference(
+                          10,
+                          19,
+                        ),
                       ),
                     ),
                   )

@@ -52,7 +52,65 @@ void main() {
       cue: TripCue.here,
       stop: f.itinerary.legs.first.to,
       estimated: false,
+      left: null,
     ));
+  });
+
+  /// Rides [f] at 8 m/s up to [end] metres, and says how far the stop to get
+  /// off at was when each cue came. No fix between [from] and [to].
+  Map<TripCue, ({int left, TripAlert alert})> ride(
+    TripFollower f,
+    double end, {
+    double from = double.infinity,
+    double to = double.infinity,
+  }) {
+    final cues = <TripCue, ({int left, TripAlert alert})>{};
+    final stop = f.itinerary.legs.first.distanceMeters;
+    for (var s = 0; s * 8 <= end; s++) {
+      final along = s * 8.0, at = tripStart.add(Duration(seconds: s));
+      if (along < from || along > to) {
+        f.add(metres(0, along), accuracy: 8, at: at);
+      } else if (s % 5 == 0) {
+        f.tick(at);
+      }
+      if (f.alert case final a?) {
+        cues.putIfAbsent(a.cue, () => (left: (stop - along).round(), alert: a));
+      }
+    }
+    return cues;
+  }
+
+  test('a far last stop: "get off" waits until it is near', () {
+    // The last kilometre has no stop.
+    var cues = ride(TripFollower(straightTrip(last: 3500)), 3400);
+    expect(cues.keys, [TripCue.prepare, TripCue.getOff]);
+    expect(cues[TripCue.prepare]!.left, closeTo(1500, 60));
+    expect(cues[TripCue.getOff]!.left, inInclusiveRange(590, 1000));
+
+    // Nor have the last five and a half: some must be missing from the map.
+    cues = ride(TripFollower(straightTrip(last: 8000)), 7900);
+    expect(cues.keys, [TripCue.prepare, TripCue.getOff]);
+    expect(cues[TripCue.prepare]!.left, inInclusiveRange(1400, 2500));
+    expect(cues[TripCue.prepare]!.alert.left, isNotNull);
+    expect(cues[TripCue.getOff]!.left, inInclusiveRange(590, 1000));
+    expect(cues[TripCue.getOff]!.alert.estimated, isFalse);
+  });
+
+  test('without GPS at the end, the time tells', () {
+    final f = TripFollower(straightTrip());
+    final cues = ride(f, 2900, from: 1200);
+    expect(f.current?.target.id, 's3');
+    expect(cues.keys, [TripCue.prepare, TripCue.getOff]);
+    expect(cues[TripCue.getOff]!.left, inInclusiveRange(300, 1500));
+    expect(cues[TripCue.getOff]!.alert.estimated, isTrue);
+    // It was a jam: no hurry yet.
+    f.add(
+      metres(0, 1300),
+      accuracy: 8,
+      at: tripStart.add(const Duration(seconds: 400)),
+    );
+    expect(f.alert?.cue, isNot(TripCue.getOff));
+    expect(f.stopEstimated, isFalse);
   });
 
   test('a trip from the stop itself starts by boarding', () {
@@ -359,6 +417,50 @@ void main() {
       expect(f.missed, isNull);
     });
 
+    test('waiting a few steps away, the last bus is behind', () {
+      final trip = straightTrip(), first = trip.legs.first;
+      // A bus to the east from the other side of the street.
+      final from = namedStop('t0', metres(30, 3000));
+      final to = namedStop('t1', metres(1000, 3000));
+      final change = Leg(
+        type: LegType.walk,
+        from: first.to,
+        to: from,
+        path: [first.to.position, from.position],
+        duration: const Duration(seconds: 25),
+        startTime: tripStart,
+        distanceMeters: 30,
+      );
+      final second = Leg(
+        type: LegType.ride,
+        from: from,
+        to: to,
+        path: [from.position, to.position],
+        duration: const Duration(minutes: 9),
+        wait: const Duration(minutes: 6),
+        startTime: tripStart,
+        distanceMeters: 970,
+      );
+      f = TripFollower(
+        Itinerary(
+          legs: [first, change, second],
+          duration: const Duration(minutes: 24),
+          cost: .8,
+          transfers: 1,
+          walkMeters: 30,
+          departAt: tripStart,
+        ),
+        walks: const StraightWalks(),
+      );
+      go(metres(0, 0), metres(0, 3000), 8);
+      go(metres(0, 3000), from.position, 1.2);
+      stay(from.position, const Duration(minutes: 5));
+      expect(f.current?.kind, TripStepKind.board);
+      // The next one goes round the block first.
+      go(from.position, metres(30, 3400), 8);
+      expect(f.missed, isNull);
+    });
+
     test('past the stop and still on the bus: off at the next one', () {
       go(metres(0, 0), metres(0, 3100), 8);
       expect(f.current?.kind, TripStepKind.walk);
@@ -368,6 +470,7 @@ void main() {
         cue: TripCue.missed,
         stop: straightTrip().legs.first.to,
         estimated: false,
+        left: null,
       ));
       expect(f.lost, isFalse, reason: 'no walk begins on a moving bus');
       // Off the bus, the way back on foot.

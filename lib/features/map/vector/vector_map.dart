@@ -350,9 +350,6 @@ Future<Uint8List> markerPng({
         fontFamily: icon.fontFamily,
         package: icon.fontPackage,
         color: color,
-        shadows: shadow && fill == null
-            ? const [Shadow(color: Color(0x66000000), blurRadius: 3)]
-            : null,
       ),
     ),
   )..layout();
@@ -362,6 +359,42 @@ Future<Uint8List> markerPng({
   img.dispose();
   return bytes!.buffer.asUint8List();
 }
+
+/// The pin of a place: as big as it looks, so that no name around it yields to
+/// air, and with its tip on the very edge, which is what it points with.
+Future<Uint8List> pinPng(Color color) async {
+  const icon = Icons.location_on;
+  // Of the 24 parts of the icon, the pin fills from 2 to 22.
+  const letter = 44.0, tip = letter * 22 / 24;
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(imageScale);
+  final tp = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: String.fromCharCode(icon.codePoint),
+      style: TextStyle(
+        fontSize: letter,
+        height: 1,
+        fontFamily: icon.fontFamily,
+        package: icon.fontPackage,
+        color: color,
+        shadows: const [Shadow(color: Color(0x66000000), blurRadius: 3)],
+      ),
+    ),
+  )..layout();
+  tp.paint(c, Offset((pinSize.width - tp.width) / 2, pinSize.height - tip));
+  final img = await rec.endRecording().toImage(
+    (pinSize.width * imageScale).ceil(),
+    (pinSize.height * imageScale).ceil(),
+  );
+  final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+  img.dispose();
+  tp.dispose();
+  return bytes!.buffer.asUint8List();
+}
+
+/// What [pinPng] takes on the map, all of it above its point.
+const pinSize = Size(32, 40);
 
 /// Draws the walks of [source] (its features with `walk`) as a trail of round
 /// dots in [color], cased so that they read over any street. Dots and not a
@@ -445,6 +478,21 @@ ml.LatLngBounds? boundsOf(List<LatLng> pts) {
   );
 }
 
+TextPainter _tag(String text, TextStyle style) => TextPainter(
+  textDirection: TextDirection.ltr,
+  text: Numerals.span(text, style),
+)..layout();
+
+Size _around(TextPainter tag) => Size(tag.width + 12, tag.height + 4);
+
+/// How much room the [tagPng] of [text] takes.
+Size tagSize(String text, TextStyle style) {
+  final tp = _tag(text, style);
+  final size = _around(tp);
+  tp.dispose();
+  return size;
+}
+
 /// A few words on a small tag, as the image of a symbol.
 Future<Uint8List> tagPng(
   String text, {
@@ -452,11 +500,8 @@ Future<Uint8List> tagPng(
   required Color fill,
   Color? border,
 }) async {
-  final tp = TextPainter(
-    textDirection: TextDirection.ltr,
-    text: Numerals.span(text, style),
-  )..layout();
-  final size = Size(tp.width + 12, tp.height + 4);
+  final tp = _tag(text, style);
+  final size = _around(tp);
   final rec = ui.PictureRecorder();
   final c = Canvas(rec)..scale(imageScale);
   final edge = RRect.fromRectAndRadius(

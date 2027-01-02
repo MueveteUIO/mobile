@@ -121,10 +121,22 @@ void main() {
     expect((near['bus'], near['a']), (false, 1));
     expect(near['w'] as num, greaterThan(bus['w'] as num));
 
-    // From afar the Metro leads whoever is near which bus.
-    expect((metro['fa'], faded.first['fa']), (1, 1));
+    // From afar only what moves the city, and the buses at the door: Quito has
+    // over two hundred lines, and all at once none can be followed.
+    expect((metro['fa'], faded.first['fa'], bus['fa']), (1, 1, 0));
+    final feeder = _line('feeder', TransitMode.alimentador);
+    expect(
+      paints(homeLines([feeder], brightness: Brightness.light)).single['fa'],
+      0,
+    );
+    // Out in the valleys the lines that reach them are the skeleton.
+    final valley = _line('valley', TransitMode.interparroquial);
+    final out = paints(homeLines([valley], brightness: Brightness.light))
+        .single;
+    expect(out['bus'], isFalse);
+    expect(out['fa'] as num, allOf(greaterThan(0), lessThan(1)));
+    expect(near['fa'], 1);
     expect(near['fw'] as num, lessThan(metro['fw'] as num));
-    expect(near['fa'] as num, lessThan(metro['fa'] as num));
   });
 
   test('reports get their marker image', () {

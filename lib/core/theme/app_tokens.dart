@@ -149,15 +149,21 @@ abstract final class AppBrandColors {
   static const Color deep = Color(0xFF12306F);
 }
 
+/// One colour for each kind of transport, by day and by night.
+///
+/// Chosen together, not one by one: of the 21 pairs, the closest still differ
+/// by 7 (ΔE OKLab) for whoever does not see red, green or blue, and a sign's
+/// text reads over all of them (4.7:1 or more). Even so no line is told apart
+/// by its colour alone: it carries its sign, and what moves the city is wider.
 abstract final class AppModeColors {
   // Light
-  static const Color metro = Color(0xFFC8102E);
-  static const Color trolebus = Color(0xFF0067B1);
-  static const Color ecovia = Color(0xFF007A55);
-  static const Color corredor = Color(0xFFA1267F);
-  static const Color busUrbano = Color(0xFFB35C00);
-  static const Color alimentador = Color(0xFF007A94);
-  static const Color interparroquial = Color(0xFF4E3A33);
+  static const Color metro = Color(0xFFB30338);
+  static const Color trolebus = Color(0xFF0D52B3);
+  static const Color ecovia = Color(0xFF085C19);
+  static const Color corredor = Color(0xFF6B015F);
+  static const Color busUrbano = Color(0xFFAC6122);
+  static const Color alimentador = Color(0xFF087F8B);
+  static const Color interparroquial = Color(0xFF432B1D);
   static const Color walk = Color(0xFF5B6470);
 
   /// The ways not chosen, behind the one that is: 3.2:1 on the map by day and
@@ -168,13 +174,13 @@ abstract final class AppModeColors {
   static const Color onModeLight = Color(0xFFFFFFFF);
 
   // Dark
-  static const Color metroDark = Color(0xFFFF6B6B);
-  static const Color trolebusDark = Color(0xFF5AADFF);
-  static const Color ecoviaDark = Color(0xFF2FCB86);
-  static const Color corredorDark = Color(0xFFF08FD0);
-  static const Color busUrbanoDark = Color(0xFFFFB347);
-  static const Color alimentadorDark = Color(0xFF8DE6F7);
-  static const Color interparroquialDark = Color(0xFFD9C6B8);
+  static const Color metroDark = Color(0xFFF4666F);
+  static const Color trolebusDark = Color(0xFF5792F2);
+  static const Color ecoviaDark = Color(0xFF57EC93);
+  static const Color corredorDark = Color(0xFFF7A0F2);
+  static const Color busUrbanoDark = Color(0xFFEDA126);
+  static const Color alimentadorDark = Color(0xFF46BABD);
+  static const Color interparroquialDark = Color(0xFFF1E1D2);
   static const Color walkDark = Color(0xFFAEB6C2);
 
   /// Label color over every dark mode color.

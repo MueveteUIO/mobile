@@ -382,9 +382,8 @@ class PlaceIndex {
     LatLng near,
     double knownBias,
   ) {
-    final ofKind = {for (final kind in oneAndMany(tokens)) ...?_ofKind[kind]};
-    // A kind of three places is more of a name ("Golf").
-    if (ofKind.length < 5) return const {};
+    final ofKind = _kindOf(tokens);
+    if (ofKind.isEmpty) return const {};
     bool named(int d) => words.every((w) {
       for (var k = _docOff[d]; k < _docOff[d] + _nameCount[d]; k++) {
         if (w.weight(_docTok[k] >> 2, _vocab) == 1) return true;
@@ -396,17 +395,32 @@ class PlaceIndex {
         d: () {
           final far = _far(d, near);
           final known = places[d].kind == PlaceKind.landmark;
+          // Far away, only how far tells them apart.
+          final close = math.exp(-far / 4000);
           return 1.2 +
-              (named(d) ? 0.1 : 0) +
+              (named(d) ? 0.1 * close : 0) +
               (known ? knownBias : 0) +
               // "Junto al hospital" is not a hospital.
               (ofKind.contains(d) ? 0 : -0.6) +
-              _prior[d] / 100 * (known ? 0.35 : 0.1) +
-              0.4 * math.exp(-far / 4000) +
+              _prior[d] / 100 * (known ? 0.35 : 0.1 * close) +
+              0.4 * close +
               0.5 * math.exp(-far / 800);
         }(),
     };
   }
+
+  /// The places of the kind that [tokens] say, if they say one.
+  Set<int> _kindOf(List<String> tokens) {
+    final all = {
+      for (final said in oneAndMany(tokens))
+        for (final kind in [said, ...?kindWords[said]]) ...?_ofKind[kind],
+    };
+    // A kind of three places is more of a name ("Golf").
+    return all.length < 5 ? const {} : all;
+  }
+
+  /// Whether [tokens] are the words for a kind of place that is here.
+  bool isKind(List<String> tokens) => _kindOf(tokens).isNotEmpty;
 
   double _far(int d, LatLng from) {
     final p = places[d].position;

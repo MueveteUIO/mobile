@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -49,23 +50,32 @@ class MapInk {
   /// How much this person enlarges the text.
   final double letters;
 
+  /// The widest a name gets before it goes on below, in letters.
+  static const wrap = 8.0;
+  static const lineHeight = 1.05;
+
   /// A name next to its mark. It takes the side with room for it, and steps
-  /// back when none has any.
+  /// back when none has any. With an [anchor], it stays on that side.
   ml.SymbolLayerProperties label({
     required double size,
     Object offset = 0.8,
     MapFont font = MapFont.place,
     Object? sortKey,
+    Object text = const ['get', 'name'],
+    Object? anchor,
   }) => ml.SymbolLayerProperties(
-    textField: const ['get', 'name'],
+    textField: text,
     textFont: [mapFont(font, files: MapFiles.folder)],
     textSize: size * letters,
     textColor: cssHex(name.toARGB32()),
     textHaloColor: cssHex(halo.toARGB32()),
     textHaloWidth: 1.6,
-    textMaxWidth: 8,
-    textLineHeight: 1.05,
-    textVariableAnchor: const ['left', 'right', 'top', 'bottom'],
+    textMaxWidth: wrap,
+    textLineHeight: lineHeight,
+    textAnchor: anchor,
+    textVariableAnchor: anchor == null
+        ? const ['left', 'right', 'top', 'bottom']
+        : null,
     textRadialOffset: offset,
     textJustify: 'auto',
     symbolSortKey: sortKey,
@@ -116,49 +126,60 @@ Map<String, Object> stopFeatures(List<Stop> stops) {
   return Geo.collection(out);
 }
 
-/// The signs along [lines]. The ones with an [anchors] entry keep their place
-/// whoever asks for them, so the same sign drawn twice falls on itself. With
-/// [stops], those seen from afar go between two of them, not on top.
+/// The signs along [lines]. Each says its name first at its place in [homes]
+/// (see [signHomes]), whoever asks for it, so the same sign drawn twice falls
+/// on itself. With [stops], those seen from afar go between two of them, not
+/// on top.
 Map<String, Object> signFeatures(
   Iterable<TransitLine> lines, {
-  required Map<String, double> anchors,
+  required Map<String, double> homes,
   Map<String, Stop> stops = const {},
-}) => Geo.collection([
-  for (final l in lines)
-    if (l.hasExplicitShape)
-      for (final (at, from) in signSpots(
-        l.shape,
-        anchor: anchors[l.id] ?? 0.5,
-        // The names of the street buses are long: half as many.
-        base: l.mode.isRapid ? 17 : 18,
-        stops: [
-          if (l.mode.isRapid)
-            for (final id in l.stopIds) ?stops[id]?.position,
-        ],
-      ))
-        Geo.point(at, {
-          'icon': signImage(l),
-          'from': from,
-          'order': l.mode.index,
-          'local': !l.mode.isRapid,
-        }, l.id),
-]);
+}) {
+  final turn = {for (final (i, id) in homes.keys.indexed) id: i};
+  return Geo.collection([
+    for (final l in lines)
+      if (l.hasExplicitShape)
+        for (final (at, from) in signSpots(
+          l.shape,
+          anchor: homes[l.id] ?? 0.5,
+          // The names of the street buses are long: half as many.
+          base: l.mode.isRapid ? 17 : 18,
+          stops: [
+            if (l.mode.isRapid)
+              for (final id in l.stopIds) ?stops[id]?.position,
+          ],
+        ))
+          Geo.point(at, {
+            'icon': signImage(l),
+            // The feeders come in with their neighbourhood, and repeat their
+            // name once it fills the screen.
+            'from': l.mode == TransitMode.alimentador
+                ? math.max(from == 0 ? 13 : 14, from)
+                : from,
+            // Every line says its name once before any says it again.
+            'order': from == 0
+                ? turn[l.id] ?? homes.length
+                : homes.length + 1 + l.mode.index,
+            'local': !l.mode.isRapid,
+          }, l.id),
+  ]);
+}
 
 /// Whether the line has its signs on the map at all times. Street buses are
 /// too many for that: only those near the rider get them.
-bool alwaysSigned(TransitLine l) =>
-    l.mode.isRapid || l.mode == TransitMode.alimentador;
+bool alwaysSigned(TransitLine l) => l.mode != TransitMode.busUrbano;
 
 /// Loads the signs of [lines] that [loaded] does not have yet.
 Future<void> addSignImages(
   ml.MapLibreMapController map,
   Iterable<TransitLine> lines,
   Brightness brightness,
-  Set<String> loaded,
-) async {
+  Set<String> loaded, {
+  bool short = false,
+}) async {
   await addImages(map, {
-    for (final MapEntry(:key, :value) in signsOf(lines).entries)
-      if (loaded.add(key)) key: signPng(value, brightness),
+    for (final MapEntry(:key, :value) in signsOf(lines, short: short).entries)
+      if (loaded.add(key)) key: signPng(value, brightness, short: short),
   });
 }
 
@@ -171,6 +192,7 @@ Future<List<String>> addLineLayers(
   String source, {
   required Color casing,
   double casingWidth = 2,
+  Object? offset,
   String? belowLayerId,
 }) async {
   // From the whole city, where the network shows its skeleton, to the
@@ -207,6 +229,7 @@ Future<List<String>> addLineLayers(
             more,
           ],
         ),
+        lineOffset: offset,
         lineCap: 'round',
         lineJoin: 'round',
         lineSortKey: const ['get', 'order'],
@@ -362,10 +385,20 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
         ml.SymbolLayerProperties(
           iconImage: const ['get', 'icon'],
           iconSize: ink.letters,
-          iconPadding: local ? 20 : 8,
+          // From afar the great lines run side by side: with less room asked
+          // for, more of them get to say their name.
+          iconPadding: local
+              ? 20
+              : const [
+                  'step',
+                  ['zoom'],
+                  2,
+                  13,
+                  8,
+                ],
           symbolSortKey: const ['get', 'order'],
         ),
-        minzoom: local ? 13.5 : null,
+        minzoom: local ? 12 : null,
         filter: [
           'all',
           const [

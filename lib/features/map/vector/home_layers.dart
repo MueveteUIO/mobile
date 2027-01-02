@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -48,14 +46,27 @@ List<MapCredit> homeCredits(MapBaseType base, {bool liveTraffic = false}) => [
   if (liveTraffic) MapSource.tomTom,
 ];
 
-bool _isBus(TransitLine l) =>
-    l.mode == TransitMode.busUrbano || l.mode == TransitMode.interparroquial;
+bool _isBus(TransitLine l) => l.mode == TransitMode.busUrbano;
 
-/// How each line looks in a map of the whole city: `fw` wide and `fa` opaque.
-/// What moves the city leads, whatever is near the rider; the rest is a hint
-/// of where else buses go. Up close `w` and `a` take over.
-({double w, double a}) _fromAfar(TransitMode mode, double stroke) =>
-    mode.isRapid ? (w: stroke - 2, a: 1) : (w: 1.5, a: 0.5);
+/// How each line looks: `w` wide and `a` opaque up close, `fw` and `fa` in a
+/// map of the whole city.
+///
+/// From there only what moves the city is drawn, the few lines one learns
+/// first. Feeders are forty more, and with them Quito was a ball of yarn: they
+/// come in with the neighbourhood they go around. The lines to the valleys are
+/// all there is out there, so they stay, thin: without them Cumbayá and
+/// Sangolquí looked like places no bus goes to.
+({double w, double a, double fw, double fa}) _look(
+  TransitLine l,
+  double stroke, {
+  required bool faded,
+}) => l.mode.isRapid
+    ? (w: stroke - 1, a: faded ? 0.8 : 1, fw: stroke - 2, fa: 1)
+    : _isBus(l)
+    ? (w: 1.5, a: faded ? 0.25 : 0.35, fw: 1.5, fa: 0)
+    : l.mode == TransitMode.interparroquial
+    ? (w: 2.5, a: faded ? 0.45 : 0.75, fw: 1.5, fa: 0.5)
+    : (w: 2.5, a: faded ? 0.45 : 0.75, fw: 1.5, fa: 0);
 
 /// The home network: rapid transit cased and at full color, street buses as
 /// faint hairlines. Up close [faded] steps it back behind the lines near the
@@ -72,19 +83,24 @@ Map<String, Object> homeLines(
     if (l.hasExplicitShape)
       if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
           case final s)
-        if (_fromAfar(l.mode, s.strokeWidth) case final far)
+        if (_look(l, s.strokeWidth, faded: faded) case final look)
           ?Geo.line(smoothShape(l.shape), {
             'color': cssHex(s.color.toARGB32()),
-            'w': _isBus(l) ? 1.5 : math.max(3, s.strokeWidth - 2),
-            'a': _isBus(l) ? (faded ? 0.25 : 0.35) : (faded ? 0.45 : 0.75),
-            'fw': far.w,
-            'fa': far.a,
+            'w': look.w,
+            'a': look.a,
+            'fw': look.fw,
+            'fa': look.fa,
             'order': -l.mode.index,
             'bus': _isBus(l),
           }),
 ]);
 
-/// The lines that stop near the rider ([ids]), drawn strong over the rest.
+/// How far to the right of the street a bus is drawn, the side it runs on. Out
+/// and back on the same avenue are then two strokes, not one over the other.
+const busSide = 2.25;
+
+/// The lines that stop near the rider ([ids]), drawn strong over the rest. From
+/// afar too: where the bus at the door goes is what one looks for there.
 Map<String, Object> nearLines(
   List<TransitLine> lines,
   Set<String> ids, {
@@ -94,20 +110,21 @@ Map<String, Object> nearLines(
     if (l.hasExplicitShape && ids.contains(l.id))
       if (TransitModeStyle.of(l.mode.styleKey, brightness: brightness)
           case final s)
-        if (_fromAfar(l.mode, s.strokeWidth) case final far)
-          // The stop near the rider may be on the way back only.
-          for (final path in [l.shape, if (l.hasOwnReturn) l.returnShape])
-            ?Geo.line(smoothShape(path), {
-              'color': cssHex(s.color.toARGB32()),
-              // Whatever passes by the door stands out, but not over the
-              // metro three blocks away.
-              'w': l.mode.isRapid ? s.strokeWidth : 3.5,
-              'a': 1,
-              'fw': far.w,
-              'fa': far.a,
-              'order': -l.mode.index,
-              'bus': false,
-            }),
+        // The stop near the rider may be on the way back only.
+        for (final path in [l.shape, if (l.hasOwnReturn) l.returnShape])
+          ?Geo.line(smoothShape(path), {
+            'color': cssHex(s.color.toARGB32()),
+            // Whatever passes by the door stands out, but not over the
+            // metro three blocks away.
+            'w': l.mode.isRapid ? s.strokeWidth : 4,
+            'a': 1,
+            'fw': l.mode.isRapid ? s.strokeWidth - 2 : 2.5,
+            'fa': 1,
+            'order': -l.mode.index,
+            'bus': false,
+            // Which way it goes is only known of the ones drawn both ways.
+            'way': !l.mode.isRapid && l.hasOwnReturn,
+          }),
 ]);
 
 /// Road class rank: 0 expressway, 1 primary avenue, 2 other main road.

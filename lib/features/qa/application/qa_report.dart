@@ -209,7 +209,6 @@ class QaReport {
   }
 
   void _moved(TripFollower f, List<TripStep> passed, DateTime at, StepBy by) {
-    if (passed.isEmpty) return;
     for (final s in passed) {
       if (s.kind != TripStepKind.board) continue;
       _byLeg[s.legIndex]!
@@ -217,7 +216,7 @@ class QaReport {
         ..boardedBy = by;
     }
     if (f.alert case final alert?) {
-      _rideTo(alert.stop)?.cues[alert.cue] = at;
+      _rideTo(alert.stop)?.cues.putIfAbsent(alert.cue, () => at);
     }
     if (f.done) arrivedAt ??= at;
   }

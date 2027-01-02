@@ -42,6 +42,9 @@ class FakeMapEngine extends MapLibrePlatform {
   /// The layer that each line was put under; null, over everything.
   final lines = <String, String?>{};
 
+  /// The layers put out of sight.
+  final hidden = <String>{};
+
   /// Where the map was when it opened: latitude, longitude and zoom.
   late (double, double, double) opened;
 
@@ -142,6 +145,10 @@ class FakeMapEngine extends MapLibrePlatform {
         : max(0, symbols.indexOf(belowLayerId));
     symbols.insert(at, layerId);
   }
+
+  @override
+  Future<void> setLayerVisibility(String layerId, bool visible) async =>
+      visible ? hidden.remove(layerId) : hidden.add(layerId);
 
   @override
   Future<bool?> moveCamera(CameraUpdate cameraUpdate) async {

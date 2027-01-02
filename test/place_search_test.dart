@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:muevete_uio/data/models/models.dart';
 import 'package:muevete_uio/features/map/traffic/road_network.dart';
 import 'package:muevete_uio/features/routing/application/place_search.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
@@ -265,6 +266,57 @@ void main() {
         expect(found(q).take(2), ['Botica 0', 'Botica de Siempre'], reason: q);
         expect(found(q), isNot(contains('Farmacia del Valle')));
       }
+    });
+
+    test('has more than one word', () {
+      // "ATM" and "cajero automático" are nobody's name: any bank will do.
+      final banks = PlaceIndex.build(
+        [
+          for (var i = 0; i < 6; i++)
+            poi('Ahorros $i', -0.2010 - i * 0.05, -78.4900, sub: 'Banco'),
+          poi('Parque Aromático', -0.2005, -78.4900, sub: 'Parque'),
+        ],
+        kinds: [for (var i = 0; i < 6; i++) 'Banco', 'Parque'],
+      );
+      for (final q in ['cajero automático', 'Cajeros', 'atm']) {
+        final hits = banks.search(queryTokens(q), near: here, limit: 6);
+        // One after another, also where all are far.
+        expect(hits.map((h) => h.place.name).take(6), [
+          for (var i = 0; i < 6; i++) 'Ahorros $i',
+        ], reason: q);
+      }
+    });
+
+    test('of a stop is its bus: "metro" is the nearest station', () {
+      final network = TransitNetwork.parse(
+        File('assets/data/transit_uio.json').readAsStringSync(),
+      );
+      for (final (query, mode, name) in [
+        ('metro', TransitMode.metro, 'El Ejido'),
+        ('estación del metro', TransitMode.metro, 'El Ejido'),
+        ('trole', TransitMode.trolebus, 'El Ejido'),
+        ('ecovía', TransitMode.ecovia, 'De las Universidades'),
+      ]) {
+        final first = searchPlaces(
+          query,
+          network: network,
+          near: const LatLng(-0.2105, -78.4891),
+        ).first;
+        expect((first.name, first.modes.contains(mode)), (name, true));
+      }
+      // Also before a landmark that carries the words in its name, far away.
+      final landmark = PlaceIndex.build([
+        poi('Metro estación Quitumbe', -0.2963, -78.5570, sub: 'Referencia'),
+      ]);
+      expect(
+        searchPlaces(
+          'estación del metro',
+          network: network,
+          pois: landmark,
+          near: const LatLng(-0.2105, -78.4891),
+        ).first.name,
+        'El Ejido',
+      );
     });
 
     test('a name is still a name, however far', () {
