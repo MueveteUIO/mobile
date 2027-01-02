@@ -15,6 +15,7 @@ class SectionFares {
     this.returnStops = const [],
     this.validFrom,
     this.source,
+    this.sourceName,
   });
 
   /// Parses `sections` of a line. [stops] and [returnStops] are the zones of
@@ -52,6 +53,7 @@ class SectionFares {
       reduced: reduced,
       validFrom: jsonDay(json['validFrom']),
       source: jsonString(json['source']),
+      sourceName: jsonString(json['sourceName']),
     );
   }
 
@@ -75,6 +77,9 @@ class SectionFares {
 
   /// Source URL.
   final String? source;
+
+  /// What the source is, to go after "Precios del".
+  final String? sourceName;
 
   /// Whether every trip costs the same.
   bool get isFlat => points.length == 1;
@@ -100,6 +105,7 @@ class SectionFares {
   Map<String, Object?> toJson() => {
     'validFrom': ?validFrom?.toIso8601String().substring(0, 10),
     'source': ?source,
+    'sourceName': ?sourceName,
     'points': points,
     'stops': stops,
     if (returnStops.isNotEmpty) 'returnStops': returnStops,

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/open_link.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/providers.dart';
 import '../../live/application/live.dart';
@@ -438,8 +439,59 @@ class _FaresTab extends ConsumerWidget {
             _SectionPrices(sections!),
           ],
         ],
-        _SourceFooter(line: line),
+        // Only where the price is known: nobody should complain over a guess.
+        if (line.mode != TransitMode.metro &&
+            (bySection || (fare?.confirmed ?? false)))
+          const _Overcharged(),
+        if (bySection) _PriceSource(sections!) else _SourceFooter(line: line),
       ],
+    );
+  }
+}
+
+/// Who to tell when the bus charges more than the price on this page.
+class _Overcharged extends StatelessWidget {
+  const _Overcharged();
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.call_outlined),
+    title: const Text('¿Te cobraron de más?'),
+    subtitle: const NumText(
+      'Anota la placa, el número de disco y la hora, y llama a la AMT: '
+      '1800\u00A0268\u00A0268.',
+    ),
+    onTap: () => launchUrl(Uri.parse('tel:1800268268')),
+  );
+}
+
+/// Who set the prices of a line that charges by the stretch.
+class _PriceSource extends StatelessWidget {
+  const _PriceSource(this.sections);
+
+  final SectionFares sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = sections.source, name = sections.sourceName;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.gutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (name != null)
+            NumText(
+              'Precios del $name.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          if (url != null)
+            TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => openLink(context, url),
+              child: const Text('Ver los precios publicados'),
+            ),
+        ],
+      ),
     );
   }
 }
