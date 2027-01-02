@@ -308,6 +308,17 @@ PlaceIndex _stopIndex(TransitNetwork network) => _stopIndexes[network] ??= () {
             ? 60
             : 40,
     ],
+    // "Metro", "parada de trole": the nearest one.
+    kinds: [
+      for (final s in network.stops)
+        [
+          for (final m in s.modes)
+            for (final what in const ['', 'Parada ', 'Estación '])
+              '$what${m.label}',
+          'Parada',
+          'Parada bus',
+        ].join('/'),
+    ],
   );
 }();
 
@@ -349,6 +360,7 @@ List<Place> searchPlaces(
 }) {
   final tokens = queryTokens(query);
   if (tokens.isEmpty) return const [];
+  final stops = network == null ? null : _stopIndex(network);
   final hits = <PlaceHit>[
     if (findIntersection(
           query,
@@ -371,12 +383,17 @@ List<Place> searchPlaces(
     // Until the known places load; they include all of these.
     if (pois == null || !pois.hasKnown)
       ..._landmarkIndex.search(tokens, near: near, limit: limit),
-    if (network != null)
-      ..._stopIndex(network)
-          .search(tokens, near: near, bias: 0.1, limit: limit),
+    if (stops != null)
+      ...stops.search(tokens, near: near, bias: 0.1, limit: limit),
     // One letter matches half the city: wait for the second.
     if (pois != null && query.trim().length >= 2)
-      ...pois.search(tokens, near: near, limit: limit * 2),
+      ...pois.search(
+        tokens,
+        near: near,
+        // "Estación del metro" is any of them, not the café called that.
+        bias: near != null && (stops?.isKind(tokens) ?? false) ? -0.6 : 0,
+        limit: limit * 2,
+      ),
   ];
   final order = [for (var i = 0; i < hits.length; i++) i]
     ..sort((a, b) {

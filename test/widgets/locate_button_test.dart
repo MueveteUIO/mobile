@@ -63,7 +63,7 @@ void main() {
     await tearDownApp(tester);
   });
 
-  testWidgets('after a look around the map goes back to the rider', (
+  testWidgets('the map stays where it was left, until its button', (
     tester,
   ) async {
     await pumpApp(
@@ -76,17 +76,14 @@ void main() {
     await _fly(tester);
     await tester.drag(find.byType(FlutterMap), const Offset(-250, 300));
     await _fly(tester);
-    await tester.pump(const Duration(seconds: 12));
-    expect(find.byTooltip('Mostrar mi ubicación'), findsOneWidget);
-    // Still looking: every touch starts the wait again.
-    await tester.drag(find.byType(FlutterMap), const Offset(-40, 0));
+    final left = _camera(tester).center;
+    await tester.pump(const Duration(minutes: 1));
     await _fly(tester);
-    await tester.pump(const Duration(seconds: 12));
-    expect(find.byTooltip('Mostrar mi ubicación'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 9));
+    expect(_distance(_camera(tester).center, left), lessThan(5));
+
+    await tester.tap(find.byTooltip('Mostrar mi ubicación'));
     await _fly(tester);
     expect(_distance(_camera(tester).center, _epn), lessThan(5));
-    expect(find.byTooltip('Siguiendo tu ubicación'), findsOneWidget);
     await tearDownApp(tester);
   });
 

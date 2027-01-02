@@ -63,115 +63,142 @@ List<(LatLng at, int from)> signSpots(
 
   return [
     for (var k = -(home ~/ every); k <= (total - home) ~/ every; k++)
-      // How many times [k] halves evenly: how far back it still shows.
+      // How many times [k] halves evenly: how far back it still shows. In a map
+      // of the whole city twice as many try: most of them find no room there.
       if (k == 0 ? 0 : base - ((k & -k).bitLength - 1) case final from)
-        (at(from < 14 ? between(home + k * every) : home + k * every), from),
+        (
+          at(from < 14 ? between(home + k * every) : home + k * every),
+          from > 0 && from < 13 ? from - 1 : from,
+        ),
   ];
 }
 
-/// Where along its trace each line has the sign that always shows, spread
-/// out among those of its mode: the four trolebus lines share an avenue, and
-/// their signs would fall on each other.
-Map<String, double> signAnchors(Iterable<TransitLine> lines) {
-  final byMode = <TransitMode, List<TransitLine>>{};
-  for (final l in lines) {
-    byMode.putIfAbsent(l.mode, () => []).add(l);
-  }
-  return {
-    for (final group in byMode.values)
-      for (final (i, l) in group.indexed) l.id: (i + 1) / (group.length + 1),
-  };
-}
-
-/// What the sign says. The colour and the pictogram already tell it is a
-/// feeder, so only where it goes: "Calderón".
-String signLabel(TransitLine line) =>
-    line.badgeLabel.replaceFirst(RegExp('^Alimentador '), '');
-
-/// Name of the sign's image in the style. Two lines with the same sign share it.
-String signImage(TransitLine line) =>
-    'sign-${line.mode.styleKey}-${signLabel(line)}';
+/// Name of the sign's image in the style. Two lines with the same sign share
+/// it, and all of a mode the [short] one, which is only its pictogram.
+String signImage(TransitLine line, {bool short = false}) => short
+    ? 'sign-${line.mode.styleKey}'
+    : '${signImage(line, short: true)}'
+          '-${line.signLabel}';
 
 /// Lines that share a sign, once each.
-Map<String, TransitLine> signsOf(Iterable<TransitLine> lines) => {
-  for (final l in lines) signImage(l): l,
-};
+Map<String, TransitLine> signsOf(
+  Iterable<TransitLine> lines, {
+  bool short = false,
+}) => {for (final l in lines) signImage(l, short: short): l};
 
 final _drawn = <(String, Brightness), Uint8List>{};
 
 /// The sign of [line] as a style image. Drawn once per theme; one that was cut
 /// short is drawn again.
-Future<Uint8List> signPng(TransitLine line, Brightness brightness) async {
-  final key = (signImage(line), brightness);
+Future<Uint8List> signPng(
+  TransitLine line,
+  Brightness brightness, {
+  bool short = false,
+}) async {
+  final key = (signImage(line, short: short), brightness);
   return _drawn[key] ??= await _draw(
     TransitModeStyle.of(line.mode.styleKey, brightness: brightness),
-    signLabel(line),
+    short ? '' : line.signLabel,
     brightness == Brightness.dark
         ? AppColorsDark.mapCasing
         : AppColorsLight.mapCasing,
   );
 }
 
+/// How much room the sign of [line] takes.
+Size signSize(TransitLine line, {bool short = false}) {
+  final s = _Sign(
+    TransitModeStyle.of(line.mode.styleKey),
+    short ? '' : line.signLabel,
+  );
+  final size = s.size;
+  s.dispose();
+  return size;
+}
+
 /// A [ModeBadge] for the map: a little smaller, with an edge in the colour
-/// of the map so that it stands apart from its own line.
-Future<Uint8List> _draw(TransitModeStyle s, String label, Color edge) async {
-  const height = 20.0, border = 1.5, iconSize = 13.0, maxText = 136.0;
-  final icon = TextPainter(
-    textDirection: TextDirection.ltr,
-    text: TextSpan(
-      text: String.fromCharCode(s.icon.codePoint),
-      style: TextStyle(
-        fontSize: iconSize,
-        fontFamily: s.icon.fontFamily,
-        package: s.icon.fontPackage,
-        color: s.onColor,
-      ),
-    ),
-  )..layout();
-  final text = TextPainter(
-    textDirection: TextDirection.ltr,
-    maxLines: 1,
-    ellipsis: '…',
-    text: Numerals.span(
-      label,
-      TextStyle(
-        fontFamily: AppTypography.displayFamily,
-        fontFamilyFallback: AppTypography.fallback,
-        fontSize: 14.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.2,
-        height: 1.1,
-        color: s.onColor,
-      ),
-    ),
-  )..layout(maxWidth: maxText);
-  const left = 4.0, gap = 3.0, right = 6.0;
-  final size = Size(
-    border * 2 + left + icon.width + gap + text.width + right,
-    border * 2 + height,
+/// of the map so that it stands apart from its own line. Without a label, only
+/// the pictogram.
+class _Sign {
+  _Sign(this.style, String label)
+    : icon = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: String.fromCharCode(style.icon.codePoint),
+          style: TextStyle(
+            fontSize: 13,
+            fontFamily: style.icon.fontFamily,
+            package: style.icon.fontPackage,
+            color: style.onColor,
+          ),
+        ),
+      )..layout(),
+      text = TextPainter(
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+        text: Numerals.span(
+          label,
+          TextStyle(
+            fontFamily: AppTypography.displayFamily,
+            fontFamilyFallback: AppTypography.fallback,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+            height: 1.1,
+            color: style.onColor,
+          ),
+        ),
+      )..layout(maxWidth: 136);
+
+  final TransitModeStyle style;
+  final TextPainter icon, text;
+
+  static const border = 1.5, _left = 4.0, _gap = 3.0, _right = 6.0;
+
+  late final size = Size(
+    text.width == 0
+        ? border * 2 + _left * 2 + icon.width
+        : border * 2 + _left + icon.width + _gap + text.width + _right,
+    border * 2 + 20,
   );
-  final rec = ui.PictureRecorder();
-  final c = Canvas(rec)..scale(imageScale);
-  final plate = Offset.zero & size;
-  c
-    ..drawRRect(
-      RRect.fromRectAndRadius(plate, const Radius.circular(7)),
-      Paint()..color = edge,
-    )
-    ..drawRRect(
-      RRect.fromRectAndRadius(
-        plate.deflate(border),
-        const Radius.circular(5.5),
+
+  void paint(Canvas c, Color edge) {
+    final plate = Offset.zero & size;
+    c
+      ..drawRRect(
+        RRect.fromRectAndRadius(plate, const Radius.circular(7)),
+        Paint()..color = edge,
+      )
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          plate.deflate(border),
+          const Radius.circular(5.5),
+        ),
+        Paint()..color = style.color,
+      );
+    icon.paint(c, Offset(border + _left, (size.height - icon.height) / 2));
+    text.paint(
+      c,
+      Offset(
+        border + _left + icon.width + _gap,
+        (size.height - text.height) / 2,
       ),
-      Paint()..color = s.color,
     );
-  icon.paint(c, Offset(border + left, (size.height - icon.height) / 2));
-  text.paint(
-    c,
-    Offset(border + left + icon.width + gap, (size.height - text.height) / 2),
-  );
-  icon.dispose();
-  text.dispose();
+  }
+
+  void dispose() {
+    icon.dispose();
+    text.dispose();
+  }
+}
+
+Future<Uint8List> _draw(TransitModeStyle s, String label, Color edge) async {
+  final sign = _Sign(s, label);
+  final size = sign.size;
+  final rec = ui.PictureRecorder();
+  sign.paint(Canvas(rec)..scale(imageScale), edge);
+  sign.dispose();
   final image = await rec.endRecording().toImage(
     (size.width * imageScale).ceil(),
     (size.height * imageScale).ceil(),

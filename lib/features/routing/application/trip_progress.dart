@@ -38,6 +38,7 @@ class TripInstruction {
     required this.actionLabel,
     this.boardAt,
     this.nextStop,
+    this.counted = true,
     this.alightNext = false,
     this.turn,
     this.turnIn = 0,
@@ -53,7 +54,17 @@ class TripInstruction {
   final String? boardAt;
   final String? nextStop;
 
-  /// True when the user must get off at the next stop.
+  /// Whether [nextStop] is the next one for sure, see [Leg.countsStops].
+  final bool counted;
+
+  /// What to say of [nextStop].
+  String? get nextWords => switch (nextStop) {
+    null => null,
+    final stop when counted => 'Próxima parada: $stop',
+    final stop => 'Antes pasas por $stop',
+  };
+
+  /// True when it is time to get off.
   final bool alightNext;
 
   /// The corner that [title] is about, on foot, and the metres left to it.
@@ -202,13 +213,15 @@ class TripPlan {
 
   /// Instruction for step [index]; `index >= length` means arrived. With GPS,
   /// [metersLeft] and [timeLeft] are what is left of the leg, and [along] what
-  /// is behind.
+  /// is behind. [near] is whether the stop to get off at is, when more is
+  /// known than how many are left.
   TripInstruction instruction(
     int index, {
     double? along,
     double? metersLeft,
     Duration? timeLeft,
     bool estimated = false,
+    bool? near,
   }) {
     if (index >= steps.length) {
       return TripInstruction(
@@ -261,17 +274,21 @@ class TripPlan {
           1,
           999,
         );
+        final close = near ?? n == 1;
         return TripInstruction(
           title: 'Bájate en ${leg.to.name}',
           subtitle: switch ((n, estimated)) {
-            (1, false) => 'En la próxima parada',
-            (1, true) => 'Puede ser la próxima parada',
+            (_, true) when close => 'Puede ser la próxima parada',
+            _ when !leg.countsStops => 'En ~$mins min',
+            (1, _) when close => 'En la próxima parada',
+            (1, _) => 'En la próxima parada, ~$mins min',
             (_, false) => 'En $n paradas, ~$mins min',
             (_, true) => 'En unas $n paradas, ~$mins min',
           },
           actionLabel: n == 1 ? 'Ya me bajé' : 'Siguiente parada',
           nextStop: n == 1 ? null : step.target.name,
-          alightNext: n == 1 && !estimated,
+          counted: leg.countsStops,
+          alightNext: close && !estimated,
         );
     }
   }
@@ -285,7 +302,11 @@ class TripPlan {
       final leg = itinerary.legs[li];
       final n = leg.stopCount;
       return 'Bájate en ${leg.to.name}, '
-          '${n == 1 ? 'la próxima parada' : 'a $n paradas'}';
+          '${switch (n) {
+            _ when !leg.countsStops => 'a ~${Fmt.minutes(leg.inMotion)} min',
+            1 => 'la próxima parada',
+            _ => 'a $n paradas',
+          }}';
     }
     final legs = itinerary.legs;
     // The last few metres on foot are not a step worth announcing

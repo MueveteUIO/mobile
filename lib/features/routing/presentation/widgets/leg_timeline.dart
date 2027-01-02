@@ -153,8 +153,9 @@ class LegTimeline extends ConsumerWidget {
             // On board, the instruction card counts them down.
             if (left == null)
               NumText(
-                '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en '
+                '${leg.countsStops ? '${Fmt.plural(leg.stopCount, 'parada', 'paradas')} en ' : ''}'
                 '${Fmt.minutes(leg.inMotion)} min'
+                '${leg.countsStops ? '' : ' de viaje'}'
                 '${aboard ? '' : '. Pasa cada $headway min'}'
                 '${leg.wait > Duration.zero ? ', espera ~${Fmt.minutes(leg.wait)} min' : ''}',
                 style: Theme.of(context).textTheme.bodyMedium!
@@ -212,7 +213,7 @@ class LegTimeline extends ConsumerWidget {
             ],
             if (stops.isNotEmpty)
               _Expander(
-                what: 'paradas',
+                what: leg.countsStops ? 'paradas' : 'paradas conocidas',
                 children: [
                   for (final s in stops)
                     NumText(

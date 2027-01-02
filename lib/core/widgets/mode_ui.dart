@@ -28,7 +28,7 @@ class ModeBadge extends StatelessWidget {
   factory ModeBadge.line(TransitLine line, {Key? key}) => ModeBadge(
     key: key,
     mode: line.mode,
-    code: line.badgeLabel,
+    code: line.signLabel,
     semanticsLabel: line.displayName,
   );
 
@@ -78,7 +78,9 @@ class ModeBadge extends StatelessWidget {
                 child: Text(
                   label,
                   style: text.copyWith(color: style.onColor),
-                  maxLines: 1,
+                  // A long name needs both: cut short it is no longer the one
+                  // on the windshield.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

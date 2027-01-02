@@ -7,7 +7,7 @@ import '../../../data/models/models.dart';
 import 'home_layers.dart';
 import 'map_style.dart';
 import 'place_layers.dart';
-import 'signs.dart';
+import 'sign_homes.dart';
 import 'transit_layers.dart';
 import 'vector_map.dart';
 
@@ -58,7 +58,7 @@ Future<void> drawNetwork(
       'signs',
       signFeatures(
         signed,
-        anchors: signAnchors(signed),
+        homes: signHomesOf(network),
         stops: network.stopById,
       ),
     );

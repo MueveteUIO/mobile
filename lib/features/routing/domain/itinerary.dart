@@ -141,6 +141,16 @@ class Leg {
 
   /// Number of stops travelled (ride legs).
   int get stopCount => type == LegType.ride ? intermediate.length + 1 : 0;
+
+  /// Whether those stops are all there are, and the rider can count them. The
+  /// stations of the Metro and the corridors are; of many other buses the map
+  /// lacks half of them, and they stop where somebody asks.
+  bool get countsStops =>
+      type == LegType.ride &&
+      ((line?.mode.isRapid ?? false) || distanceMeters < _usualGap * stopCount);
+
+  /// Metres between stops above which some must be missing.
+  static const _usualGap = 600.0;
 }
 
 /// A complete door-to-door trip option.

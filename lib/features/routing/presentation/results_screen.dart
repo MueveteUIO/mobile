@@ -304,7 +304,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   0,
                 ),
                 child: Text(
-                  'Tiempos estimados: ningún bus de Quito comparte su GPS.',
+                  'Tiempos estimados: la ubicación de los buses aún no es pública.',
                   style: tt.bodySmall,
                 ),
               ),

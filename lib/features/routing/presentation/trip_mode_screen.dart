@@ -21,6 +21,7 @@ import '../../reports/application/reports_controller.dart';
 import '../../reports/presentation/report_widgets.dart';
 import '../../tracking/application/live_trip.dart';
 import '../../tracking/application/trip_alerts.dart';
+import '../../tracking/application/trip_follower.dart';
 import '../application/in_words.dart';
 import '../application/places.dart';
 import '../application/route_query.dart';
@@ -213,13 +214,13 @@ class _TripState extends ConsumerState<_Trip> {
         // Until there is a new plan, the card itself says it.
         : wrong != null && !_trip.follower.lost
         ? wrongBusWords(wrong)
-        : null;
+        : _trip.leavesLater;
     final leg = step == null ? null : _trip.itinerary.legs[step.legIndex];
     final lineId = leg?.line?.id;
     final tt = Theme.of(context).textTheme;
-    final style = leg == null ? null : legStyle(context, leg);
-    final prepare =
-        step?.kind == TripStepKind.ride && step!.remainingInLeg == 2;
+    final early = _trip.early;
+    final style = leg == null || early ? null : legStyle(context, leg);
+    final prepare = _trip.follower.alert?.cue == TripCue.prepare;
     // TalkBack and VoiceOver read the card when it changes: on every step
     // and every 100 m on foot, not with every fix.
     final moment = (
@@ -227,6 +228,8 @@ class _TripState extends ConsumerState<_Trip> {
       ins.title,
       note,
       ins.atTurn,
+      ins.alightNext,
+      prepare,
       here && step?.kind == TripStepKind.walk
           ? (live.metersLeftInLeg / 100).ceil()
           : 0,
@@ -238,8 +241,7 @@ class _TripState extends ConsumerState<_Trip> {
         ins.title,
         if (ins.boardAt case final stop?) 'En $stop',
         if (ins.subtitle.isNotEmpty) ins.subtitle,
-        if (ins.nextStop != null && !ins.alightNext)
-          'Próxima parada: ${ins.nextStop}',
+        if (!ins.alightNext) ?ins.nextWords,
         ?ins.goal,
         ?note,
       ].join('. ');
@@ -281,6 +283,7 @@ class _TripState extends ConsumerState<_Trip> {
                   course: () => ref.read(locationControllerProvider).heading,
                   listenable: _moved,
                   covered: _covered,
+                  whole: early,
                 )
               : ValueListenableBuilder(
                   valueListenable: _covered,
@@ -555,7 +558,7 @@ class _InstructionCard extends StatelessWidget {
   /// What is odd about this bus: it left its route, or is not theirs.
   final String? note;
 
-  /// Of the current leg.
+  /// Of the current leg; null before the trip.
   final TransitModeStyle? style;
 
   @override
@@ -583,7 +586,9 @@ class _InstructionCard extends StatelessWidget {
               else if (instruction.turn case final turn?)
                 Icon(walkIcon(turn), color: fg, size: 40)
               else if (style case final style?)
-                ModeIconCircle(style: style),
+                ModeIconCircle(style: style)
+              else
+                Icon(Icons.schedule, color: fg, size: 32),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -622,15 +627,12 @@ class _InstructionCard extends StatelessWidget {
                           fontFeatures: AppTypography.tabular,
                         ),
                       ),
-                    if (instruction.nextStop != null && !getOff)
-                      NumText(
-                        'Próxima parada: ${instruction.nextStop}',
-                        style: tt.bodyMedium!.copyWith(color: fg),
-                      ),
+                    if (instruction.nextWords case final next? when !getOff)
+                      NumText(next, style: tt.bodyMedium!.copyWith(color: fg)),
                     if (instruction.goal case final goal?)
                       NumText(goal, style: tt.bodyMedium!.copyWith(color: fg)),
                     if (note case final note?)
-                      Text(note, style: tt.bodyMedium!.copyWith(color: fg)),
+                      NumText(note, style: tt.bodyMedium!.copyWith(color: fg)),
                   ],
                 ),
               ),

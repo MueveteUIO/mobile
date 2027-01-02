@@ -27,12 +27,19 @@ abstract interface class TripAlerts {
 /// where. By the timetable nobody is told to get off: the sign of the station
 /// has the last word.
 (String, String) cueWords(TripAlert alert) {
-  final (:cue, :stop, :estimated) = alert;
+  final (:cue, :stop, :estimated, :left) = alert;
+  final soon = switch (left?.inSeconds) {
+    null => null,
+    < 90 => 'en un minuto',
+    final s => 'en unos ${(s / 60).round()} minutos',
+  };
   return switch (cue) {
     TripCue.prepare => (
       'Prepárate para bajar',
-      '${stop.name}, en ${estimated ? 'unas ' : ''}2 paradas',
+      '${stop.name}, ${soon ?? 'en ${estimated ? 'unas ' : ''}2 paradas'}',
     ),
+    // Where the stops cannot be counted, the next one may not be theirs.
+    TripCue.getOff when soon != null => ('Bájate $soon', stop.name),
     TripCue.getOff => (
       estimated
           ? 'La próxima puede ser la tuya'

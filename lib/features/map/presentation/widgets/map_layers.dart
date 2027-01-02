@@ -141,14 +141,14 @@ class ModeLinesLayer extends StatelessWidget {
   /// Draw everything at reduced opacity (home map context lines).
   final bool dim;
 
-  /// When set, ordinary buses (urbano, interparroquial) are hidden below
-  /// this zoom and drawn as thin, faded strokes above it. Quito has ~90 bus
-  /// routes: the overview shows the rapid-transit skeleton (Metro, Trole,
-  /// Ecovía, corridors) and the street-level detail appears on zoom-in.
+  /// When set, ordinary buses (urbano, alimentador, interparroquial) are
+  /// hidden below this zoom and drawn as thin, faded strokes above it. Quito
+  /// has some 190 bus routes: the overview shows the rapid-transit skeleton
+  /// (Metro, Trole, Ecovía, corridors) and the street-level detail appears on
+  /// zoom-in.
   final double? busMinZoom;
 
-  static bool _isBus(TransitLine l) =>
-      l.mode == TransitMode.busUrbano || l.mode == TransitMode.interparroquial;
+  static bool _isBus(TransitLine l) => !l.mode.isRapid;
 
   @override
   Widget build(BuildContext context) {

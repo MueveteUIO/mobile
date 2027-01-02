@@ -209,9 +209,16 @@ class _DetailState extends ConsumerState<_Detail> {
                     ),
                 ],
                 stops: [
-                  if (it.legs.isNotEmpty)
-                    RouteStop(it.legs.first.from.position, cs.primary),
                   ...itineraryStops(it, (l) => legStyle(context, l).color),
+                  // Who starts at the stop itself reads there "Sube en".
+                  if (it.legs.firstOrNull case final l?
+                      when l.type == LegType.walk)
+                    RouteStop(
+                      l.from.position,
+                      cs.primary,
+                      act: 'Salida',
+                      main: true,
+                    ),
                 ],
                 destination: it.legs.lastOrNull?.to.position,
                 ways: [
@@ -230,6 +237,7 @@ class _DetailState extends ConsumerState<_Detail> {
                     context.replace(q.location('/${others[i].index}')),
                 highlighted: _highlight,
                 padding: frame,
+                covered: EdgeInsets.only(top: bar, bottom: sheet),
                 creditsMargin: credits,
               )
             : ItineraryMap(

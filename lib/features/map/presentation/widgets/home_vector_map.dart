@@ -20,9 +20,11 @@ import '../../application/puck_gate.dart';
 import '../../traffic/traffic_model.dart';
 import '../../vector/home_layers.dart';
 import '../../vector/map_style.dart';
+import '../../vector/map_touch.dart';
 import '../../vector/own_moves.dart';
 import '../../vector/place_layers.dart';
-import '../../vector/signs.dart';
+import '../../vector/route_line.dart';
+import '../../vector/sign_homes.dart';
 import '../../vector/transit_layers.dart';
 import '../../vector/vector_map.dart';
 import '../../widgets/map_credits.dart';
@@ -206,6 +208,23 @@ class HomeVectorMap extends ConsumerStatefulWidget {
   ConsumerState<HomeVectorMap> createState() => _HomeVectorMapState();
 }
 
+/// Up close, the way out of a bus and its way back run side by side.
+const _nearSide = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  13,
+  0,
+  14.5,
+  [
+    'case',
+    ['get', 'way'],
+    busSide,
+    0,
+  ],
+];
+const _nearArrow = 0.7;
+
 /// Layer ids per toggle of the layers sheet.
 enum _Group { lines, stops, reports, traffic, liveTraffic }
 
@@ -323,13 +342,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
             ring: e.value.color,
             shadow: true,
           ),
-        'pin': markerPng(
-          icon: Icons.location_on,
-          color: cs.secondary,
-          size: 48,
-          iconSize: 44,
-          shadow: true,
-        ),
+        'pin': pinPng(cs.secondary),
       });
 
       // Routes and traffic run under the street names.
@@ -466,10 +479,26 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
             source,
             casing: casing,
             casingWidth: casingWidth,
+            // Only the lines nearby are drawn both ways.
+            offset: source == 'near' ? _nearSide : null,
             belowLayerId: names,
           ),
         );
       }
+      await addWayArrows(
+        map,
+        'near',
+        'near-way',
+        brightness: brightness,
+        size: _nearArrow,
+        // What the size shrinks, the offset too.
+        offset: const [0, busSide / _nearArrow],
+        every: 90,
+        filter: const ['get', 'way'],
+        minzoom: 14.5,
+        belowLayerId: names,
+      );
+      lineIds.add('near-way');
 
       // Reports heat under the stops, markers above them.
       await map.addGeoJsonSource('reports-all', _empty);
@@ -668,14 +697,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
         await addSignImages(map, led, brightness, _signs);
         await map.setGeoJsonSource(
           'near-signs',
-          signFeatures(
-            led,
-            anchors: {
-              ...signAnchors(led),
-              ...signAnchors(net.lines.where(alwaysSigned)),
-            },
-            stops: net.stopById,
-          ),
+          signFeatures(led, homes: signHomesOf(net), stops: net.stopById),
         );
       }
     }
@@ -726,7 +748,7 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
       await addSignImages(map, signed, brightness, _signs);
       await map.setGeoJsonSource(
         'signs',
-        signFeatures(signed, anchors: signAnchors(signed), stops: net.stopById),
+        signFeatures(signed, homes: signHomesOf(net), stops: net.stopById),
       );
     }
   }
@@ -839,53 +861,60 @@ class _HomeVectorMapState extends ConsumerState<HomeVectorMap> with RestingMap {
           liveTraffic: layers.traffic && liveTrafficAvailable,
         ),
         margin: widget.creditsMargin,
-        map: ml.MapLibreMap(
-          androidView: androidMapView,
-          annotationOrder: noAnnotations,
-          styleString: style,
-          initialCameraPosition: ml.CameraPosition(
-            target: toMl(widget.initialCenter),
-            zoom: widget.initialZoom,
+        map: MapTouch(
+          child: ml.MapLibreMap(
+            androidView: androidMapView,
+            annotationOrder: noAnnotations,
+            styleString: style,
+            initialCameraPosition: ml.CameraPosition(
+              target: toMl(widget.initialCenter),
+              zoom: widget.initialZoom,
+            ),
+            onMapCreated: _onMapCreated,
+            onStyleLoadedCallback: _onStyle,
+            trackCameraPosition: true,
+            onCameraMoveStarted: (reason) {
+              if (reason == ml.CameraMoveReason.gesture) {
+                widget.onGesture?.call();
+              }
+            },
+            onCameraMove: (cam) => widget.onRotation?.call(-cam.bearing),
+            onCameraIdle: () {
+              final c = widget.controller.center;
+              if (c != null) widget.onIdle?.call(c);
+            },
+            onCameraTrackingDismissed: _onTrackingDismissed,
+            onMapLongClick: (_, p) =>
+                widget.onLongPress?.call(LatLng(p.latitude, p.longitude)),
+            locationSource: const ml.ManualLocationSource(),
+            myLocationEnabled: true,
+            myLocationRenderMode: !_appTurnsPuck
+                ? ml.MyLocationRenderMode.compass
+                : _heading == null
+                ? ml.MyLocationRenderMode.normal
+                : ml.MyLocationRenderMode.gps,
+            // A pulse redraws the whole map all the time, even standing still.
+            myLocationStyle: _appTurnsPuck
+                // Its colours are in android/app/src/main/res/drawable
+                // (maplibre_user_*): a tint here would flood the arrow.
+                ? const ml.MyLocationStyle(
+                    accuracyCircleEnabled: false,
+                    pulseEnabled: false,
+                  )
+                : const ml.MyLocationStyle(
+                    fillColor: Color(0xFF1A3E96),
+                    bearingColor: Color(0xFF1A3E96),
+                    accuracyColor: Color(0xFF1A3E96),
+                    pulseEnabled: false,
+                  ),
+            // Two fingers zoom and turn. Leaning the map back by accident only
+            // confuses.
+            tiltGesturesEnabled: false,
+            compassEnabled: false,
+            attributionButtonMargins: noCreditsButton,
+            cameraTargetBounds: cityBounds,
+            minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
           ),
-          onMapCreated: _onMapCreated,
-          onStyleLoadedCallback: _onStyle,
-          trackCameraPosition: true,
-          onCameraMoveStarted: (reason) {
-            if (reason == ml.CameraMoveReason.gesture) widget.onGesture?.call();
-          },
-          onCameraMove: (cam) => widget.onRotation?.call(-cam.bearing),
-          onCameraIdle: () {
-            final c = widget.controller.center;
-            if (c != null) widget.onIdle?.call(c);
-          },
-          onCameraTrackingDismissed: _onTrackingDismissed,
-          onMapLongClick: (_, p) =>
-              widget.onLongPress?.call(LatLng(p.latitude, p.longitude)),
-          locationSource: const ml.ManualLocationSource(),
-          myLocationEnabled: true,
-          myLocationRenderMode: !_appTurnsPuck
-              ? ml.MyLocationRenderMode.compass
-              : _heading == null
-              ? ml.MyLocationRenderMode.normal
-              : ml.MyLocationRenderMode.gps,
-          // A pulse redraws the whole map all the time, even standing still.
-          myLocationStyle: _appTurnsPuck
-              // Its colours are in android/app/src/main/res/drawable
-              // (maplibre_user_*): a tint here would flood the arrow.
-              ? const ml.MyLocationStyle(
-                  accuracyCircleEnabled: false,
-                  pulseEnabled: false,
-                )
-              : const ml.MyLocationStyle(
-                  fillColor: Color(0xFF1A3E96),
-                  bearingColor: Color(0xFF1A3E96),
-                  accuracyColor: Color(0xFF1A3E96),
-                  pulseEnabled: false,
-                ),
-          compassEnabled: false,
-          attributionButtonMargins: noCreditsButton,
-          cameraTargetBounds: cityBounds,
-          minMaxZoomPreference: const ml.MinMaxZoomPreference(10, 19),
         ),
       ),
     );

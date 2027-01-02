@@ -45,21 +45,21 @@ colors:
   on-surface-variant-dark: "#C5C6CD"
   surface-container-dark: "#1E222A"
   outline-dark: "#8F9098"
-  mode-metro: "#C8102E"
-  mode-trolebus: "#0067B1"
-  mode-ecovia: "#007A55"
-  mode-corredor: "#A1267F"
-  mode-bus-urbano: "#B35C00"
-  mode-alimentador: "#007A94"
-  mode-interparroquial: "#4E3A33"
+  mode-metro: "#B30338"
+  mode-trolebus: "#0D52B3"
+  mode-ecovia: "#085C19"
+  mode-corredor: "#6B015F"
+  mode-bus-urbano: "#AC6122"
+  mode-alimentador: "#087F8B"
+  mode-interparroquial: "#432B1D"
   mode-walk: "#5B6470"
-  mode-metro-dark: "#FF6B6B"
-  mode-trolebus-dark: "#5AADFF"
-  mode-ecovia-dark: "#2FCB86"
-  mode-corredor-dark: "#F08FD0"
-  mode-bus-urbano-dark: "#FFB347"
-  mode-alimentador-dark: "#8DE6F7"
-  mode-interparroquial-dark: "#D9C6B8"
+  mode-metro-dark: "#F4666F"
+  mode-trolebus-dark: "#5792F2"
+  mode-ecovia-dark: "#57EC93"
+  mode-corredor-dark: "#F7A0F2"
+  mode-bus-urbano-dark: "#EDA126"
+  mode-alimentador-dark: "#46BABD"
+  mode-interparroquial-dark: "#F1E1D2"
   mode-walk-dark: "#AEB6C2"
   traffic-fluido: "#1E9E5A"
   traffic-moderado: "#E8A200"
@@ -243,21 +243,25 @@ El azul de la marca (`AppBrandColors`) es igual de día y de noche, y sobre él 
 ## Mapa
 
 - El mapa se abre donde el teléfono estuvo por última vez, no en el Centro. Sin ese dato, enseña la ciudad.
-- Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas.
+- Un solo estilo propio (`map_style.dart`) en todas las vistas, claro y oscuro: manzanas blanqueadas, calles de andesita, avenidas en tono sol, relieve y quebradas. De noche las avenidas son grises: en dorado parecían la línea de un bus.
 - Solo hay dos mapas: el propio y la foto satelital. Los mapas de otros traen su propio idioma y tapan el nuestro. Bajo la foto van las calles, para que sin internet nunca quede en negro.
 - De lejos se lee la ciudad: su mancha es clara y el relieve se queda atrás. El relieve crece al acercarse y se va al llegar a la calle.
 - Las letras del mapa son las de la app: Barlow Condensed en calles y barrios, Atkinson en los lugares, y nunca un cero tachado.
 - Los lugares llevan el pictograma y el color de lo que son. Primero los que la gente usa para ubicarse: estaciones, centros comerciales, universidades, hospitales y mercados.
-- La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Solo caminar es punteado: una línea de bus es continua. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle.
+- La ruta manda sobre el mapa: se dibuja con el color de su modo y un borde de la superficie. Solo caminar es punteado: una línea de bus es continua. Las esquinas se redondean 12 m, nunca más: la línea no se sale de la calle. El trazo es ancho (7 a 8 px, `route_line.dart`) y lleva flechas hacia donde va el bus.
 - El mapa llega hasta arriba, pero se desvanece detrás de la hora y la batería del teléfono (`MapSheetLayout`): ningún nombre de calle las cruza.
 - Una línea nunca es solo un color: lleva su letrero a lo largo del trazo, el mismo de las listas (`signs.dart`). A cualquier distancia quedan igual de separados y siempre hay uno a la vista. Tocarlo abre la línea.
 - Las paradas aparecen por importancia: primero el Metro, luego Trole y Ecovía, y las de la calle al llegar a ella. Los dos andenes de una estación son un solo punto hasta que caben los dos.
 - Los lugares de cada persona son soles: los guardados y los tres a los que más va. Nada más en el mapa lleva ese color de relleno.
-- En una ruta se nombra dónde subir y dónde bajar, sin tapar lo que se camina. Con la ruta entera a la vista, ningún nombre del mapa la cruza. Las paradas de paso se nombran al acercarse.
+- En una ruta se dice qué hacer y dónde: «Sube en», «Cambia en», «Baja en». Un nombre solo no le dice nada a quien no conoce Quito. Nada tapa lo que se camina y, con la ruta entera a la vista, ningún nombre del mapa la cruza. Las paradas de paso aparecen al acercarse: de lejos eran una fila de cuentas que escondía la línea.
+- En una ruta, cada nombre va del lado donde no tapa el trazo, ni se corta en el borde, ni queda bajo un panel (`route_labels.dart`). Eligen primero dónde subir y bajar, luego un letrero de cada línea, luego lo que cambian las otras rutas y al final lo demás. Lo que no cabe aparece al acercarse. El viaje entero, visto desde el modo viaje, sigue las mismas reglas y se vuelve a encuadrar cuando cambia el panel.
 - Detrás de una ruta van hasta dos formas distintas de llegar, en gris y más finas, con lo que cambian escrito donde se separan: «4 min más», no otra hora que haya que restar. Al tocarlas toman su lugar. Se apartan cuando se mira un solo tramo.
 - Un mapa pequeño es un dibujo: no se arrastra, y al tocarlo se abre entero. Al elegir un punto, un panel dice en palabras dónde está.
+- Un viaje que aún no sale no guía a nadie: dice cuándo sale y a qué distancia empieza, con el recorrido entero a la vista. Empieza a guiar 10 minutos antes, o cuando la persona llega.
+- El mapa se queda donde la persona lo dejó. Solo en el viaje vuelve a ella, y no antes de 15 segundos.
 - Los recorridos estimados se dicen con texto en su página.
-- De lejos mandan el Metro y los corredores. Los buses de barrio aparecen al acercarse o al elegir una línea, con un trazo más fino.
+- De lejos solo se ven el Metro, el Trole, la Ecovía y los corredores: son las pocas líneas que se aprenden primero, y cada una se nombra una vez antes de que otra se repita. Ese primer letrero va, si se puede, donde la línea corre sola y sin tapar a los demás (`sign_homes.dart`). Los buses de los valles son hilos finos que se engruesan al acercarse. Los alimentadores llegan con su barrio y los buses de la calle más cerca todavía, con un trazo más fino. Las líneas que pasan junto a uno se ven siempre, y de cerca la ida y la vuelta van lado a lado.
+- Los colores de los modos se eligieron juntos, con cálculo: ningún par se confunde sin ver bien el rojo, el verde o el azul (ΔE de 7 o más) y el texto del letrero se lee sobre todos (4,7:1 o más).
 
 ## Lenguaje
 

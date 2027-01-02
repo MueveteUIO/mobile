@@ -84,6 +84,7 @@ class LineShapeMap extends ConsumerWidget {
     required this.back,
     this.interactive = false,
     this.padding = const EdgeInsets.all(28),
+    this.covered = EdgeInsets.zero,
     this.rider,
     this.onTap,
     this.onStopTap,
@@ -94,6 +95,9 @@ class LineShapeMap extends ConsumerWidget {
   final bool back;
   final bool interactive;
   final EdgeInsets padding;
+
+  /// What is under the buttons laid over the map.
+  final EdgeInsets covered;
   final LatLng? rider;
   final VoidCallback? onTap;
   final ValueChanged<Stop>? onStopTap;
@@ -114,7 +118,14 @@ class LineShapeMap extends ConsumerWidget {
           ? RouteVectorMap(
               // Joined stops are not a surveyed route: dotted, never solid.
               parts: [
-                RoutePart(pts, style.color, walk: !line.hasExplicitShape),
+                RoutePart(
+                  pts,
+                  style.color,
+                  walk: !line.hasExplicitShape,
+                  // The page says which line it is; the map to look around
+                  // in is all map.
+                  line: interactive ? line : null,
+                ),
               ],
               stops: [
                 for (final (i, s) in stops.indexed)
@@ -126,6 +137,7 @@ class LineShapeMap extends ConsumerWidget {
                   ),
               ],
               padding: padding,
+              covered: covered,
               interactive: interactive,
               rider: rider,
               onTap: onTap,

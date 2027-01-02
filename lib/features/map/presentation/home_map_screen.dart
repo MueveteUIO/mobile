@@ -82,11 +82,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   late final CompassController _compass;
   Timer? _debounce;
 
-  /// Following mode a pan interrupted, and the wait to go back to it.
-  CameraMode? _interrupted;
-  Timer? _return;
-  static const _lookAround = Duration(seconds: 20);
-
   /// How close the map gets to the rider.
   static const _closeUp = 16.0;
 
@@ -183,7 +178,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     _lifecycle.dispose();
     _mapEvents.cancel();
     _debounce?.cancel();
-    _return?.cancel();
     _followCam.dispose();
     _camera.dispose();
     _sheet.dispose();
@@ -260,39 +254,9 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     }
   }
 
-  /// The rider took the map: it is theirs to look around.
-  void _free() {
-    if (_mode.value == CameraMode.free) return;
-    _interrupted = _mode.value;
-    _mode.value = CameraMode.free;
-  }
-
-  /// Back to the rider once the map has been still for a while, unless the
-  /// rider is reading something that opened from it.
-  void _waitToReturn() {
-    _return?.cancel();
-    if (_interrupted == null) return;
-    _return = Timer(_lookAround, () {
-      if (!mounted) return;
-      final before = _interrupted;
-      final p = ref.read(locationControllerProvider).position;
-      if (before == null || _mode.value != CameraMode.free) {
-        _interrupted = null;
-        return;
-      }
-      final reading =
-          !_seen ||
-          !(ModalRoute.of(context)?.isCurrent ?? true) ||
-          (_sheet.isAttached && _sheet.size > AppSizes.sheetPeek + 0.05);
-      if (reading || p == null || !QuitoGeo.contains(p)) {
-        _waitToReturn();
-        return;
-      }
-      _interrupted = null;
-      _mode.value = before;
-      _follow(p);
-    });
-  }
+  /// The rider took the map: it stays where they leave it until they ask to go
+  /// back. Someone looking around another part of the city must not lose it.
+  void _free() => _mode.value = CameraMode.free;
 
   /// A finger started moving the vector map. Following ends only when a
   /// pan dismisses MapLibre's tracking ([_onTrackingDismissed]): a pinch
@@ -300,7 +264,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
   void _onVectorGesture() {
     _userMoved = true;
     _gestureSinceIdle = true;
-    _return?.cancel();
     _collapseSheet();
   }
 
@@ -315,7 +278,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     _collapsedThisGesture = false;
     if (!mounted) return;
     ref.read(mapFocusProvider.notifier).set(center);
-    _waitToReturn();
   }
 
   void _collapseSheet() {
@@ -346,7 +308,6 @@ class _HomeMapScreenState extends ConsumerState<HomeMapScreen>
     _camera.cancel();
     _followCam.stop();
     _free();
-    _waitToReturn();
     _collapseSheet();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 700), () {

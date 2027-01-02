@@ -160,6 +160,10 @@ class TransitLine {
   /// Label for badges/chips: [badge] for buses, otherwise the official code.
   String get badgeLabel => badge ?? code;
 
+  /// What its sign says, on the map and in lists. The colour and the pictogram
+  /// already tell it is a feeder, so only where it goes: "Calderón".
+  String get signLabel => badgeLabel.replaceFirst('Alimentador ', '');
+
   /// Rider-facing name: "Guadalajara, Pueblo Blanco – Asamblea",
   /// "Trole C4, Quitumbe – La Colón"; falls back to mode + code.
   String get displayName => sign == null ? shortName : '$shortName, $sign';

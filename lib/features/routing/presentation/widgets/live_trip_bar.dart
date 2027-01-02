@@ -30,7 +30,9 @@ class LiveTripBar extends ConsumerWidget {
         final fg = getOff ? cs.onSecondaryContainer : cs.onPrimaryContainer;
         final turn = now.turn;
         // A corner without how far it is would be turned at too soon.
-        final detail = getOff || turn != null ? now.subtitle : trip.arrivalText;
+        final detail = getOff || turn != null || trip.early
+            ? now.subtitle
+            : trip.arrivalText;
         final step = trip.follower.current;
         return Semantics(
           button: true,
@@ -60,6 +62,8 @@ class LiveTripBar extends ConsumerWidget {
                           color: fg,
                           size: AppSizes.iconLg,
                         )
+                      else if (trip.early)
+                        Icon(Icons.schedule, color: fg, size: AppSizes.iconLg)
                       else if (turn != null)
                         Icon(walkIcon(turn), color: fg, size: AppSizes.iconLg)
                       else if (step != null)
