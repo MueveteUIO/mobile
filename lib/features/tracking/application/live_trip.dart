@@ -543,11 +543,12 @@ class LiveTrip extends ChangeNotifier {
     if (turn != null && aloud != null && _heard.add(turn)) _alerts.tell(aloud);
   }
 
-  /// The bus to take, at its stop, and the end of the trip.
+  /// The bus to take and its route, at its stop, and the end of the trip.
   void _tellStep() {
     if (!_speaks) return;
     if (done || follower.current?.kind == TripStepKind.board) {
-      _alerts.tell(instruction.title);
+      final TripInstruction(:title, :route) = instruction;
+      _alerts.tell(route == null ? title : '$title. Ruta $route');
     }
   }
 

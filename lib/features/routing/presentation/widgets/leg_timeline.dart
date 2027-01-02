@@ -146,14 +146,14 @@ class LegTimeline extends ConsumerWidget {
                   context,
                   'Toma',
                   // After a walk the stop has just been named.
-                  ' ${line.withArticle}${dir == null ? '' : ' hacia $dir'}'
+                  ' ${line.withArticleBesideSign}${dir == null ? '' : ' hacia $dir'}'
                       '${i > 0 && it.legs[i - 1].type == LegType.walk ? '' : ' en ${leg.from.name}'}',
                 ),
           children: [
             if (line.sign case final sign? when !guessed)
               NumText(
                 'Ruta $sign',
-                style: Theme.of(context).textTheme.titleMedium!,
+                style: Theme.of(context).textTheme.bodyLarge!,
               ),
             // On board, the instruction card counts them down.
             if (left == null)

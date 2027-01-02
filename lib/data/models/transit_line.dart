@@ -185,15 +185,22 @@ class TransitLine {
 
   /// The same with its article, and what it is when the name does not say so:
   /// "el Metro", "la Ecovía E1", "el bus Guadalajara".
-  String get withArticle => switch (mode) {
+  String get withArticle => _the(shortName);
+
+  /// The same beside its [sign], which tells the routes of a company apart:
+  /// "el bus Disutran" and not "el bus Disutran Khon hacia Khon".
+  String get withArticleBesideSign =>
+      sign == null ? withArticle : _the(_called);
+
+  String _the(String name) => switch (mode) {
     TransitMode.metro => 'el Metro',
-    TransitMode.ecovia => 'la $shortName',
+    TransitMode.ecovia => 'la $name',
     TransitMode.busUrbano ||
     TransitMode.interparroquial ||
-    TransitMode.other => 'el bus $shortName',
+    TransitMode.other => 'el bus $name',
     TransitMode.trolebus ||
     TransitMode.corredor ||
-    TransitMode.alimentador => 'el $shortName',
+    TransitMode.alimentador => 'el $name',
   };
 
   /// ARGB color value.

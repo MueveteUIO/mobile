@@ -239,6 +239,7 @@ class _TripState extends ConsumerState<_Trip> {
       _spoken = [
         if (prepare) 'Prepárate para bajar',
         ins.title,
+        if (ins.route case final route?) 'Ruta $route',
         if (ins.boardAt case final stop?) 'En $stop',
         if (ins.subtitle.isNotEmpty) ins.subtitle,
         if (!ins.alightNext) ?ins.nextWords,

@@ -677,7 +677,10 @@ class _SourceFooter extends StatelessWidget {
           }, style: tt.bodyMedium),
           if (line.operator case final company?) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text('Opera: $company', style: tt.bodyMedium),
+            Text(
+              company.startsWith('Operadora') ? company : 'Opera: $company',
+              style: tt.bodyMedium,
+            ),
           ],
           if (line.notes case final notes?) ...[
             const SizedBox(height: AppSpacing.sm),
