@@ -404,21 +404,26 @@ class LiveTrip extends ChangeNotifier {
     _planAgainAt = now.add(const Duration(minutes: 1));
     try {
       final planner = await _ref.read(routePlannerProvider.future);
-      Future<List<Itinerary>> plan({Aboard? aboard}) => planner.plan(
-        origin: here,
-        destination: query.destination.position,
-        departAt: now,
-        reducedFare: _ref.read(settingsProvider).reducedFare,
-        avoid: {
-          for (final id in query.avoid.split(','))
-            if (id.isNotEmpty) id,
-        },
-        aboard: aboard,
-      );
+      Future<List<Itinerary>> plan({Aboard? aboard, bool further = false}) =>
+          planner.plan(
+            origin: here,
+            destination: query.destination.position,
+            departAt: now,
+            reducedFare: _ref.read(settingsProvider).reducedFare,
+            avoid: {
+              for (final id in query.avoid.split(','))
+                if (id.isNotEmpty) id,
+            },
+            aboard: aboard,
+            further: further,
+          );
       final bus = follower.aboardAt(here);
       final unknown = bus == null && follower.onWheels;
+      var found = await plan(aboard: bus);
+      // Half way, a long walk is better than being left there.
+      if (found.isEmpty) found = await plan(aboard: bus, further: true);
       final options = [
-        for (final o in await plan(aboard: bus))
+        for (final o in found)
           if (!unknown || o.isWalkOnly && o.walkMeters <= _closeBy) o,
       ];
       if (unknown && options.isEmpty) {

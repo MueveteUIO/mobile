@@ -155,6 +155,11 @@ class LegTimeline extends ConsumerWidget {
                 'Ruta $sign',
                 style: Theme.of(context).textTheme.bodyLarge!,
               ),
+            if (leg.from.approx && !aboard)
+              Text(
+                'Sin parada marcada: hazle señas al bus en la esquina',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             // On board, the instruction card counts them down.
             if (left == null)
               NumText(

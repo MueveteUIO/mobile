@@ -149,6 +149,25 @@ void main() {
       );
       expect(of(4, 'name'), isNull);
     });
+
+    test('a corner nobody mapped as a stop does not pass for one', () {
+      final f = _features(
+        stopFeatures([
+          _stop('a', 'Amazonas y Colón', -0.2, [TransitMode.busUrbano]),
+          const Stop(
+            id: 'b',
+            name: 'Amazonas y Patria',
+            position: LatLng(-0.21, -78.5),
+            modes: [TransitMode.busUrbano],
+            approx: true,
+          ),
+        ]),
+      );
+      expect(
+        [for (final s in f) (s['properties'] as Map)['corner']],
+        [null, true],
+      );
+    });
   });
 
   group('A route', () {

@@ -20,15 +20,26 @@ class RiderChoice {
 
   /// Generalized minutes per unit: minute on the bus, minute waiting, minute
   /// walking, transfer, and dime (USD 0.10). Waiting and walking weigh about
-  /// twice the ride, as mode-choice studies usually find; the dime assumes a
-  /// tight budget. Starting values, to be replaced by the rider's own.
-  static const start = [1.0, 1.8, 2.0, 6.0, 4.0];
+  /// twice the ride, as mode-choice studies usually find; the dime puts an hour
+  /// at USD 2.40, somewhat less than the minimum wage pays for it: a second
+  /// fare is worth it from a quarter of an hour saved. Starting values, to be
+  /// replaced by the rider's own.
+  static const start = [1.0, 1.8, 2.0, 6.0, 2.5];
 
   final List<double> weights;
 
   /// Minutes a bus that may not run has to save to go first: about what it
   /// costs to find out at the stop. Not a taste, so it is not learned.
   static const _doubt = 12.0;
+
+  /// Minutes on foot, in one go, that nobody minds much. From there on each
+  /// one counts [_tooFar] more: a walk is to get to the bus, not the trip.
+  static const _near = 10.0, _tooFar = 2.0;
+
+  static double _farWalks(Itinerary it) => it.legs.fold(0, (sum, l) {
+    if (l.type != LegType.walk) return sum;
+    return sum + math.max(0, l.duration.inSeconds / 60 - _near) * _tooFar;
+  });
 
   static const _rate = 0.04;
   static const _pull = 0.02;
@@ -52,7 +63,7 @@ class RiderChoice {
   /// Generalized cost in minutes; lower is better for this rider.
   double cost(Itinerary it) {
     final x = _features(it);
-    var sum = 0.0;
+    var sum = _farWalks(it);
     for (var i = 0; i < x.length; i++) {
       sum += weights[i] * x[i];
     }

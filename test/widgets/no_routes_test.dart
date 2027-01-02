@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:muevete_uio/data/models/models.dart';
+import 'package:muevete_uio/data/repositories/transit_repository.dart';
 import 'package:muevete_uio/features/routing/application/places.dart';
 import 'package:muevete_uio/features/routing/application/route_query.dart';
 import 'package:muevete_uio/features/routing/presentation/widgets/route_card.dart';
@@ -124,6 +128,64 @@ void main() {
     await settle(tester);
     expect(find.text('Esta pantalla no existe'), findsNothing);
     expect(find.text('¿A dónde vas?'), findsWidgets);
+    await tearDownApp(tester);
+  });
+
+  testWidgets('the last bus is a long walk away: nobody is sent, but may go', (
+    tester,
+  ) async {
+    Map<String, Object?> stop(String id, double lat, double lng) => {
+      'id': id,
+      'name': id,
+      'lat': lat,
+      'lng': lng,
+      'modes': ['bus_urbano'],
+    };
+    Map<String, Object?> line(String id, String from, String until) => {
+      'id': id,
+      'code': id,
+      'name': id,
+      'mode': 'bus_urbano',
+      'stopIds': [from, 'Fin'],
+      'avgSpeedKmh': 20,
+      'headwayMin': {'peak': 10, 'offPeak': 10},
+      'schedule': {
+        'weekday': {'start': '05:00', 'end': until},
+      },
+    };
+    final network = TransitNetwork.parse(
+      jsonEncode({
+        'fares': [
+          {'mode': 'bus_urbano', 'full': 0.40, 'reduced': 0.20},
+        ],
+        'stops': [
+          stop('Puerta', -0.2000, -78.5000),
+          stop('Avenida', -0.2000, -78.4885),
+          stop('Fin', -0.2500, -78.5000),
+        ],
+        'lines': [line('1', 'Puerta', '19:00'), line('2', 'Avenida', '23:00')],
+      }),
+    );
+    final c = await pumpApp(
+      tester,
+      clock: () => monday(21),
+      repository: StaticTransitRepository(network),
+    );
+    await pushTo(
+      tester,
+      c,
+      RouteQuery(
+        origin: Place.point(const LatLng(-0.2, -78.5), name: 'Casa'),
+        destination: Place.point(const LatLng(-0.25, -78.5), name: 'Allá'),
+      ).location(),
+    );
+    expect(find.byType(RouteCard), findsNothing);
+    final walk = find.textContaining(RegExp(r'^Caminar \d+ min a un bus$'));
+    expect(walk, findsOneWidget);
+    expectNoLayoutErrors(tester);
+    await tester.tap(walk);
+    await settle(tester);
+    expect(find.byType(RouteCard), findsWidgets);
     await tearDownApp(tester);
   });
 }

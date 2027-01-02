@@ -119,6 +119,7 @@ Map<String, Object> stopFeatures(List<Stop> stops) {
         'm': mode.styleKey,
         'rank': stopRank(mode),
         'twin': twin,
+        if (s.approx) 'corner': true,
         if (s.hasName) 'name': s.name,
       }, s.id),
     );
@@ -288,6 +289,7 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
   await addImages(map, {
     for (final MapEntry(:key, value: s) in styles.entries) ...{
       'dot-$key': _dotPng(s.color, ring),
+      'corner-$key': _dotPng(ring, s.color),
       'stop-$key': markerPng(
         icon: s.icon,
         color: s.onColor,
@@ -352,6 +354,25 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
     );
     stops.add(id);
   }
+  // A corner nobody has mapped as a stop is a hollow dot, however near.
+  const isCorner = ['has', 'corner'];
+  const isStop = ['!', isCorner];
+  await map.addSymbolLayer(
+    'stops',
+    'stops-corner',
+    const ml.SymbolLayerProperties(
+      iconImage: [
+        'concat',
+        'corner-',
+        ['get', 'm'],
+      ],
+      iconAllowOverlap: true,
+    ),
+    minzoom: steps.first.dot,
+    filter: isCorner,
+    enableInteraction: tappable,
+  );
+  stops.add('stops-corner');
   for (final s in steps) {
     final id = 'stops-dot-${s.rank}';
     await map.addSymbolLayer(
@@ -367,7 +388,7 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
       ),
       minzoom: s.dot,
       maxzoom: s.mark,
-      filter: ['all', rank(s.rank), if (s.rank < 2) once(16)],
+      filter: ['all', isStop, rank(s.rank), if (s.rank < 2) once(16)],
       enableInteraction: tappable,
     );
     stops.add(id);
@@ -434,7 +455,7 @@ Future<({List<String> stops, List<String> signs})> addStopsAndSigns(
         iconAllowOverlap: true,
       ),
       minzoom: s.mark,
-      filter: ['all', rank(s.rank), if (s.rank < 2) once(16)],
+      filter: ['all', isStop, rank(s.rank), if (s.rank < 2) once(16)],
       enableInteraction: tappable,
     );
     stops.add(id);

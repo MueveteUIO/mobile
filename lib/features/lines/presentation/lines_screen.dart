@@ -26,7 +26,9 @@ String? lineServiceSummary(TransitLine line, DateTime day) {
   final hours = '${w.startLabel}–${w.endLabel}';
   // Only working days have rush hours.
   final rush = dayKind(day) == DayKind.weekday;
-  final off = line.headway.offPeakMin;
+  final off = line.headway.minutesAt(
+    DateTime(day.year, day.month, day.day, 12),
+  );
   final every = Fmt.headway(rush ? line.headway.peakMin : off, off);
   return '$hours, ${line.trust.hours == HoursSource.estimated ? every.replaceFirst('cada ', 'cada ~') : every}';
 }

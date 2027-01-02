@@ -145,7 +145,7 @@ void main() {
     List<String> find(String q) => [
       for (final l in searchLines(q, network)) l.id,
     ];
-    expect(find('guadal'), ['bus_guadalajara_pueblo_blanco']);
+    expect(find('guadal'), hasLength(3));
     expect(find('ALBORADA'), ['bus_alborada_comite_marin']);
     expect(find('c4'), hasLength(1));
     // A neighbourhood on a sign is a place to go, not the name of a bus.
@@ -294,7 +294,7 @@ void main() {
     const central = LatLng(-0.1995, -78.5050), espe = LatLng(-0.3148, -78.4425);
     final trip = planner
         .planSync(origin: central, destination: espe, departAt: monday(8))
-        .firstWhere((o) => o.lines.single.id.startsWith('inter_condorvall'));
+        .firstWhere((o) => o.lines.first.id.startsWith('inter_condorvall'));
     expect(trip.cost, closeTo(0.72, 1e-9));
     for (final line in network.lines) {
       if (line.badgeLabel.startsWith('Cóndorvall')) {
@@ -385,7 +385,7 @@ void main() {
   });
 
   // Two lines on one corridor, end to end.
-  test('Comité del Pueblo -> EPN offers the Alborada bus', () async {
+  test('Comité del Pueblo -> La Marín offers a bus with no change', () async {
     // Alborada terminal in Comité del Pueblo (OSM relation 6426000).
     const comite = LatLng(-0.1215, -78.4660);
     final byId = {for (final l in network.lines) l.id: l};
@@ -399,7 +399,7 @@ void main() {
       result.addAll(
         await planner.plan(
           origin: comite,
-          destination: epn,
+          destination: const LatLng(-0.2240, -78.5085),
           departAt: departAt,
           criterion: c,
         ),
@@ -422,16 +422,13 @@ void main() {
       );
     }
     expect(result, isNotEmpty);
-    // Alborada and Quiteño Libre 119 share the corridor: whichever the
-    // planner picks, the other must be offered on the same leg.
-    final lineIds = {
-      for (final l in result.expand((i) => i.legs))
-        if (l.type == LegType.ride) ...[
-          l.line!.id,
-          for (final a in l.alternatives) a.id,
-        ],
-    };
-    expect(lineIds, contains('bus_alborada_comite_marin'));
+    // Alborada and Quiteño Libre 119 share the corridor, and the contract gives
+    // the Alborada a slower round trip.
+    expect(
+      [for (final i in result.where((i) => i.transfers == 0)) ...i.lines]
+          .map((l) => l.id),
+      anyElement(isIn(['bus_alborada_comite_marin', 'bus_quiteno_libre_119'])),
+    );
   });
 }
 

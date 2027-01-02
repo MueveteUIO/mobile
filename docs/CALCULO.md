@@ -33,11 +33,28 @@ donde te dejaría el siguiente, quedarte cuesta menos y cambiar ahorra menos de 
 propone quedarte: por la misma calle, esa diferencia es ruido de la estimación. En 150 viajes con
 ritmos aprendidos distintos, las opciones con un cambio así pasaron de 24 a 3.
 
-Ir a pie se ofrece hasta 2 km en línea recta, y hasta 3 km cuando ningún bus llega antes. Un bus que
-no gana tiempo ni ahorra 500 m a pie no se enseña.
+Un bus que no gana tiempo ni ahorra 500 m a pie no se enseña.
 
-Al bus se camina hasta 1 km. Si así no sale ninguna ruta, se busca otra vez hasta 2 km: a las
-diez de la noche la parada de la esquina puede estar vacía y la avenida todavía no.
+### Cuánto se camina
+
+Se camina para llegar de la casa a la parada y de la parada al destino, no para reemplazar un bus.
+Ninguna caminata pasa de 15 minutos por las calles, con las cuestas contadas. Solo donde no hay
+ninguna parada a 15 minutos se aceptan las tres más cercanas, hasta 25, y la de enfrente de la primera.
+
+Entre las rutas que quedan, cada minuto a pie después de los 10 primeros pesa como tres de viaje:
+una parada a 14 minutos tiene que ahorrar bastante para ganarle a la de la esquina.
+
+Entre un bus y otro se camina a la parada más cercana de cada línea, no a las siguientes: nadie
+pasa de largo una parada para esperar el mismo bus en la otra.
+
+Ir todo a pie se ofrece hasta 15 minutos. Hasta 25, solo si son menos de 2 km en línea recta o si
+llega antes que cualquier bus.
+
+Si a esa hora no hay ningún bus cerca, la app no alarga la caminata por su cuenta: dice desde
+cuándo vuelve a haber y deja un botón para ver el bus que pide caminar más, con sus minutos.
+
+Antes se buscaba solo hasta 2 km. En 860 viajes por 215 barrios, 194 pedían más de 15 minutos a
+pie y el peor 52. Con los límites, ninguno pasa de 24.
 
 ## Qué horario toca
 
@@ -63,8 +80,8 @@ cuadrícula de 75 m. Las líneas de 15, 30, 45 y 60 minutos salen de ahí con
 
 El tiempo de un punto se calcula sobre su calle, no sobre la cuadrícula, y coincide
 con el de la mejor ruta. Puede ganarle por unos minutos cuando para llegar hay
-que caminar más de 1 km desde la última parada, porque el planificador solo propone
-esas caminatas cuando no hay otra forma.
+que caminar más de 15 minutos desde la última parada, porque el planificador no propone
+esas caminatas.
 
 ## El último bus
 
@@ -152,7 +169,7 @@ demora demasiado, la loma se queda: para eso está el aviso de cuesta.
 
 En 150 viajes al azar el tiempo medio no cambia y el precio sube medio centavo. Son criterio, no medición.
 
-En llano la caminata larga no se quita, porque a mucha gente le gusta caminar. Pero si otra
+En llano, una caminata de hasta 15 minutos no se quita, porque a mucha gente le gusta caminar. Pero si otra
 opción ahorra 500 o más de esfuerzo por el mismo dinero, con la misma regla del segundo por
 metro, se muestra al lado con la etiqueta «Menos a pie», aunque demore más. Buscar otra vez
 también en estos casos duplicaba el tiempo (186 a 343 ms en 276 viajes) y no encontraba nada
