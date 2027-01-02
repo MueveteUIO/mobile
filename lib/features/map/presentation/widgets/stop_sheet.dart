@@ -8,9 +8,12 @@ import '../../../../core/widgets/widgets.dart';
 import '../../../../data/providers.dart';
 import '../../../lines/presentation/lines_screen.dart';
 import '../../../live/presentation/line_status_view.dart';
+import '../../../reports/presentation/correction_widgets.dart';
 import '../../../reports/presentation/report_widgets.dart';
 import '../../../routing/application/places.dart';
 import '../../../routing/application/route_query.dart';
+import '../../../routing/domain/routing_providers.dart';
+import '../../../tracking/application/live_trip.dart';
 
 /// Stop sheet: lines, estimated frequencies, recent reports, [Ir aquí].
 Future<void> showStopSheet(BuildContext context, Stop stop) {
@@ -27,6 +30,26 @@ class StopSheet extends ConsumerWidget {
   const StopSheet({super.key, required this.stop});
 
   final Stop stop;
+
+  /// Stations are where they are.
+  static bool _onTheStreet(TransitMode m) =>
+      m == TransitMode.busUrbano || m == TransitMode.interparroquial;
+
+  Widget _question(
+    BuildContext context,
+    WidgetRef ref,
+    List<TransitLine> lines,
+  ) => StopQuestion(
+    stop: stop,
+    mapped: !stop.approx,
+    line: lines.length == 1 ? lines.first : null,
+    // The next search already knows. A trip keeps its plan to the end.
+    onAnswer: () {
+      if (ref.read(liveTripProvider) == null) {
+        ref.invalidate(networkGraphProvider);
+      }
+    },
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,6 +93,8 @@ class StopSheet extends ConsumerWidget {
                     'esquina: hazle señas con tiempo.',
                     style: tt.bodyMedium,
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  _question(context, ref, lines),
                 ],
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
@@ -144,6 +169,16 @@ class StopSheet extends ConsumerWidget {
               ),
             ],
           ),
+          if (!stop.approx && stop.modes.every(_onTheStreet))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter,
+                AppSpacing.lg,
+                AppSpacing.gutter,
+                0,
+              ),
+              child: _question(context, ref, lines),
+            ),
         ],
       ),
     );

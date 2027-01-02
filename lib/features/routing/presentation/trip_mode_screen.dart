@@ -18,6 +18,7 @@ import '../../map/vector/vector_map.dart';
 import '../../qa/application/qa_recorder.dart';
 import '../../qa/presentation/qa_marks.dart';
 import '../../reports/application/reports_controller.dart';
+import '../../reports/presentation/correction_widgets.dart';
 import '../../reports/presentation/report_widgets.dart';
 import '../../tracking/application/live_trip.dart';
 import '../../tracking/application/trip_alerts.dart';
@@ -27,6 +28,7 @@ import '../application/places.dart';
 import '../application/route_query.dart';
 import '../application/trip_progress.dart';
 import '../application/walk_words.dart';
+import '../domain/routing_providers.dart';
 import 'widgets/arrival_card.dart';
 import 'widgets/itinerary_map.dart';
 import 'widgets/leg_timeline.dart';
@@ -78,6 +80,9 @@ class _TripState extends ConsumerState<_Trip> {
   LiveTrip get _trip => widget.trip;
   ModalRoute<Object?>? _route;
   bool _left = false;
+
+  /// The rider said whether the bus stops somewhere.
+  bool _corrected = false;
 
   /// The part of the map under the card and the sheet: the rider is drawn in
   /// the middle of the rest.
@@ -202,7 +207,10 @@ class _TripState extends ConsumerState<_Trip> {
   @override
   Widget build(BuildContext context) {
     ref.listen(liveTripProvider, (_, now) {
-      if (now == null) _leave();
+      if (now != null) return;
+      // The next trip already knows what was said on this one.
+      if (_corrected) ref.invalidate(networkGraphProvider);
+      _leave();
     });
     final step = _trip.follower.current;
     final live = _trip.live;
@@ -382,6 +390,23 @@ class _TripState extends ConsumerState<_Trip> {
                   waitedMin: waited,
                 ),
                 onReplan: () => _replan(avoid: line),
+              ),
+            if (step != null &&
+                step.kind == TripStepKind.board &&
+                step.target.approx)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter,
+                  0,
+                  AppSpacing.gutter,
+                  AppSpacing.lg,
+                ),
+                child: StopQuestion(
+                  key: ValueKey(step.target.id),
+                  stop: step.target,
+                  line: line,
+                  onAnswer: () => _corrected = true,
+                ),
               ),
             Padding(
               padding: const EdgeInsets.symmetric(

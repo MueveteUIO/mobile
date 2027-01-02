@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:muevete_uio/core/geo/geo.dart';
 import 'package:muevete_uio/data/providers.dart';
 import 'package:muevete_uio/features/map/application/map_state.dart';
+import 'package:muevete_uio/features/reports/application/corrections.dart';
 import 'package:muevete_uio/features/routing/domain/routing.dart';
 
 import 'fixtures/fixtures.dart';
@@ -349,6 +350,7 @@ void main() {
     Future<ProviderContainer> open(Uint8List? file) async {
       final c = ProviderContainer(
         overrides: [
+          correctionsProvider.overrideWithBuild((_, _) => const []),
           transitNetworkProvider.overrideWith((ref) async => miniNetwork()),
           streetsSourceProvider.overrideWithValue(() async => file),
         ],
